@@ -1,0 +1,221 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const directory = path.dirname(fileURLToPath(import.meta.url));
+
+async function loadEnvironmentFile() {
+    try {
+        const contents = await readFile(path.join(directory, '.env'), 'utf8');
+        for (const line of contents.split(/\r?\n/)) {
+            const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+            if (!match || match[1].startsWith('#') || process.env[match[1]] !== undefined) continue;
+
+            let value = match[2];
+            if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+                value = value.slice(1, -1);
+            } else {
+                value = value.replace(/\s+#.*$/, '').trim();
+            }
+            process.env[match[1]] = value;
+        }
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+    }
+}
+
+function positiveInteger(value, fallback) {
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number > 0 ? number : fallback;
+}
+
+function sleep(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+async function checkTarget(target, timeoutMs) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const startedAt = Date.now();
+
+    try {
+        const response = await fetch(target.url, {
+            method: 'GET',
+            headers: { Accept: 'application/json, text/html;q=0.9' },
+            cache: 'no-store',
+            signal: controller.signal
+        });
+        let unhealthyPayload = false;
+        let dbStatus = 'unknown';
+        if (response.headers.get('content-type')?.includes('application/json')) {
+            const payload = await response.json().catch(() => null);
+            unhealthyPayload = payload?.status === 'error' || payload?.db === 'disconnected';
+            if (payload?.db === 'connected') dbStatus = 'up';
+            if (payload?.db === 'disconnected') dbStatus = 'down';
+        }
+
+        return {
+            ok: response.ok && !unhealthyPayload,
+            status: response.status,
+            durationMs: Date.now() - startedAt,
+            detail: unhealthyPayload ? 'health endpoint reports an unhealthy dependency' : `HTTP ${response.status}`,
+            dbStatus
+        };
+    } catch (error) {
+        return {
+            ok: false,
+            status: null,
+            durationMs: Date.now() - startedAt,
+            detail: error.name === 'AbortError' ? `request timed out after ${timeoutMs} ms` : error.message
+        };
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+async function main() {
+    await loadEnvironmentFile();
+
+    let botToken = process.env.BOT_TOKEN?.trim();
+    let chatId = process.env.CHAT_ID?.trim();
+
+    const targets = [
+        { name: 'Laravel API + database', url: process.env.LARAVEL_URL?.trim() || 'http://127.0.0.1:8000/api/health' },
+        { name: 'React web app', url: process.env.REACT_URL?.trim() || 'http://localhost:5173' }
+    ];
+    const checkIntervalMs = positiveInteger(process.env.CHECK_INTERVAL_MS, 15_000);
+    let reportIntervalMs = positiveInteger(process.env.REPORT_INTERVAL_MS, 7_200_000);
+    const alertCooldownMs = positiveInteger(process.env.ALERT_COOLDOWN_MS, 300_000);
+    const checkTimeoutMs = positiveInteger(process.env.CHECK_TIMEOUT_MS, 10_000);
+    const monitorApiUrl = process.env.MONITOR_API_URL?.trim() || 'http://127.0.0.1:8000/api/monitor';
+    const ingestToken = process.env.MONITOR_INGEST_TOKEN?.trim();
+    const states = new Map(targets.map(target => [target.name, { down: false, lastAlertAt: 0 }]));
+    let nextReportAt = Date.now() + reportIntervalMs;
+    let nextConfigSyncAt = Date.now() + 60_000;
+    let stopped = false;
+
+    async function sendTelegram(message) {
+        if (!botToken || !chatId) return;
+        const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: message }),
+            signal: AbortSignal.timeout(checkTimeoutMs)
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.ok) {
+            const description = typeof result?.description === 'string' ? `: ${result.description}` : '';
+            throw new Error(`Telegram send failed (HTTP ${response.status})${description}.`);
+        }
+    }
+
+    if (process.argv.includes('--test-message')) {
+        if (!botToken || !chatId) throw new Error('Configure bot token and chat ID in TelegramBot/.env or from the admin System health page.');
+        await sendTelegram('Testing Goodday website ...');
+        console.log('Test message sent to the configured Telegram chat.');
+        return;
+    }
+
+    async function notify(message) {
+        if (!botToken || !chatId) { console.log('Telegram alert not sent: bot credentials are not configured.'); return; }
+        try {
+            await sendTelegram(message);
+            console.log(`[${new Date().toISOString()}] Telegram alert sent.`);
+        } catch (error) {
+            console.error(`[${new Date().toISOString()}] ${error.message}`);
+        }
+    }
+
+    async function processResult(target, result) {
+        const previous = states.get(target.name);
+        if (result.ok) {
+            states.set(target.name, { ...previous, down: false, lastResult: result });
+            if (previous.down) {
+                await notify(`✅ RECOVERED: ${target.name}\n${target.url}\nResponded in ${result.durationMs} ms.`);
+            }
+            return;
+        }
+
+        const shouldAlert = !previous.down || Date.now() - previous.lastAlertAt >= alertCooldownMs;
+        const state = {
+            ...previous,
+            down: true,
+            lastResult: result,
+            downSince: previous.downSince || Date.now(),
+            lastAlertAt: shouldAlert ? Date.now() : previous.lastAlertAt
+        };
+        states.set(target.name, state);
+
+        if (shouldAlert) {
+            await notify(`🚨 DOWN: ${target.name}\n${target.url}\n${result.detail}.\nChecked ${new Date().toLocaleString()}.`);
+        }
+    }
+
+    console.log(`Monitoring ${targets.map(target => target.url).join(' and ')}.`);
+    console.log(`Checks every ${checkIntervalMs} ms; summaries every ${reportIntervalMs} ms.`);
+    async function syncBotSettings() {
+        if (!ingestToken) return;
+        try {
+            const response = await fetch(`${monitorApiUrl}/config`, { headers: { Authorization: `Bearer ${ingestToken}`, Accept: 'application/json' }, signal: AbortSignal.timeout(checkTimeoutMs) });
+            if (!response.ok) return;
+            const config = await response.json();
+            if (config.bot_token && config.chat_id) { botToken = config.bot_token; chatId = config.chat_id; }
+            const interval = positiveInteger(config.report_interval_ms, reportIntervalMs);
+            if (interval !== reportIntervalMs) {
+                reportIntervalMs = interval;
+                nextReportAt = Date.now() + reportIntervalMs;
+                console.log(`[${new Date().toISOString()}] Report interval updated to ${reportIntervalMs} ms.`);
+            }
+        } catch { /* Keep current credentials while Laravel is unavailable. */ }
+    }
+    async function recordStatuses(results) {
+        if (!ingestToken) return;
+        const checkedAt = new Date().toISOString();
+        const apiResult = results[0];
+        const rows = [
+            { service: 'Laravel API', status: apiResult.ok || apiResult.dbStatus === 'down' ? 'up' : 'down', http_status: apiResult.status, latency_ms: apiResult.durationMs, detail: apiResult.detail, checked_at: checkedAt },
+            { service: 'Database', status: apiResult.dbStatus, http_status: apiResult.status, latency_ms: apiResult.durationMs, detail: apiResult.dbStatus === 'unknown' ? 'Database status unavailable while API is unreachable' : apiResult.dbStatus === 'up' ? 'Database connection healthy' : 'Database connection failed', checked_at: checkedAt },
+            { service: 'React web app', status: results[1].ok ? 'up' : 'down', http_status: results[1].status, latency_ms: results[1].durationMs, detail: results[1].detail, checked_at: checkedAt }
+        ];
+        try {
+            const response = await fetch(`${monitorApiUrl}/health`, { method: 'POST', headers: { Authorization: `Bearer ${ingestToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ services: rows }), signal: AbortSignal.timeout(checkTimeoutMs) });
+            if (!response.ok) console.error(`Health status recording failed (HTTP ${response.status}).`);
+        } catch (error) { console.error(`Could not record health status: ${error.message}`); }
+    }
+    await syncBotSettings();
+
+    process.on('SIGINT', () => { stopped = true; });
+    process.on('SIGTERM', () => { stopped = true; });
+
+    while (!stopped) {
+        const cycleStartedAt = Date.now();
+        const results = await Promise.all(targets.map(target => checkTarget(target, checkTimeoutMs)));
+        for (const [index, result] of results.entries()) {
+            await processResult(targets[index], result);
+        }
+        await recordStatuses(results);
+        if (Date.now() >= nextConfigSyncAt) {
+            await syncBotSettings();
+            nextConfigSyncAt = Date.now() + 60_000;
+        }
+
+        if (Date.now() >= nextReportAt) {
+            const summary = targets.map(target => {
+                const state = states.get(target.name);
+                const result = state.lastResult;
+                return `${state.down ? '🔴 DOWN' : '🟢 UP'}: ${target.name} (${result?.detail || 'not checked'})`;
+            }).join('\n');
+            await notify(`Goodday system status summary\n${new Date().toLocaleString()}\n\n${summary}`);
+            nextReportAt = Date.now() + reportIntervalMs;
+        }
+
+        await sleep(Math.max(0, checkIntervalMs - (Date.now() - cycleStartedAt)));
+    }
+
+    console.log('Health monitor stopped.');
+}
+
+main().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+});

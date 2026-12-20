@@ -1,0 +1,106 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { api } from '../services/api';
+
+const rewardStatusLabels = { available: 'Available', used: 'Used', void: 'Cancelled' };
+
+export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, notify, onChanged, onShowQr, onClose }) {
+    const [details, setDetails] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [busyRewardId, setBusyRewardId] = useState(null);
+
+    const loadDetails = useCallback(async () => {
+        try {
+            setDetails(await api.get(`/loyalty/cards/${cardId}`));
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [cardId]);
+
+    useEffect(() => {
+        loadDetails();
+    }, [loadDetails]);
+
+    async function sendReward(reward) {
+        setBusyRewardId(reward.id);
+        try {
+            const result = await api.post(`/loyalty/rewards/${reward.id}/send`);
+            notify(result.sent ? tUI('Reward message sent to the customer.') : result.error || tUI('The message could not be sent.'));
+            await loadDetails();
+            onChanged();
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            setBusyRewardId(null);
+        }
+    }
+
+    async function voidReward(reward) {
+        if (!window.confirm(tUI('Cancel this reward?'))) return;
+        setBusyRewardId(reward.id);
+        try {
+            await api.post(`/loyalty/rewards/${reward.id}/void`);
+            notify(tUI('Reward cancelled.'));
+            await loadDetails();
+            onChanged();
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            setBusyRewardId(null);
+        }
+    }
+
+    return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+        <section className="modal-card loyalty-details-card" role="dialog" aria-modal="true" aria-labelledby="loyalty-details-title">
+            <div className="modal-heading">
+                <div><span className="eyebrow">{tUI('SAVE POINTS CARD')}</span><h2 id="loyalty-details-title">{details ? details.name : tUI('Loading')}</h2></div>
+                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}>×</button>
+            </div>
+            {loading && <p className="promotion-product-empty">{tUI('Loading')}</p>}
+            {details && <>
+                <div className="loyalty-details-meta">
+                    <div><span>{tUI('Card code')}</span><strong>{details.code}</strong></div>
+                    <div><span>{tUI('Phone')}</span><strong>{details.phone}</strong></div>
+                    <div><span>{tUI('Telegram')}</span><strong>{details.telegramChatId || '—'}</strong></div>
+                    <div><span>{tUI('Note')}</span><strong>{details.note || '—'}</strong></div>
+                    <div><span>{tUI('Total visits')}</span><strong>{details.totalVisits}</strong></div>
+                    <div><span>{tUI('Total spending')}</span><strong>{money(details.totalSpent)}</strong></div>
+                    <div><span>{tUI('This cycle')}</span><strong>{details.cycleVisits} {tUI('visits')} · {money(details.cycleSpend)}</strong></div>
+                    <div><span>{tUI('Last visit')}</span><strong>{details.lastVisitAt ? new Date(details.lastVisitAt).toLocaleString() : '—'}</strong></div>
+                </div>
+                {details.nextReward && <p className="loyalty-next-reward">{tUI('Next reward')}: <strong>{details.nextReward.rewardTitle}</strong> · {tUI('after')} {details.nextReward.requiredVisits} {tUI('visits')} & {money(details.nextReward.requiredSpend)}</p>}
+                <div className="loyalty-details-actions">
+                    <button type="button" className="button button-outline" onClick={() => onShowQr(details)}>{tUI('Show QR code')}</button>
+                </div>
+                <h3 className="loyalty-section-title">{tUI('Rewards')}</h3>
+                {details.rewards.length > 0 ? <ul className="loyalty-reward-list">
+                    {details.rewards.map(reward => <li className="loyalty-reward-row" key={reward.id}>
+                        <span className={`loyalty-reward-status loyalty-status-${reward.status}`}>{tUI(rewardStatusLabels[reward.status] || reward.status)}</span>
+                        <span className="loyalty-reward-copy">
+                            <strong>{reward.title}</strong>
+                            <small>{tUI(reward.source === 'special_offer' ? 'Special offer' : 'Save points rule')} · {new Date(reward.issuedAt).toLocaleDateString()}{reward.notifiedAt ? ` · ${tUI('Sent')}` : ''}{reward.notifyError ? ` · ${reward.notifyError}` : ''}</small>
+                        </span>
+                        {isAdmin && reward.status === 'available' && <span className="loyalty-reward-actions">
+                            <button type="button" className="text-button" onClick={() => sendReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Send to Telegram')}</button>
+                            <button type="button" className="text-button danger-text" onClick={() => voidReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Cancel')}</button>
+                        </span>}
+                    </li>)}
+                </ul> : <p className="promotion-product-empty">{tUI('No rewards earned yet.')}</p>}
+                <h3 className="loyalty-section-title">{tUI('Visit history')}</h3>
+                {details.visits.length > 0 ? <div className="table-scroll loyalty-visit-table">
+                    <table className="data-table">
+                        <thead><tr><th>{tUI('DATE & TIME')}</th><th>{tUI('SPENDING')}</th><th>{tUI('Note')}</th><th>{tUI('Recorded by')}</th></tr></thead>
+                        <tbody>{details.visits.map(visit => <tr key={visit.id}>
+                            <td>{new Date(visit.visitedAt).toLocaleString()}</td>
+                            <td className="table-price">{money(visit.amount)}</td>
+                            <td>{visit.note || '—'}{visit.orderId ? ` · ${tUI('Order')}` : ''}</td>
+                            <td>{visit.recordedBy || '—'}</td>
+                        </tr>)}</tbody>
+                    </table>
+                </div> : <p className="promotion-product-empty">{tUI('No visits recorded yet.')}</p>}
+            </>}
+            <div className="modal-actions"><button type="button" className="button button-outline" onClick={onClose}>{tUI('Close')}</button></div>
+        </section>
+    </div>;
+}

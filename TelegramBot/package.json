@@ -1,0 +1,12 @@
+{
+  "name": "goodday-health-monitor",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node monitor.mjs",
+    "test-message": "node monitor.mjs --test-message"
+  }
+}

@@ -1,0 +1,143 @@
+﻿
+> Frontend\style.css:269:.admin-toolbar { display: flex; align-items: center; justify-content: space-between; margin: 20px 0 12px; }
+  Frontend\style.css:270:.admin-search { width: min(320px, 100%); }
+> Frontend\style.css:271:.result-count { color: #979990; font-size: 10px; }
+  Frontend\style.css:272:.table-page-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0; }
+  Frontend\style.css:273:.table-page-actions .button { min-height: 34px; padding: 8px 12px; font-size: 10px; }
+  Frontend\style.css:274:.table-page-actions .button:disabled { cursor: not-allowed; opacity: .6; }
+  Frontend\style.css:275:.pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; color: #85877f; font-size: 11px; }
+> Frontend\style.css:339:.metric-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin: 23px 0; }
+> Frontend\style.css:340:.metric-grid-compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  Frontend\style.css:341:.metric-card { min-height: 145px; display: flex; flex-direction: column; align-items: flex-start; padding: 15px; border: 1px solid #eae9e3; border-radius: 10px; background: #fff; }
+  Frontend\style.css:342:.metric-icon { width: 29px; height: 29px; display: grid; place-items: center; margin-bottom: 12px; border-radius: 8px; font-size: 16px; }
+  Frontend\style.css:343:.metric-peach { background: #f7ede3; color: #a47d5c; }
+  Frontend\style.css:344:.metric-green { background: #eaf0e7; color: #5f7b60; }
+> Frontend\style.css:351:.product-metric-grid { grid-column: 1; grid-row: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 0; }
+  Frontend\style.css:352:.product-toolbar { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: end; gap: 12px; }
+> Frontend\style.css:353:.product-toolbar .admin-search, .product-toolbar .result-count { grid-column: 1 / -1; width: 100%; }
+  Frontend\style.css:354:.product-toolbar .availability-filter { width: 100%; min-width: 0; }
+  Frontend\style.css:355:.product-toolbar .search-icon { display: grid; place-items: center; }
+  Frontend\style.css:356:.product-toolbar .search-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  Frontend\style.css:357:.product-availability-dashboard > .inventory-chart { grid-column: 2; grid-row: 1 / span 2; }
+> Frontend\style.css:391:.product-toolbar .result-count { margin-left: auto; color: #52564d; }
+  Frontend\style.css:392:.report-columns { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(230px, .8fr); gap: 15px; align-items: start; }
+  Frontend\style.css:393:.report-table-card { min-width: 0; }
+  Frontend\style.css:394:.card-heading { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 11px; }
+  Frontend\style.css:395:.card-heading h2, .popular-card h2 { margin: 0 0 4px; color: #41453d; font-size: 14px; letter-spacing: -.4px; }
+> Frontend\style.css:449:.order-history-analytics .metric-grid { margin-top: 15px; }
+  Frontend\style.css:450:.order-history-chart { max-width: 100%; }
+  Frontend\style.css:451:.ranking-list { padding: 0 2px; }
+  Frontend\style.css:452:.ranking-row { min-height: 50px; display: flex; align-items: center; gap: 9px; border-top: 1px solid #f0efeb; }
+  Frontend\style.css:453:.ranking-number { width: 15px; color: #a3a59b; font-size: 9px; }
+> Frontend\style.css:491:.qr-modal-card { width: min(100%, 470px); max-height: calc(100vh - 40px); overflow-y: auto; }
+> Frontend\style.css:492:.product-qr-print-heading { display: none; text-align: center; }
+> Frontend\style.css:493:.product-qr-print-heading h2 { margin: 0 0 6px; color: #292b27; font-size: 19px; }
+> Frontend\style.css:494:.product-qr-print-heading p { margin: 0; color: #555b52; font-size: 12px; }
+> Frontend\style.css:495:.product-qr-image { display: grid; place-items: center; padding: 12px; }
+> Frontend\style.css:496:.product-qr-image canvas { display: block; width: min(100%, 256px); height: auto; image-rendering: pixelated; }
+  Frontend\style.css:497:.product-barcode-wrap { display: grid; place-items: center; padding: 4px 20px 0; }
+  Frontend\style.css:498:.product-barcode { display: block; width: min(100%, 380px); height: auto; fill: #171916; }
+  Frontend\style.css:499:.product-barcode text { font-family: ui-monospace, monospace; font-size: 7px; letter-spacing: 1px; }
+  Frontend\style.css:500:.product-qr-help, .qr-scanner-help { margin: 8px 0 0; color: #555b52; font-size: 11px; line-height: 1.6; text-align: center; }
+> Frontend\style.css:526:.checkbox-label { display: flex; align-items: center; gap: 8px; color: #676a61; font-size: 11px; }
+> Frontend\style.css:527:.checkbox-label input { accent-color: var(--green); }
+  Frontend\style.css:528:.promotion-active-field { align-self: center; min-height: 38px; }
+  Frontend\style.css:529:.promotion-hint { margin: 0 0 16px; color: #656960; font-size: 10px; line-height: 1.5; }
+  Frontend\style.css:530:.promotion-product-heading { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; color: #4a4e45; font-size: 11px; }
+  Frontend\style.css:531:.promotion-product-heading span { color: #5f6259; font-size: 10px; }
+> Frontend\style.css:534:.promotion-product-option { min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-bottom: 1px solid #f0efeb; cursor: pointer; }
+> Frontend\style.css:535:.promotion-product-option:last-child { border-bottom: 0; }
+> Frontend\style.css:536:.promotion-product-option > input { accent-color: var(--green); }
+> Frontend\style.css:537:.promotion-product-option > span { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+> Frontend\style.css:538:.promotion-product-option strong { overflow: hidden; color: #4b4e45; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+> Frontend\style.css:539:.promotion-product-option small { color: #5f6259; font-size: 9px; }
+  Frontend\style.css:540:.promotion-product-empty { padding: 12px; color: #5f6259; font-size: 10px; text-align: center; }
+  Frontend\style.css:541:.promotion-selected-products { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  Frontend\style.css:542:.promotion-selected-product { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 14px; background: #edf2eb; color: #4b684e; font-size: 9px; }
+  Frontend\style.css:543:.promotion-selected-product button { display: inline-grid; place-items: center; width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+> Frontend\style.css:559:.record-print-card { width: min(100%, 850px); max-height: calc(100vh - 40px); overflow-y: auto; padding: 24px; border-radius: 13px; background: #fff; box-shadow: 0 25px 70px rgba(0,0,0,.2); }
+  Frontend\style.css:560:.record-print-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
+  Frontend\style.css:561:.record-print-heading h2 { margin: 5px 0 0; color: var(--ink); font-size: 21px; }
+  Frontend\style.css:562:.record-print-page-meta { margin: 5px 0 0; color: var(--text-secondary); font-size: 10px; }
+  Frontend\style.css:563:.record-print-entry + .record-print-entry { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e6e5df; }
+> Frontend\style.css:585:    .record-print-card { padding: 18px; }
+  Frontend\style.css:586:    .record-print-fields { grid-template-columns: 1fr; }
+  Frontend\style.css:587:}
+  Frontend\style.css:588:.receipt-top { display: flex; align-items: center; justify-content: space-between; }
+  Frontend\style.css:589:.receipt-brand { font-size: 16px; }
+> Frontend\style.css:613:.result-count, .pagination, .data-table th, .data-table td, .table-product small, .soft-tag,
+  Frontend\style.css:614:.empty-table, .date-filter, .metric-label, .metric-card > small, .card-heading p, .popular-rank,
+  Frontend\style.css:615:.popular-name, .empty-popular, .order-contact, .online-card p, .telegram-input > span, .chart-period,
+  Frontend\style.css:616:.sales-chart-value, .sales-chart-label, .ranking-number, .ranking-copy small, .cashier-bar-row > small,
+  Frontend\style.css:617:.customer-order-header > span, .customer-order-success > p, .customer-order-footer, .receipt-title p,
+> Frontend\style.css:766:    .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  Frontend\style.css:767:    .product-availability-dashboard { grid-template-columns: 1fr; }
+  Frontend\style.css:768:    .product-availability-dashboard > .inventory-chart { grid-column: 1; grid-row: auto; order: -1; }
+> Frontend\style.css:769:    .product-availability-dashboard > .product-metric-grid,
+  Frontend\style.css:770:    .product-availability-dashboard > .product-toolbar { grid-column: 1; grid-row: auto; }
+  Frontend\style.css:771:    .dashboard-chart-grid { grid-template-columns: 1fr; }
+  Frontend\style.css:772:    .customer-order-layout { grid-template-columns: 1fr; }
+  Frontend\style.css:773:    .customer-checkout { position: static; }
+> Frontend\style.css:830:    .online-orders-filters .checkbox-label { min-height: 32px; }
+  Frontend\style.css:831:    .online-order-metrics { grid-template-columns: 1fr; }
+  Frontend\style.css:832:    .online-card { padding: 18px; }
+  Frontend\style.css:833:    .customer-order-shell { padding: 0 15px 20px; }
+  Frontend\style.css:834:    .customer-order-header { height: 58px; }
+> Frontend\style.css:839:    .metric-grid { gap: 9px; margin: 17px 0; }
+  Frontend\style.css:840:    .metric-card { min-height: 130px; padding: 12px; }
+  Frontend\style.css:841:    .metric-card > strong { font-size: 21px; }
+> Frontend\style.css:842:    .admin-toolbar { gap: 10px; }
+  Frontend\style.css:843:    .admin-search { width: 100%; }
+  Frontend\style.css:844:    .product-toolbar { flex-wrap: wrap; }
+  Frontend\style.css:845:    .product-toolbar .admin-search { flex-basis: 100%; }
+  Frontend\style.css:846:    .product-toolbar .availability-filter { flex: 1; width: auto; }
+> Frontend\style.css:865:.product-card, .category-management-card, .modal-card, .record-print-card, .shift-print-card, .receipt-card,
+  Frontend\style.css:866:.search-wrap, .text-field, .date-chip, .category-chip, .daily-sales-actions, .topbar-shift-status,
+  Frontend\style.css:867:.customer-order-success, .demo-login, .payment-select select { background-color: var(--surface); border-color: var(--line); }
+  Frontend\style.css:868:.topbar { background: var(--surface); }
+  Frontend\style.css:869:.page-heading h1, .breadcrumb strong, .card-heading h2, .popular-card h2, .order-history-analytics-heading h2,
+> Frontend\style.css:872:.page-heading p, .breadcrumb, .today-label, .date-chip, .date-filter, .result-count, .pagination,
+  Frontend\style.css:873:.data-table td, .data-table th, .table-product small, .metric-card > small, .metric-label,
+  Frontend\style.css:874:.card-heading p, .popular-name, .empty-popular, .product-info p, .profile-copy span,
+  Frontend\style.css:875:.shift-detail-heading span, .shift-sale-heading span, .shift-sale-footer, .daily-sales-actions span,
+  Frontend\style.css:876:.shift-print-sale-heading span, .shift-print-totals, .record-print-page-meta, .record-print-field dt,
+> Frontend\style.css:884:.date-chip, .modal-card, .record-print-card, .shift-print-card, .receipt-card { border-color: var(--line); }
+  Frontend\style.css:885:.button-primary, .checkout-button, .pos-cart-trigger { background: #1d4ed8; color: #fff; }
+  Frontend\style.css:886:.button-primary:hover:not(:disabled), .checkout-button:hover:not(:disabled), .pos-cart-trigger:hover { background: #1e40af; }
+  Frontend\style.css:887:.button-dark { background: #17345c; color: #fff; }
+  Frontend\style.css:888:.button-outline, .theme-switch { border-color: #91a9c8; background: var(--surface); color: #17345c; }
+> Frontend\style.css:933:.promotion-product-option strong, .promotion-product-option small, .promotion-product-heading,
+> Frontend\style.css:934:.promotion-product-heading span, .promotion-product-empty, .checkbox-label, .promotion-hint { color: var(--muted); }
+  Frontend\style.css:935:.promotion-selected-product { border: 1px solid #bfd3ef; }
+  Frontend\style.css:936:.modal-actions, .profile-row, .online-divider { border-color: var(--line); }
+  Frontend\style.css:937:.record-print-field dd, .receipt-total, .receipt-total strong:last-child { color: var(--ink); }
+  Frontend\style.css:938:.receipt-meta strong, .receipt-line strong { color: var(--ink); }
+> Frontend\style.css:949::root[data-theme="dark"] .record-print-card, :root[data-theme="dark"] .shift-print-card,
+  Frontend\style.css:950::root[data-theme="dark"] .receipt-card, :root[data-theme="dark"] .search-wrap, :root[data-theme="dark"] .text-field,
+  Frontend\style.css:951::root[data-theme="dark"] .date-chip, :root[data-theme="dark"] .category-chip, :root[data-theme="dark"] .daily-sales-actions,
+  Frontend\style.css:952::root[data-theme="dark"] .topbar-shift-status, :root[data-theme="dark"] .customer-order-success,
+  Frontend\style.css:953::root[data-theme="dark"] .demo-login, :root[data-theme="dark"] .payment-select select { background-color: var(--surface); color: var(--ink); border-color: var(--line); }
+> Frontend\style.css:988:    .receipt-backdrop, .receipt-backdrop *, .record-print-backdrop, .record-print-backdrop *, .shift-print-backdrop, .shift-print-backdrop *, .qr-print-backdrop, .qr-print-backdrop * { visibility: visible !important; }
+  Frontend\style.css:989:    .receipt-backdrop { position: absolute; inset: 0; display: block; padding: 0; background: #fff; }
+  Frontend\style.css:990:    .receipt-card { width: 100%; max-width: 360px; margin: 0 auto; padding: 10px 15px; border-radius: 0; box-shadow: none; }
+  Frontend\style.css:991:    .record-print-backdrop { position: absolute; inset: 0; display: block; overflow: visible; padding: 0; background: #fff; backdrop-filter: none; }
+> Frontend\style.css:992:    .record-print-card { width: 100%; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 0; border-radius: 0; box-shadow: none; }
+  Frontend\style.css:993:    .record-order-summary-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 9px; }
+  Frontend\style.css:994:    .record-order-summary-table th, .record-order-summary-table td { padding: 5px 4px; overflow-wrap: anywhere; }
+  Frontend\style.css:995:    .record-order-summary-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  Frontend\style.css:996:    .record-order-summary-totals > div { padding: 6px; }
+> Frontend\style.css:999:    .qr-print-backdrop { position: absolute; inset: 0; display: block; overflow: visible; padding: 0; background: #fff; backdrop-filter: none; }
+> Frontend\style.css:1000:    .qr-modal-card { width: 100%; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 20px; border-radius: 0; box-shadow: none; }
+> Frontend\style.css:1001:    .qr-modal-card .no-print, .qr-scan-backdrop { display: none !important; }
+> Frontend\style.css:1002:    .product-qr-print-heading { display: block; }
+> Frontend\style.css:1003:    .product-qr-image { margin: 12px auto; }
+  Frontend\style.css:1004:    .product-barcode-wrap { margin: 4px auto 12px; }
+> Frontend\style.css:1005:    .qr-modal-card[data-print-mode="qr"] .product-barcode-wrap,
+> Frontend\style.css:1006:    .qr-modal-card[data-print-mode="qr"] .product-barcode-help,
+> Frontend\style.css:1007:    .qr-modal-card[data-print-mode="barcode"] .product-qr-image { display: none !important; }
+  Frontend\style.css:1008:    .record-print-heading h2 { font-size: 18px; }
+  Frontend\style.css:1009:    .record-print-field dt { font-size: 9px; }
+  Frontend\style.css:1010:    .record-print-field dd { font-size: 10px; }
+  Frontend\style.css:1011:    .record-print-image { max-height: 130px; }
+
+

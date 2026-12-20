@@ -1,0 +1,1725 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import AuthPage from './components/AuthPage';
+import CategoriesPage from './components/CategoriesPage';
+import DashboardPage from './components/DashboardPage';
+import OrdersPage from './components/OrdersPage';
+import OnlinePage from './components/OnlinePage';
+import PosPage from './components/PosPage';
+import ProductsPage from './components/ProductsPage';
+import PromotionsPage from './components/PromotionsPage';
+import PublicOrderPage from './components/PublicOrderPage';
+import ReportsPage from './components/ReportsPage';
+import SavePointsPage from './components/SavePointsPage';
+import TaxPage from './components/TaxPage';
+import UsersPage from './components/UsersPage';
+import ShiftHistoryPage from './components/ShiftHistoryPage';
+import SystemHealthPage from './components/SystemHealthPage';
+import UserAvatar from './components/UserAvatar';
+import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/common';
+import Modals from './components/Modals';
+import { api, getToken, setToken } from './services/api';
+import { cafeDate } from './utils/cafeDate';
+
+const STORAGE = {
+    users: 'goodday.users',
+    products: 'goodday.products',
+    orders: 'goodday.orders',
+    shifts: 'goodday.shifts',
+    openShift: 'goodday.openShift',
+    settings: 'goodday.settings',
+    currentUser: 'goodday.currentUser',
+    language: 'goodday.language',
+    currency: 'goodday.currency',
+    theme: 'goodday.theme.v2',
+    sidebarExpanded: 'goodday.sidebarExpanded'
+};
+
+const starterProducts = [
+    { id: 'coffee-01', name: 'Honey oat latte', category: 'Coffee', description: 'Espresso, oat milk & honey', price: 4.8, available: true, image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=800&q=85' },
+    { id: 'coffee-02', name: 'Iced vanilla cloud', category: 'Coffee', description: 'Cool, creamy, made with love', price: 5.2, available: true, image: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=800&q=85' },
+    { id: 'coffee-03', name: 'Flat white', category: 'Coffee', description: 'A little coffee, a lot of care', price: 3.9, available: true, image: 'https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=800&q=85' },
+    { id: 'tea-01', name: 'Matcha slow-down', category: 'Tea', description: 'Ceremonial matcha & oat milk', price: 5.4, available: true, image: 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=800&q=85' },
+    { id: 'tea-02', name: 'Peach garden tea', category: 'Tea', description: 'Black tea with real peach', price: 4.2, available: true, image: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=800&q=85' },
+    { id: 'bakery-01', name: 'Butter croissant', category: 'Bakery', description: 'Flaky layers, baked this morning', price: 3.5, available: true, image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=800&q=85' },
+    { id: 'bakery-02', name: 'Berry cream toast', category: 'Bakery', description: 'Sourdough, berries & soft cream', price: 6.5, available: true, image: 'https://images.unsplash.com/photo-1484723091739-30a097e8f929?auto=format&fit=crop&w=800&q=85' },
+    { id: 'treat-01', name: 'Little lemon cake', category: 'Treats', description: 'Bright, soft & just sweet enough', price: 4.4, available: true, image: 'https://images.unsplash.com/photo-1464305795204-6f5bbfc7fb81?auto=format&fit=crop&w=800&q=85' },
+    { id: 'cold-01', name: 'Strawberry lemonade', category: 'Cold drinks', description: 'Fresh strawberries & lemon', price: 4.6, available: true, image: 'https://images.unsplash.com/photo-1513558161293-cdaf765edfd7?auto=format&fit=crop&w=800&q=85' }
+];
+const khmerWeekdays = ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
+const khmerShortWeekdays = ['អាទិ', 'ចន្ទ', 'អង្គ', 'ពុធ', 'ព្រហ', 'សុក្រ', 'សៅរ៍'];
+
+const km = {
+    'A LITTLE JOY, EVERY DAY': 'រីករាយតិចតួច រាល់ថ្ងៃ',
+    'Make room': 'ទុកកន្លែង',
+    'for a good day.': 'សម្រាប់ថ្ងៃល្អ',
+    'A calm, simple workspace for the people who make your cafe special.': 'កន្លែងធ្វើការដ៏ស្ងប់ស្ងាត់ និងសាមញ្ញសម្រាប់អ្នកដែលធ្វើឱ្យហាងកាហ្វេរបស់អ្នកពិសេស។',
+    'Thoughtfully made for independent cafes.': 'រចនាឡើងដោយយកចិត្តទុកដាក់សម្រាប់ហាងកាហ្វេឯករាជ្យ។',
+    'WELCOME BACK': 'សូមស្វាគមន៍ត្រឡប់មកវិញ',
+    'Sign in to your cafe': 'ចូលទៅកាន់ហាងកាហ្វេរបស់អ្នក',
+    'Use your local demo account to get started.': 'ប្រើគណនីសាកល្បងនៅលើកម្មវិធីរុករកនេះដើម្បីចាប់ផ្តើម។',
+    'Prototype mode': 'របៀបសាកល្បង',
+    'Accounts are stored securely on the cafe server. Do not use real customer data in this demo.': 'គណនីត្រូវបានរក្សាទុកដោយសុវត្ថិភាពនៅលើម៉ាស៊ីនមេហាងកាហ្វេ។ កុំប្រើទិន្នន័យអតិថិជនពិតក្នុងការសាកល្បងនេះ។',
+    'Email address': 'អាសយដ្ឋានអ៊ីមែល',
+    Password: 'ពាក្យសម្ងាត់',
+    'Sign in': 'ចូលគណនី',
+    'Signing in...': 'កំពុងចូលគណនី...',
+    'Too many sign-in attempts. Please wait one minute before trying again.': 'ការព្យាយាមចូលច្រើនពេក។ សូមរង់ចាំមួយនាទី រួចព្យាយាមម្ដងទៀត។',
+    'Cashier accounts are created by your cafe manager.': 'គណនីអ្នកគិតលុយត្រូវបានបង្កើតដោយអ្នកគ្រប់គ្រងហាងកាហ្វេ។',
+    'Demo manager': 'អ្នកគ្រប់គ្រងសាកល្បង',
+    Use: 'ប្រើ',
+    'Log out': 'ចាកចេញ',
+    'Open menu': 'បើកម៉ឺនុយ',
+    Language: 'ភាសា',
+    'Main navigation': 'ការរុករកសំខាន់',
+    'Expand navigation': 'ពង្រីកម៉ឺនុយ',
+    'Collapse navigation': 'បង្រួមម៉ឺនុយ',
+    'Order a little happiness': 'បញ្ជាទិញភាពរីករាយតិចតួច',
+    'FRESH FROM OUR CAFE': 'ថ្មីៗពីហាងកាហ្វេរបស់យើង',
+    'Your favorites, delivered to the counter.': 'មុខម្ហូបដែលអ្នកចូលចិត្ត នឹងត្រូវរៀបចំនៅកន្លែងទទួល។',
+    "Choose your treats and leave your name. We'll confirm the order with you.": 'ជ្រើសរើសមុខម្ហូប និងបញ្ចូលឈ្មោះរបស់អ្នក។ យើងនឹងបញ្ជាក់ការបញ្ជាទិញជាមួយអ្នក។',
+    'Your name': 'ឈ្មោះរបស់អ្នក',
+    'Phone or contact': 'លេខទូរស័ព្ទ ឬព័ត៌មានទំនាក់ទំនង',
+    'Name for the order': 'ឈ្មោះសម្រាប់ការបញ្ជាទិញ',
+    'How can we reach you?': 'តើយើងអាចទាក់ទងអ្នកដោយរបៀបណា?',
+    'Choose something from the menu': 'ជ្រើសរើសមុខម្ហូបពីម៉ឺនុយ',
+    'Your order will show up here.': 'ការបញ្ជាទិញរបស់អ្នកនឹងបង្ហាញនៅទីនេះ។',
+    'Clear all': 'សម្អាតទាំងអស់',
+    'Place online order': 'បញ្ជាទិញតាមអនឡាញ',
+    'Pay at the cafe when you pick up your order.': 'បង់ប្រាក់នៅហាងកាហ្វេពេលមកយកការបញ្ជាទិញ។',
+    'ORDER RECEIVED': 'បានទទួលការបញ្ជាទិញ',
+    'ORDER ANALYTICS': 'ការវិភាគការបញ្ជាទិញ',
+    'At a glance': 'ទិដ្ឋភាពទូទៅ',
+    Promotions: 'ប្រូម៉ូសិន',
+    'Promotions.': 'ប្រូម៉ូសិន។',
+    'SPECIAL OFFERS': 'ការផ្តល់ជូនពិសេស',
+    'Promotion details': 'ព័ត៌មានលម្អិតប្រូម៉ូសិន',
+    'Create promotion': 'បង្កើតប្រូម៉ូសិន',
+    'Edit promotion': 'កែប្រែប្រូម៉ូសិន',
+    'Delete promotion': 'លុបប្រូម៉ូសិន',
+    'Promotion name': 'ឈ្មោះប្រូម៉ូសិន',
+    'Discount percentage': 'ភាគរយបញ្ចុះតម្លៃ',
+    'Promotion is active': 'ប្រូម៉ូសិនកំពុងដំណើរការ',
+    'Choose products': 'ជ្រើសរើសផលិតផល',
+    selected: 'បានជ្រើសរើស',
+    'Create product discounts for a special day, season, or event.': 'បង្កើតការបញ្ចុះតម្លៃផលិតផលសម្រាប់ថ្ងៃ រដូវកាល ឬព្រឹត្តិការណ៍ពិសេស។',
+    'Active promotions apply immediately and continue until disabled. Each product can have only one active promotion.': 'ប្រូម៉ូសិននឹងចាប់ផ្តើមភ្លាមៗ រហូតដល់បិទ។ ផលិតផលមួយអាចមានប្រូម៉ូសិនសកម្មតែមួយប៉ុណ្ណោះ។',
+    'For example: Khmer New Year': 'ឧទាហរណ៍៖ បុណ្យចូលឆ្នាំខ្មែរ',
+    'Select at least one product.': 'សូមជ្រើសរើសផលិតផលយ៉ាងតិចមួយ។',
+    'Promotion saved.': 'បានរក្សាទុកប្រូម៉ូសិន។',
+    'Promotion disabled.': 'បានបិទប្រូម៉ូសិន។',
+    'Promotion activated.': 'បានបើកប្រូម៉ូសិន។',
+    'Promotion deleted.': 'បានលុបប្រូម៉ូសិន។',
+    'A selected product is already in another active promotion.': 'ផលិតផលដែលបានជ្រើសរើសមានប្រូម៉ូសិនសកម្មផ្សេងរួចហើយ។',
+    'No products match this search.': 'រកមិនឃើញផលិតផលដែលត្រូវនឹងការស្វែងរកនេះទេ។',
+    'No promotions match this search.': 'រកមិនឃើញប្រូម៉ូសិនដែលត្រូវនឹងការស្វែងរកនេះទេ។',
+    'No promotions yet. Create one for your next special event.': 'មិនទាន់មានប្រូម៉ូសិនទេ។ បង្កើតមួយសម្រាប់ព្រឹត្តិការណ៍ពិសេសបន្ទាប់។',
+    'Each product can have only one active promotion.': 'ផលិតផលមួយអាចមានប្រូម៉ូសិនសកម្មតែមួយប៉ុណ្ណោះ។',
+    'Delete this promotion?': 'តើអ្នកចង់លុបប្រូម៉ូសិននេះមែនទេ?',
+    'Search promotions...': 'ស្វែងរកប្រូម៉ូសិន...',
+    'PROMOTION': 'ប្រូម៉ូសិន',
+    'DISCOUNT': 'ការបញ្ចុះតម្លៃ',
+    'PRODUCTS': 'ផលិតផល',
+    'Promotion': 'ប្រូម៉ូសិន',
+    'Original price': 'តម្លៃដើម',
+    'Price (USD)': 'តម្លៃ (ដុល្លារអាមេរិក)',
+    'Save promotion': 'រក្សាទុកប្រូម៉ូសិន',
+    'promotion': 'ប្រូម៉ូសិន',
+    promotions: 'ប្រូម៉ូសិន',
+    OFF: 'បញ្ចុះ',
+    Unavailable: 'មិនមានលក់',
+    'has been sent to the cafe.': 'ត្រូវបានផ្ញើទៅហាងកាហ្វេហើយ។',
+    'Message the cafe on Telegram': 'ផ្ញើសារទៅហាងកាហ្វេតាម Telegram',
+    'Place another order': 'បញ្ជាទិញម្តងទៀត',
+    WORKSPACE: 'កន្លែងធ្វើការ',
+    Dashboard: 'ផ្ទាំងគ្រប់គ្រង',
+    'Point of sale': 'ចំណុចលក់',
+    'Order history': 'ប្រវត្តិការបញ្ជាទិញ',
+    Products: 'ផលិតផល',
+    'Cashier accounts': 'គណនីអ្នកគិតលុយ',
+    Reports: 'របាយការណ៍',
+    'Online orders': 'អនឡាញ',
+    'Sales & history': 'លក់ និងប្រវត្តិ',
+    'Menu management': 'គ្រប់គ្រងម៉ឺនុយ',
+    'Team & settings': 'ក្រុមការងារ និងការកំណត់',
+    'Shift is open': 'វេនកំពុងបើក',
+    'Shift is closed': 'វេនបានបិទ',
+    'Open a shift to take orders': 'បើកវេនដើម្បីទទួលការបញ្ជាទិញ',
+    'Close shift': 'បិទវេន',
+    'Open shift': 'បើកវេន',
+    'YOUR CAFE AT A GLANCE': 'ទិដ្ឋភាពទូទៅនៃហាងកាហ្វេ',
+    'Here is how the cafe is doing today.': 'នេះជាស្ថានភាពហាងកាហ្វេរបស់អ្នកនៅថ្ងៃនេះ។',
+    "TODAY'S SALES": 'ការលក់ថ្ងៃនេះ',
+    'ORDERS TODAY': 'ការបញ្ជាទិញថ្ងៃនេះ',
+    'TOTAL ORDERS': 'ការបញ្ជាទិញសរុប',
+    'TOTAL SALES': 'ការលក់សរុប',
+    'AVERAGE ORDER': 'ការបញ្ជាទិញជាមធ្យម',
+    'NEW ONLINE ORDERS': 'ការបញ្ជាទិញអនឡាញថ្មី',
+    orders: 'ការបញ្ជាទិញ',
+    'Sales over the last 7 days': 'ការលក់ក្នុងរយៈពេល 7 ថ្ងៃចុងក្រោយ',
+    'Best sellers': 'មុខលក់ដាច់ជាងគេ',
+    sold: 'បានលក់',
+    'YOUR COUNTER, YOUR WAY': 'កន្លែងទទួលការបញ្ជាទិញតាមរបៀបរបស់អ្នក',
+    "Make someone's day.": 'ធ្វើឱ្យថ្ងៃរបស់នរណាម្នាក់កាន់តែរីករាយ។',
+    'Choose a little something lovely from the menu.': 'ជ្រើសរើសមុខម្ហូបដ៏ឆ្ងាញ់ពីម៉ឺនុយ។',
+    'Find your favorite...': 'ស្វែងរកមុខម្ហូបដែលអ្នកចូលចិត្ត...',
+    'Scan product QR': 'ស្កេន QR ផលិតផល',
+    'Scan products one by one. The scanner stays open until you close it.': 'ស្កេនផលិតផលម្តងមួយៗ។ ម៉ាស៊ីនស្កេននឹងបើករហូតដល់អ្នកបិទវា។',
+    'Camera access requires HTTPS or localhost.': 'ការប្រើកាមេរ៉ាត្រូវការការតភ្ជាប់ HTTPS ឬ localhost។',
+    'Unable to connect to the cafe server. Check your internet connection and try again.': 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេហាងកាហ្វេបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចព្យាយាមម្តងទៀត។',
+    'The request timed out. Check whether it completed before trying again.': 'សំណើចំណាយពេលយូរពេក។ សូមពិនិត្យថាវាបានបញ្ចប់ឬនៅ មុនពេលព្យាយាមម្តងទៀត។',
+    'Processing order...': 'កំពុងដំណើរការការបញ្ជាទិញ...',
+    'Please wait for the order to finish before changing the cart.': 'សូមរង់ចាំឱ្យការបញ្ជាទិញបញ្ចប់ មុនពេលកែប្រែកន្ត្រក។',
+    'Scan barcode': 'ស្កេនបាកូដ',
+    'Scan product barcode': 'ស្កេនបាកូដផលិតផល',
+    'Point the camera at the product barcode. It will fill the barcode field automatically.': 'តម្រង់កាមេរ៉ាទៅបាកូដផលិតផល។ វានឹងបំពេញប្រអប់បាកូដដោយស្វ័យប្រវត្តិ។',
+    'Scan a product EAN-13 or UPC-A barcode, or leave blank to generate one.': 'ស្កេនបាកូដ EAN-13 ឬ UPC-A របស់ផលិតផល ឬទុកចន្លោះទទេដើម្បីបង្កើតបាកូដដោយស្វ័យប្រវត្តិ។',
+    'Keep the barcode flat, in focus, and inside the scan box.': 'ដាក់បាកូដឱ្យរាប ច្បាស់ និងនៅក្នុងប្រអប់ស្កេន។',
+    'This barcode format is not supported. Use EAN-13 or UPC-A.': 'មិនគាំទ្រទម្រង់បាកូដនេះទេ។ សូមប្រើ EAN-13 ឬ UPC-A។',
+    'Barcode captured': 'បានស្កេនបាកូដរួចរាល់',
+    'The barcode is ready in the product form.': 'បាកូដត្រូវបានបញ្ចូលក្នុងទម្រង់ផលិតផលរួចហើយ។',
+    'Close success message': 'បិទសារជោគជ័យ',
+    'This is not a Goodday product QR code.': 'នេះមិនមែនជា QR ផលិតផលរបស់ Goodday ទេ។',
+    'Product not found or unavailable.': 'រកមិនឃើញផលិតផល ឬផលិតផលមិនមានលក់ទេ។',
+    'Product added to cart.': 'បានបន្ថែមផលិតផលទៅកន្ត្រក។',
+    'Scan sound is not supported in this browser.': 'កម្មវិធីរុករកនេះមិនគាំទ្រសំឡេងពេលស្កេនទេ។',
+    'Unable to start the QR scanner.': 'មិនអាចចាប់ផ្តើមម៉ាស៊ីនស្កេន QR បានទេ។',
+    'Unable to stop the QR scanner.': 'មិនអាចបិទម៉ាស៊ីនស្កេន QR បានទេ។',
+    'Search products': 'ស្វែងរកផលិតផល',
+    Everything: 'ទាំងអស់',
+    'Sold out': 'អស់ពីស្តុក',
+    'Nothing brewing here': 'មិនមានអ្វីនៅទីនេះទេ',
+    'Try a different search or category.': 'សាកល្បងស្វែងរកពាក្យ ឬប្រភេទផ្សេង។',
+    'Today, made yours': 'ថ្ងៃនេះ ជាជម្រើសរបស់អ្នក',
+    'Customer name': 'ឈ្មោះអតិថិជន',
+    OPTIONAL: 'មិនចាំបាច់បញ្ចូលក៏បាន',
+    Subtotal: 'សរុបរង',
+    Tax: 'ពន្ធ',
+    'Manage tax': 'គ្រប់គ្រងពន្ធ និងរូបិយប័ណ្ណ',
+    'Set the tax rate applied to new and edited orders.': 'កំណត់អត្រាពន្ធសម្រាប់ការបញ្ជាទិញថ្មី និងការកែប្រែ។',
+    'TAX RATE': 'អត្រាពន្ធ',
+    'Sales tax': 'ពន្ធលើការលក់',
+    'Tax rate': 'អត្រាពន្ធ',
+    'Save tax rate': 'រក្សាទុកអត្រាពន្ធ',
+    CURRENCY: 'រូបិយប័ណ្ណ',
+    'USD to KHR exchange rate': 'អត្រាប្តូរប្រាក់ ដុល្លារអាមេរិក ទៅរៀល',
+    'Set how many Khmer riel equal one US dollar. This rate controls KHR price displays.': 'កំណត់ចំនួនរៀលសម្រាប់មួយដុល្លារអាមេរិក។ អត្រានេះប្រើសម្រាប់បង្ហាញតម្លៃជារៀល។',
+    'Tax and currency settings': 'គ្រប់គ្រងពន្ធ និងរូបិយប័ណ្ណ',
+    'Manage sales tax and the USD to KHR display rate.': 'គ្រប់គ្រងពន្ធលើការលក់ និងអត្រាបង្ហាញប្រាក់ដុល្លារជារៀល។',
+    'KHR per 1 USD': 'រៀលក្នុង ១ ដុល្លារអាមេរិក',
+    'Save exchange rate': 'រក្សាទុកអត្រាប្តូរប្រាក់',
+    'KHR display uses the current exchange rate.': 'តម្លៃជារៀលប្រើអត្រាប្តូរប្រាក់បច្ចុប្បន្ន។',
+    'Switch to light mode': 'ប្តូរទៅមុខងារភ្លឺ',
+    'Switch to dark mode': 'ប្តូរទៅមុខងារខ្មៅ',
+    Currency: 'រូបិយប័ណ្ណ',
+    Total: 'សរុប',
+    'Payment method': 'វិធីបង់ប្រាក់',
+    Cash: 'សាច់ប្រាក់',
+    Card: 'កាត',
+    'QR payment': 'បង់ប្រាក់តាម QR',
+    'Complete order': 'បញ្ចប់ការបញ្ជាទិញ',
+    'View cart': 'មើលការបញ្ជាទិញ',
+    'Your order': 'ការបញ្ជាទិញរបស់អ្នក',
+    'Close cart': 'បិទកន្ត្រក',
+    'YOUR TEAM': 'ក្រុមការងាររបស់អ្នក',
+    'ORGANIZE YOUR MENU': 'រៀបចំម៉ឺនុយរបស់អ្នក',
+    'Manage categories.': 'គ្រប់គ្រងប្រភេទ។',
+    'Create categories and add an image to keep your menu organized.': 'បង្កើតប្រភេទ និងបន្ថែមរូបភាពដើម្បីរៀបចំម៉ឺនុយរបស់អ្នក។',
+    'MENU ORGANIZATION': 'ការរៀបចំម៉ឺនុយ',
+    Categories: 'ប្រភេទ',
+    'Add category': 'បន្ថែមប្រភេទ',
+    'Edit category': 'កែប្រែប្រភេទ',
+    'Category name': 'ឈ្មោះប្រភេទ',
+    'Category image': 'រូបភាពប្រភេទ',
+    'Or image URL': 'ឬតំណរូបភាព',
+    'Save category': 'រក្សាទុកប្រភេទ',
+    'Category created.': 'បានបង្កើតប្រភេទ។',
+    'Category updated.': 'បានកែប្រែប្រភេទ។',
+    'Category deleted.': 'បានលុបប្រភេទ។',
+    'Delete category': 'លុបប្រភេទ',
+    'No categories yet. Add a category before creating products.': 'មិនទាន់មានប្រភេទទេ។ សូមបន្ថែមប្រភេទមុនបង្កើតផលិតផល។',
+    'Create a category before adding products.': 'សូមបង្កើតប្រភេទមុនពេលបន្ថែមផលិតផល។',
+    'Select a category': 'ជ្រើសរើសប្រភេទ',
+    'Move or remove products from this category before deleting it.': 'សូមផ្លាស់ទី ឬលុបផលិតផលពីប្រភេទនេះមុនពេលលុបប្រភេទ។',
+    'People make the place.': 'មនុស្សធ្វើឱ្យកន្លែងនេះមានភាពពិសេស។',
+    'Create cashier accounts and manage who can sign in.': 'បង្កើតគណនីអ្នកគិតលុយ និងគ្រប់គ្រងអ្នកដែលអាចចូលបាន។',
+    'Add cashier': 'បន្ថែមអ្នកគិតលុយ',
+    'Demo accounts': 'គណនីសាកល្បង',
+    'TEAM MEMBER': 'សមាជិកក្រុម',
+    'EMAIL / LOGIN': 'អ៊ីមែល / ឈ្មោះចូល',
+    STATUS: 'ស្ថានភាព',
+    Cashier: 'អ្នកគិតលុយ',
+    Disabled: 'បានបិទ',
+    Active: 'កំពុងដំណើរការ',
+    'THE GOOD STUFF': 'មុខម្ហូបពិសេស',
+    'Your menu, your magic.': 'ម៉ឺនុយរបស់អ្នក ភាពច្នៃប្រឌិតរបស់អ្នក។',
+    'Add, edit, or pause a product whenever you need.': 'បន្ថែម កែប្រែ ឬផ្អាកផលិតផលតាមតម្រូវការ។',
+    'Add product': 'បន្ថែមផលិតផល',
+    'PRODUCT QR CODE': 'QR កូដផលិតផល',
+    'Manage QR code': 'គ្រប់គ្រង QR កូដ',
+    'QR code': 'QR កូដ',
+    'Print QR': 'បោះពុម្ព QR',
+    'Download QR': 'ទាញយក QR',
+    'This QR code identifies the product for quick POS scanning.': 'QR កូដនេះកំណត់អត្តសញ្ញាណផលិតផលសម្រាប់ស្កេននៅ POS បានរហ័ស។',
+    'TOTAL PRODUCTS': 'ផលិតផលសរុប',
+    AVAILABLE: 'មានលក់',
+    'SOLD OUT': 'អស់ពីស្តុក',
+    'All menu products': 'ផលិតផលទាំងអស់ក្នុងម៉ឺនុយ',
+    'Can be sold': 'អាចលក់បាន',
+    'Unavailable to order': 'មិនអាចបញ្ជាទិញបាន',
+    'Availability breakdown': 'ស្ថិតិភាពមានលក់',
+    'Share of products in the menu': 'សមាមាត្រផលិតផលក្នុងម៉ឺនុយ',
+    'Products by category': 'ផលិតផលតាមប្រភេទ',
+    'Filter availability': 'ត្រងតាមភាពមានលក់',
+    'Filter category': 'ត្រងតាមប្រភេទ',
+    'All categories': 'គ្រប់ប្រភេទ',
+    'Print category report': 'បោះពុម្ពរបាយការណ៍តាមប្រភេទ',
+    'Preparing print...': 'កំពុងរៀបចំបោះពុម្ព...',
+    'Choose an existing category or type a new one.': 'ជ្រើសរើសប្រភេទដែលមាន ឬបញ្ចូលប្រភេទថ្មី។',
+    'All products': 'ផលិតផលទាំងអស់',
+    products: 'ផលិតផល',
+    'No products match the selected filters.': 'មិនមានផលិតផលត្រូវនឹងលក្ខខណ្ឌតម្រងទេ។',
+    'Search products...': 'ស្វែងរកផលិតផល...',
+    PRODUCT: 'ផលិតផល',
+    CATEGORY: 'ប្រភេទ',
+    PRICE: 'តម្លៃ',
+    AVAILABILITY: 'ស្ថានភាពមានលក់',
+    Available: 'មានលក់',
+    "How's business?": 'អាជីវកម្មដំណើរការយ៉ាងដូចម្តេច?',
+    'Your sales, made easy to understand.': 'មើលការលក់របស់អ្នកយ៉ាងងាយស្រួល។',
+    'REPORT DATE': 'កាលបរិច្ឆេទរបាយការណ៍',
+    Invoice: 'វិក្កយបត្រ',
+    Customer: 'អតិថិជន',
+    Category: 'ប្រភេទ',
+    Price: 'តម្លៃ',
+    'GROSS SALES': 'ការលក់សរុប',
+    ORDERS: 'ការបញ្ជាទិញ',
+    'CASH SALES': 'ការលក់ជាសាច់ប្រាក់',
+    'CARD & QR': 'កាត និង QR',
+    'Card & QR': 'កាត និង QR',
+    'Recent orders': 'ការបញ្ជាទិញថ្មីៗ',
+    'All orders': 'ការបញ្ជាទិញទាំងអស់',
+    INVOICE: 'វិក្កយបត្រ',
+    TIME: 'ម៉ោង',
+    CUSTOMER: 'អតិថិជន',
+    'CUSTOMER FAVORITES': 'មុខម្ហូបដែលអតិថិជនចូលចិត្ត',
+    'Top sellers': 'មុខលក់ដាច់ជាងគេ',
+    'Order history.': 'ប្រវត្តិការបញ្ជាទិញ។',
+    'All the good things that have gone out the door.': 'មុខម្ហូបទាំងអស់ដែលបានលក់ចេញ។',
+    "Only today's orders are shown.": 'បង្ហាញតែការបញ្ជាទិញនៅថ្ងៃនេះប៉ុណ្ណោះ។',
+    'Invoice or customer...': 'វិក្កយបត្រ ឬអតិថិជន...',
+    'DATE & TIME': 'កាលបរិច្ឆេទ និងម៉ោង',
+    ACTIONS: 'សកម្មភាព',
+    ITEMS: 'មុខទំនិញ',
+    CHANNEL: 'ប្រភេទការបញ្ជាទិញ',
+    PAYMENT: 'ការបង់ប្រាក់',
+    Online: 'អនឡាញ',
+    Counter: 'នៅហាង',
+    Complete: 'រួចរាល់',
+    'Mark complete': 'សម្គាល់ថារួចរាល់',
+    Receipt: 'បង្កាន់ដៃ',
+    Edit: 'កែប្រែ',
+    Delete: 'លុប',
+    'Edit order': 'កែប្រែការបញ្ជាទិញ',
+    'Delete order': 'លុបការបញ្ជាទិញ',
+    'Manage profile': 'គ្រប់គ្រងប្រវត្តិរូប',
+    'Profile updated.': 'បានកែប្រែប្រវត្តិរូប។',
+    'Save profile': 'រក្សាទុកប្រវត្តិរូប',
+    'Profile picture': 'រូបភាពប្រវត្តិរូប',
+    'Profile picture updated.': 'បានកែប្រែរូបភាពប្រវត្តិរូប។',
+    'Profile picture removed.': 'បានលុបរូបភាពប្រវត្តិរូប។',
+    'JPG, PNG, or WebP. Maximum size: 2 MB.': 'ប្រភេទ JPG, PNG ឬ WebP។ ទំហំអតិបរមា ២ មេកាបៃ។',
+    'Choose photo': 'ជ្រើសរើសរូបភាព',
+    'Choose another photo': 'ជ្រើសរើសរូបភាពផ្សេង',
+    'Upload photo': 'បង្ហោះរូបភាព',
+    'Remove photo': 'លុបរូបភាព',
+    'YOUR ACCOUNT': 'គណនីរបស់អ្នក',
+    'Current password': 'ពាក្យសម្ងាត់បច្ចុប្បន្ន',
+    'New password': 'ពាក្យសម្ងាត់ថ្មី',
+    'Confirm new password': 'បញ្ជាក់ពាក្យសម្ងាត់ថ្មី',
+    'Leave password blank to keep it unchanged.': 'ទុកប្រអប់ពាក្យសម្ងាត់ឱ្យទទេ ប្រសិនបើមិនចង់ប្តូរ។',
+    'Print order': 'បោះពុម្ពការបញ្ជាទិញ',
+    Print: 'បោះពុម្ព',
+    'Print details': 'បោះពុម្ពព័ត៌មានលម្អិត',
+    'Print summary': 'បោះពុម្ពសេចក្តីសង្ខេប',
+    'Summary for records on this page': 'សេចក្តីសង្ខេបទិន្នន័យក្នុងទំព័រនេះ',
+    'Daily sales summary': 'សេចក្តីសង្ខេបការលក់ប្រចាំថ្ងៃ',
+    'CASHIER ACCOUNTABILITY': 'គណនេយ្យភាពអ្នកគិតលុយ',
+    'Shift history': 'ប្រវត្តិវេន',
+    'Shift history.': 'ប្រវត្តិវេន',
+    'SHIFT DATE': 'កាលបរិច្ឆេទវេន',
+    'Cashier or invoice...': 'ស្វែងរកអ្នកគិតលុយ ឬវិក្កយបត្រ...',
+    'Review each opening, closing, cashier, and sale for the day.': 'ពិនិត្យការបើក ការបិទ អ្នកគិតលុយ និងការលក់ប្រចាំថ្ងៃ។',
+    'OPENED BY': 'អ្នកបើកវេន',
+    'OPEN TIME': 'ម៉ោងបើក',
+    'CLOSE TIME': 'ម៉ោងបិទ',
+    'ITEMS SOLD': 'ទំនិញបានលក់',
+    DETAILS: 'ព័ត៌មានលម្អិត',
+    'No shifts found for this date.': 'រកមិនឃើញវេនសម្រាប់កាលបរិច្ឆេទនេះទេ។',
+    'Sales in this shift': 'ការលក់ក្នុងវេននេះ',
+    'invoices in shift': 'វិក្កយបត្រក្នុងវេន',
+    'Shift total': 'សរុបការលក់ក្នុងវេន',
+    'Print invoices': 'បោះពុម្ពវិក្កយបត្រ',
+    'No sales were recorded in this shift.': 'មិនមានការលក់ត្រូវបានកត់ត្រាក្នុងវេននេះទេ។',
+    'Daily sales': 'ការលក់ប្រចាំថ្ងៃ',
+    'Print daily invoices': 'បោះពុម្ពវិក្កយបត្រប្រចាំថ្ងៃ',
+    'Print product summary': 'បោះពុម្ពសេចក្តីសង្ខេបផលិតផល',
+    'DAILY SALES': 'ការលក់ប្រចាំថ្ងៃ',
+    'Daily invoices': 'វិក្កយបត្រប្រចាំថ្ងៃ',
+    'Daily product sales': 'ការលក់ផលិតផលប្រចាំថ្ងៃ',
+    Date: 'កាលបរិច្ឆេទ',
+    'invoices for the day': 'វិក្កយបត្រប្រចាំថ្ងៃ',
+    'Page total': 'សរុបក្នុងទំព័រ',
+    'Print page': 'បោះពុម្ពទំព័រ',
+    'Print these invoices': 'បោះពុម្ពវិក្កយបត្រទាំងនេះ',
+    'Still open': 'កំពុងបើក',
+    Opened: 'បានបើក',
+    Closed: 'បានបិទ',
+    'Invoice total': 'សរុបវិក្កយបត្រ',
+    'No invoices found for this date.': 'រកមិនឃើញវិក្កយបត្រសម្រាប់កាលបរិច្ឆេទនេះទេ។',
+    'Product sales total': 'សរុបការលក់ផលិតផល',
+    'Total collected including tax': 'សរុបទឹកប្រាក់ទទួលបានរួមទាំងពន្ធ',
+    'QUANTITY SOLD': 'ចំនួនលក់',
+    'No product sales found for this date.': 'រកមិនឃើញការលក់ផលិតផលសម្រាប់កាលបរិច្ឆេទនេះទេ។',
+    Open: 'បើក',
+    'Print this page': 'បោះពុម្ពទំព័រនេះ',
+    'Export all records': 'នាំចេញទិន្នន័យទាំងអស់',
+    'Exporting...': 'កំពុងនាំចេញ...',
+    'Page records': 'ទិន្នន័យក្នុងទំព័រ',
+    'Records on this page': 'ទិន្នន័យក្នុងទំព័រនេះ',
+    records: 'កំណត់ត្រា',
+    'Record details': 'ព័ត៌មានលម្អិតកំណត់ត្រា',
+    'Availability': 'ស្ថានភាពមានលក់',
+    'Discount': 'ការបញ្ចុះតម្លៃ',
+    'Status': 'ស្ថានភាព',
+    'Date & time': 'កាលបរិច្ឆេទ និងម៉ោង',
+    Payment: 'ការទូទាត់',
+    Items: 'មុខទំនិញ',
+    'Product details': 'ព័ត៌មានលម្អិតផលិតផល',
+    'Cashier details': 'ព័ត៌មានលម្អិតអ្នកគិតលុយ',
+    'Order details': 'ព័ត៌មានលម្អិតការបញ្ជាទិញ',
+    'Record ID': 'លេខសម្គាល់កំណត់ត្រា',
+    Name: 'ឈ្មោះ',
+    Description: 'ការពិពណ៌នា',
+    'Image URL': 'តំណរូបភាព',
+    'Created at': 'បង្កើតនៅ',
+    'Updated at': 'កែប្រែនៅ',
+    Email: 'អ៊ីមែល',
+    Role: 'តួនាទី',
+    'Customer phone': 'លេខទូរស័ព្ទអតិថិជន',
+    'Cashier ID': 'លេខសម្គាល់អ្នកគិតលុយ',
+    'Order type': 'ប្រភេទការបញ្ជាទិញ',
+    'Shift ID': 'លេខសម្គាល់វេន',
+    Item: 'មុខទំនិញ',
+    'Item ID': 'លេខសម្គាល់មុខទំនិញ',
+    'Product ID': 'លេខសម្គាល់ផលិតផល',
+    'Order ID': 'លេខសម្គាល់ការបញ្ជាទិញ',
+    'Unit price': 'តម្លៃក្នុងមួយឯកតា',
+    'Current product price': 'តម្លៃផលិតផលបច្ចុប្បន្ន',
+    'Line total': 'តម្លៃសរុបមុខទំនិញ',
+    Close: 'បិទ',
+    'This action cannot be undone.': 'សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។',
+    'Order items': 'មុខទំនិញក្នុងការបញ្ជាទិញ',
+    'Add item': 'បន្ថែមមុខទំនិញ',
+    Product: 'ផលិតផល',
+    'Select a product': 'ជ្រើសរើសផលិតផល',
+    'Currently unavailable': 'មិនមានលក់បច្ចុប្បន្ន',
+    'Historical item': 'មុខទំនិញចាស់',
+    Quantity: 'បរិមាណ',
+    'Remove item': 'លុបមុខទំនិញ',
+    'Add at least one product to this order.': 'បន្ថែមផលិតផលយ៉ាងតិចមួយទៅក្នុងការបញ្ជាទិញនេះ។',
+    '(prices updated from menu)': '(តម្លៃគណនាឡើងវិញពីម៉ឺនុយ)',
+    'Select a product for each new order item.': 'សូមជ្រើសរើសផលិតផលសម្រាប់មុខទំនិញថ្មីនីមួយៗ។',
+    'Online orders require a customer name.': 'ការបញ្ជាទិញតាមអនឡាញត្រូវការឈ្មោះអតិថិជន។',
+    'Order updated.': 'បានកែប្រែការបញ្ជាទិញ។',
+    'Order deleted.': 'បានលុបការបញ្ជាទិញ។',
+    'Saving...': 'កំពុងរក្សាទុក...',
+    'FROM YOUR CAFE TO THEIR CHAT': 'ពីហាងកាហ្វេទៅកាន់ការជជែករបស់ពួកគេ',
+    'Online orders.': 'ការបញ្ជាទិញតាមអនឡាញ។',
+    'Share a menu order': 'ចែករំលែកម៉ឺនុយបញ្ជាទិញ',
+    'Open customer menu': 'បើកម៉ឺនុយអតិថិជន',
+    'Copy customer link': 'ចម្លងតំណអតិថិជន',
+    'Build an order': 'រៀបចំការបញ្ជាទិញ',
+    'Share current order to Telegram': 'ចែករំលែកការបញ្ជាទិញទៅ Telegram',
+    'MANAGER SETUP': 'ការកំណត់អ្នកគ្រប់គ្រង',
+    'Your Telegram bot': 'បូត Telegram របស់អ្នក',
+    'Bot username': 'ឈ្មោះអ្នកប្រើបូត',
+    'Save bot username': 'រក្សាទុកឈ្មោះអ្នកប្រើបូត',
+    'YOUR GOOD PEOPLE': 'ក្រុមការងាររបស់អ្នក',
+    'Update cashier': 'កែប្រែអ្នកគិតលុយ',
+    'Add a cashier': 'បន្ថែមអ្នកគិតលុយ',
+    'Full name': 'ឈ្មោះពេញ',
+    'Login email': 'អ៊ីមែលចូល',
+    'Cancel': 'បោះបង់',
+    'Create account': 'បង្កើតគណនី',
+    'Edit product': 'កែប្រែផលិតផល',
+    'Add to the menu': 'បន្ថែមទៅម៉ឺនុយ',
+    'Product name': 'ឈ្មោះផលិតផល',
+    'Short description': 'ការពិពណ៌នាខ្លី',
+    'Product image URL': 'តំណរូបភាពផលិតផល',
+    'Product image': 'រូបភាពផលិតផល',
+    'Upload product image': 'ផ្ទុកឡើងរូបភាពផលិតផល',
+    'Add a product image URL or upload an image.': 'សូមបញ្ចូលតំណរូបភាពផលិតផល ឬផ្ទុកឡើងរូបភាព។',
+    'Available to order': 'អាចបញ្ជាទិញបាន',
+    'Save changes': 'រក្សាទុកការផ្លាស់ប្តូរ',
+    'A NEW FAVORITE': 'មុខម្ហូបថ្មី',
+    'Save cashier': 'រក្សាទុកអ្នកគិតលុយ',
+    'Account can sign in': 'អនុញ្ញាតឱ្យគណនីចូល',
+    'Leave blank to keep current password': 'ទុកទទេដើម្បីរក្សាពាក្យសម្ងាត់បច្ចុប្បន្ន',
+    'At least 6 characters': 'យ៉ាងតិច 6 តួអក្សរ',
+    'Your menu is waiting. Add the first product to get started.': 'ម៉ឺនុយរបស់អ្នកកំពុងរង់ចាំ។ បន្ថែមផលិតផលដំបូងដើម្បីចាប់ផ្តើម។',
+    'No cashier accounts yet. Add one to let a team member sign in.': 'មិនទាន់មានគណនីអ្នកគិតលុយទេ។ បន្ថែមគណនីដើម្បីឱ្យសមាជិកក្រុមអាចចូលបាន។',
+    'cashier accounts': 'គណនីអ្នកគិតលុយ',
+    'Share this ordering page with customers. Orders are saved on the cafe server and appear for signed-in staff.': 'ចែករំលែកទំព័របញ្ជាទិញនេះជាមួយអតិថិជន។ ការបញ្ជាទិញត្រូវបានរក្សាទុកនៅលើម៉ាស៊ីនមេហាងកាហ្វេ ហើយបង្ហាញសម្រាប់បុគ្គលិកដែលបានចូលគណនី។',
+    'Let customers share an order with your cafe through Telegram.': 'អនុញ្ញាតឱ្យអតិថិជនចែករំលែកការបញ្ជាទិញជាមួយហាងកាហ្វេរបស់អ្នកតាម Telegram។',
+    'Or share the current counter order through Telegram.': 'ឬចែករំលែកការបញ្ជាទិញបច្ចុប្បន្នតាម Telegram។',
+    'Telegram opens its share screen; a person must select the bot and send the message.': 'Telegram នឹងបើកផ្ទាំងចែករំលែក។ អ្នកត្រូវជ្រើសរើសបូត និងផ្ញើសារដោយខ្លួនឯង។',
+    'Our menu is taking a little break': 'ម៉ឺនុយរបស់យើងកំពុងសម្រាកបន្តិច',
+    'Please check back soon.': 'សូមត្រឡប់មកពិនិត្យម្តងទៀតឆាប់ៗនេះ។',
+    'Customer menu link copied.': 'បានចម្លងតំណម៉ឺនុយអតិថិជន។',
+    'Could not copy the link.': 'មិនអាចចម្លងតំណបានទេ។',
+    'Completed orders for this day': 'ការបញ្ជាទិញដែលបានបញ្ចប់ក្នុងថ្ងៃនេះ',
+    'Walk-in': 'ទិញផ្ទាល់',
+    'Started': 'បានចាប់ផ្តើម',
+    'admin': 'អ្នកគ្រប់គ្រង',
+    'cashier': 'អ្នកគិតលុយ',
+    'Pay at cafe': 'បង់ប្រាក់នៅហាង',
+    'YOUR ORDER': 'ការបញ្ជាទិញរបស់អ្នក',
+    'Remove one': 'ដកចេញមួយ',
+    'Add one': 'បន្ថែមមួយ',
+    'A LITTLE PERSPECTIVE': 'ទិដ្ឋភាពសង្ខេប',
+    'EVERY LITTLE MOMENT': 'រាល់ពេលវេលា',
+    'MADE WITH A LITTLE LOVE': 'ធ្វើឡើងដោយក្តីស្រឡាញ់',
+    'Walk-in customer': 'អតិថិជនមកទិញផ្ទាល់',
+    'A little something?': 'ចង់បានអ្វីមួយទេ?',
+    'By units sold this week': 'តាមចំនួនលក់ក្នុងសប្តាហ៍នេះ',
+    'Sales by category': 'ការលក់តាមប្រភេទ',
+    'All-time revenue and units sold by category': 'ចំណូលសរុប និងចំនួនលក់តាមប្រភេទ',
+    'units sold': 'ឯកតាបានលក់',
+    'Product sales appear after the first order.': 'ទិន្នន័យលក់ផលិតផលនឹងបង្ហាញបន្ទាប់ពីការបញ្ជាទិញដំបូង។',
+    'Enable sound in the sidebar for alerts': 'បើកសំឡេងនៅរបារចំហៀងដើម្បីទទួលការជូនដំណឹង',
+    'Online and counter orders': 'ការបញ្ជាទិញអនឡាញ និងនៅហាង',
+    'All recorded orders': 'ចំនួនការបញ្ជាទិញទាំងអស់ដែលបានកត់ត្រា',
+    'Average across all orders': 'មធ្យមភាគនៃការបញ្ជាទិញទាំងអស់',
+    'Average ticket today': 'តម្លៃបញ្ជាទិញជាមធ្យមថ្ងៃនេះ',
+    'Preview online menu': 'មើលម៉ឺនុយអនឡាញ',
+    'Open point of sale': 'បើកចំណុចលក់',
+    'Daily totals including tax': 'ចំនួនសរុបប្រចាំថ្ងៃរួមទាំងពន្ធ',
+    'LAST 7 DAYS': '7 ថ្ងៃចុងក្រោយ',
+    'By units sold on this day': 'តាមចំនួនលក់ក្នុងថ្ងៃនេះ',
+    'Your first order will appear here. A good day starts with one.': 'ការបញ្ជាទិញដំបូងរបស់អ្នកនឹងបង្ហាញនៅទីនេះ។ ថ្ងៃល្អចាប់ផ្តើមពីការបញ្ជាទិញមួយ។',
+    'Add a name, category, and price greater than zero.': 'បញ្ចូលឈ្មោះ ប្រភេទ និងតម្លៃធំជាងសូន្យ។',
+    'Enter a valid product image URL beginning with http:// or https://.': 'បញ្ចូលតំណរូបភាពត្រឹមត្រូវដែលចាប់ផ្តើមដោយ http:// ឬ https://។',
+    'Telegram integration note': 'ចំណាំអំពីការភ្ជាប់ Telegram',
+    'Only a manager can access that page.': 'មានតែអ្នកគ្រប់គ្រងប៉ុណ្ណោះដែលអាចចូលទៅកាន់ទំព័រនោះបាន។',
+    'That email and password do not match an account.': 'អ៊ីមែល និងពាក្យសម្ងាត់នេះមិនត្រូវនឹងគណនីណាមួយទេ។',
+    'This account has been disabled. Please contact your cafe manager.': 'គណនីនេះត្រូវបានបិទ។ សូមទាក់ទងអ្នកគ្រប់គ្រងហាងកាហ្វេ។',
+    'Your cashier account was disabled or removed. Contact your manager.': 'គណនីអ្នកគិតលុយរបស់អ្នកត្រូវបានបិទ ឬលុបចេញ។ សូមទាក់ទងអ្នកគ្រប់គ្រង។',
+    'Shift closed.': 'បានបិទវេន។',
+    'Your shift is open. Have a lovely service!': 'វេនរបស់អ្នកបានបើកហើយ។ សូមឱ្យការបម្រើអតិថិជនរលូន!',
+    'Open a shift before completing orders.': 'សូមបើកវេនមុនពេលបញ្ចប់ការបញ្ជាទិញ។',
+    'Please enter your name so the cafe knows who to prepare the order for.': 'សូមបញ្ចូលឈ្មោះ ដើម្បីឱ្យហាងកាហ្វេដឹងថាត្រូវរៀបចំការបញ្ជាទិញសម្រាប់អ្នកណា។',
+    'Product details saved.': 'បានរក្សាទុកព័ត៌មានផលិតផល។',
+    'Your new product is on the menu.': 'ផលិតផលថ្មីរបស់អ្នកត្រូវបានបន្ថែមទៅម៉ឺនុយ។',
+    'Enter the cashier name and a valid email address.': 'សូមបញ្ចូលឈ្មោះអ្នកគិតលុយ និងអាសយដ្ឋានអ៊ីមែលត្រឹមត្រូវ។',
+    'Another account already uses that email address.': 'គណនីមួយទៀតកំពុងប្រើអាសយដ្ឋានអ៊ីមែលនេះរួចហើយ។',
+    'Cashier passwords must contain at least 6 characters.': 'ពាក្យសម្ងាត់អ្នកគិតលុយត្រូវមានយ៉ាងតិច 6 តួអក្សរ។',
+    'Cashier account updated.': 'បានកែប្រែគណនីអ្នកគិតលុយ។',
+    'Cashier account created. They can now sign in.': 'បានបង្កើតគណនីអ្នកគិតលុយ។ ឥឡូវនេះពួកគេអាចចូលប្រើបាន។',
+    'Telegram usernames use 5–32 letters, numbers, or underscores.': 'ឈ្មោះអ្នកប្រើ Telegram ត្រូវមានអក្សរ លេខ ឬសញ្ញាគូសក្រោមចំនួន 5–32 តួ។',
+    'Telegram bot username saved.': 'បានរក្សាទុកឈ្មោះអ្នកប្រើបូត Telegram។',
+    Showing: 'កំពុងបង្ហាញ',
+    of: 'ក្នុងចំណោម',
+    Previous: 'មុន',
+    Next: 'បន្ទាប់',
+    Page: 'ទំព័រ',
+    Loading: 'កំពុងផ្ទុក...',
+    'Open your bot': 'បើកបូតរបស់អ្នក',
+    'Online alerts ready': 'ការជូនដំណឹងអនឡាញរួចរាល់',
+    'Enable browser sound': 'បើកសំឡេងកម្មវិធីរុករក',
+    'Made with care': 'ធ្វើឡើងដោយយកចិត្តទុកដាក់',
+    'Thank you!': 'សូមអរគុណ!',
+    'Paid by': 'បង់ដោយ',
+    'Have a lovely day. Come back soon!': 'សូមឱ្យមានថ្ងៃដ៏រីករាយ។ សូមអញ្ជើញមកម្តងទៀត!',
+    'Enter your password': 'បញ្ចូលពាក្យសម្ងាត់',
+    'Print receipt': 'បោះពុម្ពបង្កាន់ដៃ',
+    All: 'ទាំងអស់',
+    Coffee: 'កាហ្វេ',
+    Tea: 'តែ',
+    Bakery: 'នំដុត',
+    Treats: 'បង្អែម',
+    'Cold drinks': 'ភេសជ្ជៈត្រជាក់',
+    'Honey oat latte': 'ឡាតេទឹកឃ្មុំ និងទឹកដោះគោអូត',
+    'Iced vanilla cloud': 'ភេសជ្ជៈវ៉ានីឡាត្រជាក់',
+    'Flat white': 'កាហ្វេហ្វ្លាតវ៉ៃត',
+    'Matcha slow-down': 'ម៉ាចាដើម្បីសម្រាក',
+    'Peach garden tea': 'តែផ្លែប៉េស',
+    'Butter croissant': 'នំក្រូសង់ប៊ឺ',
+    'Berry cream toast': 'នំប៉័ងក្រែមបឺរី',
+    'Little lemon cake': 'នំក្រូចឆ្មាតូច',
+    'Strawberry lemonade': 'ទឹកក្រូចឆ្មាស្ត្របឺរី',
+    'Espresso, oat milk & honey': 'អេសប្រេសសូ ទឹកដោះគោអូត និងទឹកឃ្មុំ',
+    'Cool, creamy, made with love': 'ត្រជាក់ ឈ្ងុយ និងធ្វើដោយក្តីស្រឡាញ់',
+    'A little coffee, a lot of care': 'កាហ្វេបន្តិច ប៉ុន្តែយកចិត្តទុកដាក់ច្រើន',
+    'Ceremonial matcha & oat milk': 'ម៉ាចា និងទឹកដោះគោអូត',
+    'Black tea with real peach': 'តែខ្មៅជាមួយផ្លែប៉េសស្រស់',
+    'Flaky layers, baked this morning': 'ស្រទាប់នំស្រួយ ដុតថ្មីៗព្រឹកនេះ',
+    'Sourdough, berries & soft cream': 'នំប៉័ងស៊័រដូ បឺរី និងក្រែមទន់',
+    'Bright, soft & just sweet enough': 'ទន់ មានរសជាតិស្រស់ និងផ្អែមល្មម',
+    'Fresh strawberries & lemon': 'ស្ត្របឺរីស្រស់ និងក្រូចឆ្មា'
+};
+
+Object.assign(km, {
+    'ONLINE ORDERING': 'ការបញ្ជាទិញតាមអនឡាញ',
+    'Online sales dashboard': 'ផ្ទាំងគ្រប់គ្រងការលក់តាមអនឡាញ',
+    'Selected day': 'ថ្ងៃដែលបានជ្រើសរើស',
+    'Filter by day': 'ត្រងតាមថ្ងៃ',
+    'All time': 'គ្រប់ពេលវេលា',
+    'Orders in selected period': 'ការបញ្ជាទិញក្នុងរយៈពេលដែលបានជ្រើសរើស',
+    'Products sold': 'ផលិតផលដែលបានលក់',
+    'Units in online orders': 'ចំនួនផលិតផលក្នុងការបញ្ជាទិញអនឡាញ',
+    'Total sales': 'ការលក់សរុប',
+    'Online order totals': 'ទឹកប្រាក់សរុបនៃការបញ្ជាទិញអនឡាញ',
+    'Top online products': 'ផលិតផលអនឡាញដែលលក់ដាច់',
+    'Quantity and product sales': 'ចំនួន និងការលក់ផលិតផល',
+    QUANTITY: 'ចំនួន',
+    SALES: 'ការលក់',
+    'Online order history': 'ប្រវត្តិការបញ្ជាទិញអនឡាញ',
+    'No online product sales for this period.': 'មិនមានការលក់ផលិតផលអនឡាញក្នុងរយៈពេលនេះទេ។',
+    'No online orders for this period.': 'មិនមានការបញ្ជាទិញអនឡាញក្នុងរយៈពេលនេះទេ។'
+});
+
+Object.assign(km, {
+    'System health': 'សុខភាពប្រព័ន្ធ',
+    'ADMIN TOOLS': 'ឧបករណ៍គ្រប់គ្រង',
+    'Live service status, incident history, and Telegram alerts.': 'ស្ថានភាពសេវាកម្មផ្ទាល់ ប្រវត្តិបញ្ហា និងការជូនដំណឹងតាម Telegram។',
+    'Refresh now': 'ធ្វើបច្ចុប្បន្នភាពឥឡូវនេះ',
+    'Waiting for monitor': 'កំពុងរង់ចាំកម្មវិធីត្រួតពិនិត្យ',
+    'The Node monitor will populate live service status after it sends its first health check.': 'ស្ថានភាពសេវាកម្មនឹងបង្ហាញ បន្ទាប់ពីកម្មវិធី Node ផ្ញើការត្រួតពិនិត្យលើកដំបូង។',
+    'Telegram bot': 'Telegram bot',
+    'Not configured': 'មិនទាន់កំណត់រចនាសម្ព័ន្ធ',
+    Configured: 'បានកំណត់រចនាសម្ព័ន្ធ',
+    'Send test message': 'ផ្ញើសារសាកល្បង',
+    'Bot token': 'Bot token',
+    'Leave blank to keep the saved token': 'ទុកទទេ ដើម្បីរក្សា token ដែលបានរក្សាទុក',
+    'Telegram chat ID': 'លេខសម្គាល់ជជែក Telegram',
+    'Save bot settings': 'រក្សាទុកការកំណត់ bot',
+    'Status check interval (minutes)': 'ចន្លោះពេលពិនិត្យស្ថានភាព (នាទី)',
+    'Automatically send a status summary to Telegram at this interval.': 'ផ្ញើសេចក្តីសង្ខេបស្ថានភាពទៅ Telegram ដោយស្វ័យប្រវត្តិតាមចន្លោះពេលនេះ។',
+    'Incident report': 'របាយការណ៍បញ្ហា',
+    From: 'ចាប់ពី',
+    To: 'ដល់',
+    'Generate report': 'បង្កើតរបាយការណ៍',
+    'recorded changes': 'ការផ្លាស់ប្តូរដែលបានកត់ត្រា',
+    'Print report': 'បោះពុម្ពរបាយការណ៍',
+    'Recent status changes': 'ការផ្លាស់ប្តូរស្ថានភាពថ្មីៗ',
+    Checked: 'បានពិនិត្យ',
+    Service: 'សេវាកម្ម',
+    Status: 'ស្ថានភាព',
+    up: 'ដំណើរការ',
+    down: 'ដាច់',
+    unknown: 'មិនស្គាល់',
+    Details: 'ព័ត៌មានលម្អិត',
+    Time: 'ម៉ោង',
+    'Test message sent to Telegram.': 'បានផ្ញើសារសាកល្បងទៅ Telegram។',
+    'Run simulated alert': 'ដំណើរការការជូនដំណឹងសាកល្បង',
+    'Simulated outage and recovery sent to Telegram and added to the report. Real services were not changed.': 'បានផ្ញើការជូនដំណឹងដាច់សេវា និងស្ដារឡើងវិញសាកល្បងទៅ Telegram និងកត់ត្រាក្នុងរបាយការណ៍។ សេវាកម្មពិតមិនត្រូវបានផ្លាស់ប្តូរទេ។',
+});
+
+Object.assign(km, {
+    'Save points': 'សន្សំពិន្ទុ',
+    'Save points.': 'សន្សំពិន្ទុ។',
+    'SAVE POINTS': 'សន្សំពិន្ទុ',
+    'SAVE POINTS CARD': 'កាតសន្សំពិន្ទុ',
+    'SAVE POINTS RULE': 'លក្ខខណ្ឌសន្សំពិន្ទុ',
+    'CUSTOMER LOYALTY': 'ភក្ដីភាពអតិថិជន',
+    'Save points card': 'កាតសន្សំពិន្ទុ',
+    'New save points card': 'បង្កើតកាតសន្សំពិន្ទុថ្មី',
+    'Edit save points card': 'កែប្រែកាតសន្សំពិន្ទុ',
+    'Save card': 'រក្សាទុកកាត',
+    'New card': 'កាតថ្មី',
+    'Find': 'ស្វែងរក',
+    'Find card': 'ស្វែងរកកាត',
+    'Looking...': 'កំពុងស្វែងរក...',
+    'Scan QR': 'ស្កេន QR',
+    'Scan save points QR': 'ស្កេន QR កាតសន្សំពិន្ទុ',
+    'Scan save points card QR': 'ស្កេន QR កាតសន្សំពិន្ទុ',
+    'Save points card scanned.': 'បានស្កេនកាតសន្សំពិន្ទុរួចរាល់។',
+    'Save points card attached': 'បានភ្ជាប់កាតសន្សំពិន្ទុ',
+    'Save points card created.': 'បានបង្កើតកាតសន្សំពិន្ទុ។',
+    'Save points card updated.': 'បានកែប្រែកាតសន្សំពិន្ទុ។',
+    'Save points card removed.': 'បានលុបកាតសន្សំពិន្ទុ។',
+    'Telegram phone number': 'លេខទូរស័ព្ទ Telegram',
+    'Phone or Telegram number': 'លេខទូរស័ព្ទ ឬ Telegram',
+    'Telegram chat ID or @username': 'លេខសម្គាល់ Telegram ឬ @username',
+    'Code, phone or QR': 'កូដ លេខទូរស័ព្ទ ឬ QR',
+    'Card code, phone or QR': 'កូដកាត លេខទូរស័ព្ទ ឬ QR',
+    'Card code': 'កូដកាត',
+    'Use available reward': 'ប្រើរង្វាន់ដែលមាន',
+    'Collect points only (no reward)': 'សន្សំពិន្ទុតែប៉ុណ្ណោះ (មិនប្រើរង្វាន់)',
+    'Save points discount': 'បញ្ចុះតម្លៃសន្សំពិន្ទុ',
+    'Save points reward': 'រង្វាន់សន្សំពិន្ទុ',
+    'Free item included': 'រួមបញ្ចូលមុខទំនិញឥតគិតថ្លៃ',
+    'Cycle': 'ជុំបច្ចុប្បន្ន',
+    'This cycle': 'ជុំនេះ',
+    'visits': 'ដង',
+    'Total visits': 'ចំនួនដងមកសរុប',
+    'Total spending': 'ការចំណាយសរុប',
+    'total spending': 'ការចំណាយសរុប',
+    'Last visit': 'មកចុងក្រោយ',
+    'LAST VISIT': 'មកចុងក្រោយ',
+    'VISITS': 'ចំនួនដង',
+    'SPENDING': 'ការចំណាយ',
+    'REWARDS': 'រង្វាន់',
+    'TELEGRAM PHONE': 'លេខ Telegram',
+    'Next reward': 'រង្វាន់បន្ទាប់',
+    'after': 'បន្ទាប់ពី',
+    'Rewards': 'រង្វាន់',
+    'Rewards ready': 'រង្វាន់រួចរាល់',
+    'ready': 'រួចរាល់',
+    'Show QR code': 'បង្ហាញ QR កូដ',
+    'Print card': 'បោះពុម្ពកាត',
+    'Record a visit': 'កត់ត្រាការមកទិញ',
+    'Record visit': 'កត់ត្រាការមក',
+    'Spending amount': 'ទឹកប្រាក់ចំណាយ',
+    'Visit history': 'ប្រវត្តិការមកទិញ',
+    'Recorded by': 'កត់ត្រាដោយ',
+    'Visit recorded.': 'បានកត់ត្រាការមកទិញ។',
+    'Visit recorded. New reward': 'បានកត់ត្រាការមកទិញ។ រង្វាន់ថ្មី',
+    'Order completed. Customer earned reward': 'ការបញ្ជាទិញរួចរាល់។ អតិថិជនទទួលបានរង្វាន់',
+    'Send special offer': 'ផ្ញើការផ្តល់ជូនពិសេស',
+    'Send a special offer': 'ផ្ញើការផ្តល់ជូនពិសេស',
+    'SPECIAL OFFER': 'ការផ្តល់ជូនពិសេស',
+    'Send to every customer who has save points': 'ផ្ញើទៅអតិថិជនទាំងអស់ដែលមានពិន្ទុសន្សំ',
+    'Selected customers': 'អតិថិជនដែលបានជ្រើសរើស',
+    'Reward for this offer': 'រង្វាន់សម្រាប់ការផ្តល់ជូននេះ',
+    'Message only (no reward)': 'ផ្ញើតែសារ (គ្មានរង្វាន់)',
+    'Percent discount': 'បញ្ចុះតម្លៃជាភាគរយ',
+    'Free product': 'ផលិតផលឥតគិតថ្លៃ',
+    'Send to Telegram': 'ផ្ញើទៅ Telegram',
+    'Save points reward rules': 'លក្ខខណ្ឌរង្វាន់សន្សំពិន្ទុ',
+    'Add rule': 'បន្ថែមលក្ខខណ្ឌ',
+    'New save points rule': 'បង្កើតលក្ខខណ្ឌសន្សំពិន្ទុថ្មី',
+    'Edit save points rule': 'កែប្រែលក្ខខណ្ឌសន្សំពិន្ទុ',
+    'Rule name': 'ឈ្មោះលក្ខខណ្ឌ',
+    'Required visits (times)': 'ចំនួនដងមកតម្រូវ',
+    'Required spending (USD)': 'ការចំណាយតម្រូវ (USD)',
+    'Reward type': 'ប្រភេទរង្វាន់',
+    'Rule is active': 'លក្ខខណ្ឌកំពុងដំណើរការ',
+    'Save rule': 'រក្សាទុកលក្ខខណ្ឌ',
+    'Loyalty Telegram bot': 'បូត Telegram សន្សំពិន្ទុ',
+    'Loyalty bot token': 'Token បូតសន្សំពិន្ទុ',
+    'Save bot token': 'រក្សាទុក Token បូត',
+    'Sync Telegram chats': 'ធ្វើសមកាលកម្ម Telegram',
+    'SAVE POINTS CUSTOMERS': 'អតិថិជនសន្សំពិន្ទុ',
+    'TOTAL VISITS': 'ចំនួនដងមកសរុប',
+    'CUSTOMER SPENDING': 'ការចំណាយរបស់អតិថិជន',
+    'REWARDS & DISCOUNTS': 'រង្វាន់ និងការបញ្ចុះតម្លៃ',
+    'Top save points customers': 'អតិថិជនសន្សំពិន្ទុច្រើនជាងគេ',
+    'Recent visits': 'ការមកទិញថ្មីៗ',
+    'Recent rewards': 'រង្វាន់ថ្មីៗ',
+    'All customers': 'អតិថិជនទាំងអស់',
+    'Customers with save points': 'អតិថិជនមានពិន្ទុសន្សំ',
+    'Has available reward': 'មានរង្វាន់អាចប្រើបាន',
+    'Telegram connected': 'បានភ្ជាប់ Telegram',
+    'Most recent': 'ថ្មីៗបំផុត',
+    'Highest spending': 'ចំណាយច្រើនបំផុត',
+    'Most visits': 'មកញឹកញាប់បំផុត',
+    'customers selected': 'អតិថិជនបានជ្រើស',
+    'Send offer to selected': 'ផ្ញើការផ្តល់ជូនទៅអ្នកដែលបានជ្រើស',
+    'Clear selection': 'សម្អាតការជ្រើស',
+    'customers': 'អតិថិជន',
+    'Telegram chat ID (numeric)': 'លេខសម្គាល់ Telegram (លេខ)',
+    'Check bot': 'ពិនិត្យបូត',
+    'Checking...': 'កំពុងពិនិត្យ...',
+    'with visits': 'នាក់មានប្រវត្តិមកទិញ',
+    'visits today': 'ដងថ្ងៃនេះ',
+    'today': 'ថ្ងៃនេះ',
+    'used': 'បានប្រើ',
+    'saved': 'បានសន្សំ',
+    'By total spending and visits': 'តាមការចំណាយសរុប និងចំនួនដងមកទិញ',
+    'Customer spending analytics appear after the first visit.': 'ការវិភាគការចំណាយរបស់អតិថិជននឹងបង្ហាញបន្ទាប់ពីការមកទិញលើកដំបូង។',
+    'Latest QR scans and check-ins': 'ការស្កេន QR និងការកត់ត្រាថ្មីៗ',
+    'No visits recorded yet.': 'មិនទាន់មានការកត់ត្រាការមកទិញនៅឡើយទេ។',
+    'Earned discounts and special offers': 'ការបញ្ចុះតម្លៃដែលទទួលបាន និងការផ្តល់ជូនពិសេស',
+    'Special offer': 'ការផ្តល់ជូនពិសេស',
+    'Save points rule': 'លក្ខខណ្ឌសន្សំពិន្ទុ',
+    'No rewards earned yet.': 'មិនទាន់មានរង្វាន់ដែលទទួលបាននៅឡើយទេ។',
+    'Configure visits and spending needed for a discount or free product.': 'កំណត់ចំនួនដងមក និងការចំណាយដែលត្រូវការដើម្បីទទួលបានការបញ្ចុះតម្លៃ ឬផលិតផលឥតគិតថ្លៃ។',
+    'RULE': 'លក្ខខណ្ឌ',
+    'REQUIREMENT': 'តម្រូវការ',
+    'REWARD': 'រង្វាន់',
+    'Edit rule': 'កែប្រែលក្ខខណ្ឌ',
+    'Delete rule': 'លុបលក្ខខណ្ឌ',
+    'No save points rules yet. Add a rule like 10 visits & $20 spend for 10% discount or free coffee.': 'មិនទាន់មានលក្ខខណ្ឌសន្សំពិន្ទុទេ។ បន្ថែមលក្ខខណ្ឌដូចជា មក 10 ដង និងចំណាយ $20 ដើម្បីទទួលបានបញ្ចុះតម្លៃ 10% ឬកាហ្វេឥតគិតថ្លៃ។',
+    'TELEGRAM AUTO-SEND': 'ផ្ញើ Telegram ស្វ័យប្រវត្តិ',
+    'Customers receive automatic Telegram messages when they earn a reward or when you send a special offer.': 'អតិថិជននឹងទទួលបានសារ Telegram ដោយស្វ័យប្រវត្តិ ពេលពួកគេទទួលបានរង្វាន់ ឬពេលអ្នកផ្ញើការផ្តល់ជូនពិសេស។',
+    'Currently using the System Health monitor bot. Paste a dedicated Save Points bot token from @BotFather if you want a separate bot.': 'បច្ចុប្បន្នកំពុងប្រើបូតត្រួតពិនិត្យសុខភាពប្រព័ន្ធ។ សូមបញ្ចូល Token បូតសន្សំពិន្ទុដោយឡែកពី @BotFather ប្រសិនបើអ្នកចង់ប្រើបូតផ្សេង។',
+    'Webhook active on another service — sync is disabled until you use a bot without a webhook.': 'មាន Webhook កំពុងដំណើរការនៅសេវាកម្មផ្សេង — ការធ្វើសមកាលកម្មត្រូវបានបិទ រហូតដល់អ្នកប្រើបូតដែលគ្មាន Webhook។',
+    'Ready for auto-messaging and chat sync.': 'រួចរាល់សម្រាប់ការផ្ញើសារស្វ័យប្រវត្តិ និងធ្វើសមកាលកម្មជជែក។',
+    'Leave blank to keep saved token': 'ទុកទទេដើម្បីរក្សា Token ដែលបានរក្សាទុក',
+    'Paste Telegram bot token': 'បញ្ចូល Token បូត Telegram',
+    'Syncing...': 'កំពុងធ្វើសមកាលកម្ម...',
+    'Delete save points card for': 'លុបកាតសន្សំពិន្ទុសម្រាប់',
+    'Rule disabled.': 'បានបិទលក្ខខណ្ឌ។',
+    'Rule activated.': 'បានបើកលក្ខខណ្ឌ។',
+    'Delete this rule?': 'តើអ្នកចង់លុបលក្ខខណ្ឌនេះមែនទេ?',
+    'Save points rule removed.': 'បានលុបលក្ខខណ្ឌសន្សំពិន្ទុ។',
+    'Loyalty Telegram bot token saved.': 'បានរក្សាទុក Token បូត Telegram សន្សំពិន្ទុ។',
+    'is connected and ready.': 'ត្រូវបានភ្ជាប់ និងរួចរាល់។',
+    'Telegram linked for customers': 'បានភ្ជាប់ Telegram សម្រាប់អតិថិជន',
+    'No new Telegram chats matched yet.': 'មិនទាន់មានការជជែក Telegram ថ្មីត្រូវគ្នាទេ។',
+    'Create customer QR cards, scan visits and spending, manage discount rules, and send special offers on Telegram.': 'បង្កើតកាត QR អតិថិជន ស្កេនការមកទិញ និងការចំណាយ គ្រប់គ្រងលក្ខខណ្ឌបញ្ចុះតម្លៃ និងផ្ញើការផ្តល់ជូនពិសេសតាម Telegram។',
+    'Search customer name, phone or card code...': 'ស្វែងរកឈ្មោះអតិថិជន លេខទូរស័ព្ទ ឬកូដកាត...',
+    'Filter customers': 'ត្រងអតិថិជន',
+    'Sort customers': 'តម្រៀបអតិថិជន',
+    'Select all customers on this page': 'ជ្រើសរើសអតិថិជនទាំងអស់ក្នុងទំព័រនេះ',
+    'Select': 'ជ្រើសរើស',
+    'QR': 'QR',
+    'Edit card': 'កែប្រែកាត',
+    'Delete card': 'លុបកាត',
+    'No save points cards match this search.': 'មិនមានកាតសន្សំពិន្ទុត្រូវនឹងការស្វែងរកនេះទេ។',
+    'No save points cards yet. Create one for a customer to start collecting visits.': 'មិនទាន់មានកាតសន្សំពិន្ទុទេ។ សូមបង្កើតកាតមួយសម្រាប់អតិថិជនដើម្បីចាប់ផ្តើមសន្សំ។',
+    'Enter a name for this save points rule.': 'សូមបញ្ចូលឈ្មោះសម្រាប់លក្ខខណ្ឌសន្សំពិន្ទុនេះ។',
+    'Set how many visits or how much spending is needed to earn this reward.': 'កំណត់ចំនួនដងមកទិញ ឬទឹកប្រាក់ចំណាយដែលត្រូវការដើម្បីទទួលបានរង្វាន់នេះ។',
+    'Enter a discount percentage between 1 and 100.': 'សូមបញ្ចូលភាគរយបញ្ចុះតម្លៃចន្លោះពី 1 ដល់ 100។',
+    'Select the free coffee or product for this reward.': 'សូមជ្រើសរើសកាហ្វេ ឬផលិតផលឥតគិតថ្លៃសម្រាប់រង្វាន់នេះ។',
+    'Save points rule updated.': 'បានកែប្រែលក្ខខណ្ឌសន្សំពិន្ទុ។',
+    'Save points rule created.': 'បានបង្កើតលក្ខខណ្ឌសន្សំពិន្ទុ។',
+    'For example: Loyal cafe guest': 'ឧទាហរណ៍៖ អតិថិជនប្រចាំហាង',
+    'When a customer reaches both the required visits and spending in their current cycle, this reward is issued automatically and sent via Telegram.': 'ពេលអតិថិជនឈានដល់ចំនួនដងមកទិញ និងការចំណាយតាមតម្រូវការក្នុងជុំបច្ចុប្បន្ន រង្វាន់នេះនឹងត្រូវចេញ និងផ្ញើតាម Telegram ដោយស្វ័យប្រវត្តិ។',
+    'Enter the customer name and their phone or Telegram number.': 'សូមបញ្ចូលឈ្មោះអតិថិជន និងលេខទូរស័ព្ទ Telegram របស់ពួកគេ។',
+    'Note': 'ចំណាំ',
+    'Favorite drink, allergies, preferences...': 'ភេសជ្ជៈដែលចូលចិត្ត ការតមអាហារ ឬចំណូលចិត្ត...',
+    'Telegram bots cannot send messages to personal @usernames. Enter a numeric chat ID (e.g. 5551234), or leave blank and ask the customer to tap Start on your bot.': 'បូត Telegram មិនអាចផ្ញើសារទៅ @username ផ្ទាល់ខ្លួនបានទេ។ សូមបញ្ចូលលេខសម្គាល់ chat ID ជាលេខ (ឧ. 5551234) ឬទុកទទេ ហើយឱ្យអតិថិជនចុច Start លើបូតរបស់អ្នក។',
+    'Every card gets a unique QR code. A Telegram phone number is required. Bots can only message a numeric Telegram chat ID after the customer presses Start on your bot.': 'កាតនីមួយៗទទួលបាន QR កូដតែមួយគត់។ តម្រូវឱ្យមានលេខទូរស័ព្ទ Telegram។ បូតអាចផ្ញើសារទៅកាន់ chat ID ជាលេខបានតែបន្ទាប់ពីអតិថិជនចុច Start លើបូតរបស់អ្នកប៉ុណ្ណោះ។',
+    'No new Telegram messages matched yet. Ask the customer to tap Start in the bot.': 'មិនទាន់មានសារ Telegram ថ្មីត្រូវគ្នាទេ។ សូមឱ្យអតិថិជនចុច Start ក្នុងបូត។',
+    'Goodday Cafe save points': 'កាតសន្សំពិន្ទុ Goodday Cafe',
+    'Show this QR or code at the counter to add visits, spending points and rewards.': 'បង្ហាញ QR ឬកូដនេះនៅបញ្ជរ ដើម្បីបន្ថែមចំនួនដងមកទិញ ពិន្ទុចំណាយ និងរង្វាន់។',
+    'Open Telegram auto-reward link': 'បើកតំណភ្ជាប់ Telegram ទទួលរង្វាន់ស្វ័យប្រវត្តិ',
+    'Check Telegram connection': 'ពិនិត្យការភ្ជាប់ Telegram',
+    'Reward message sent to the customer.': 'បានផ្ញើសាររង្វាន់ទៅអតិថិជន។',
+    'The message could not be sent.': 'មិនអាចផ្ញើសារបានទេ។',
+    'Cancel this reward?': 'តើអ្នកចង់បោះបង់រង្វាន់នេះមែនទេ?',
+    'Reward cancelled.': 'បានបោះបង់រង្វាន់។',
+    'Phone': 'ទូរស័ព្ទ',
+    'Telegram': 'Telegram',
+    'Sent': 'បានផ្ញើ',
+    'Order': 'ការបញ្ជាទិញ',
+    'Write the special offer message for your customers.': 'សរសេរសារផ្តល់ជូនពិសេសសម្រាប់អតិថិជនរបស់អ្នក។',
+    'Choose the free product for this offer.': 'ជ្រើសរើសផលិតផលឥតគិតថ្លៃសម្រាប់ការផ្តល់ជូននេះ។',
+    'Special offer sent.': 'បានផ្ញើការផ្តល់ជូនពិសេស។',
+    'Special offer results': 'លទ្ធផលនៃការផ្តល់ជូនពិសេស',
+    'Failed': 'បរាជ័យ',
+    'Rewards issued': 'រង្វាន់បានចេញ',
+    'Only the first 200 customers were processed. Send again for the rest.': 'បានដំណើរការតែអតិថិជន 200 នាក់ដំបូងប៉ុណ្ណោះ។ សូមផ្ញើម្តងទៀតសម្រាប់អ្នកនៅសល់។',
+    'First problem': 'បញ្ហាដំបូង',
+    'Select customers from the table first.': 'សូមជ្រើសរើសអតិថិជនពីតារាងជាមុនសិន។',
+    'Message': 'សារ',
+    'Customers receive the message on Telegram. Add a reward to make the offer stronger.': 'អតិថិជននឹងទទួលបានសារតាម Telegram។ បន្ថែមរង្វាន់ដើម្បីទាក់ទាញអតិថិជនកាន់តែច្រើន។',
+    'Sending...': 'កំពុងផ្ញើ...',
+    'Scan a save points QR code or enter the card code / phone number.': 'ស្កេន QR កាតសន្សំពិន្ទុ ឬបញ្ចូលកូដកាត / លេខទូរស័ព្ទ។',
+    'Find the customer save points card first.': 'សូមស្វែងរកកាតសន្សំពិន្ទុរបស់អតិថិជនជាមុនសិន។',
+    'Enter how much the customer spent.': 'សូមបញ្ចូលទឹកប្រាក់ដែលអតិថិជនបានចំណាយ។',
+    'Scan the customer QR card or type the card code / phone number, then enter what they spent.': 'ស្កេនកាត QR អតិថិជន ឬវាយកូដកាត / លេខទូរស័ព្ទ រួចបញ្ចូលទឹកប្រាក់ដែលពួកគេបានចំណាយ។',
+    'Optional note': 'ចំណាំបន្ថែម (មិនបាច់ក៏បាន)',
+    'This is not a save points QR code.': 'នេះមិនមែនជា QR កូដកាតសន្សំពិន្ទុទេ។',
+    'Remove save points card': 'ដកកាតសន្សំពិន្ទុចេញ',
+    'Save points card code or phone': 'កូដកាតសន្សំពិន្ទុ ឬលេខទូរស័ព្ទ',
+    '...': '...',
+    'Scan product QR or barcode': 'ស្កេន QR ឬបាកូដផលិតផល',
+    'Barcode': 'បាកូដ',
+    'Generated automatically if left blank': 'បង្កើតដោយស្វ័យប្រវត្តិប្រសិនបើទុកទទេ',
+    'available': 'អាចប្រើបាន',
+    'Used': 'បានប្រើ',
+    'Cancelled': 'បានបោះបង់',
+    'void': 'បានបោះបង់',
+    'Place the customer save points QR card in the camera view. It will fill the card code automatically.': 'ដាក់កាត QR សន្សំពិន្ទុរបស់អតិថិជននៅមុខកាមេរ៉ា។ វានឹងបំពេញកូដកាតដោយស្វ័យប្រវត្តិ។',
+    'Place the customer save points QR card in the camera view to attach it to this order.': 'ដាក់កាត QR សន្សំពិន្ទុរបស់អតិថិជននៅមុខកាមេរ៉ា ដើម្បីភ្ជាប់ទៅការបញ្ជាទិញនេះ។',
+    'Place a product QR code or barcode in the camera view. The scanner stays open for the next scan.': 'ដាក់ QR កូដ ឬបាកូដផលិតផលនៅមុខកាមេរ៉ា។ ម៉ាស៊ីនស្កេននឹងបើកសម្រាប់ការស្កេនបន្ទាប់។',
+    'POINT OF SALE': 'ចំណុចលក់',
+});
+
+const t = (text, language) => language === 'km' ? km[text] || text : text;
+function bilingualSearchTerms(value) {
+    const query = String(value || '').trim();
+    if (!query) return [];
+    const normalizedQuery = query.toLocaleLowerCase().normalize('NFC');
+    const terms = new Set([query]);
+    const exactMatches = [];
+    const partialMatches = [];
+
+    for (const [english, khmer] of Object.entries(km)) {
+        const normalizedEnglish = english.toLocaleLowerCase().normalize('NFC');
+        const normalizedKhmer = String(khmer).normalize('NFC');
+        if (normalizedEnglish === normalizedQuery || normalizedKhmer === query.normalize('NFC')) {
+            exactMatches.push([english, khmer]);
+        } else if (Array.from(query).length >= 2 && (normalizedEnglish.includes(normalizedQuery) || normalizedKhmer.includes(query.normalize('NFC')))) {
+            partialMatches.push([english, khmer]);
+        }
+    }
+
+    for (const [english, khmer] of [...exactMatches.slice(0, 10), ...partialMatches.slice(0, 10)]) {
+        terms.add(english);
+        terms.add(khmer);
+    }
+
+    return [...terms].filter(Boolean).slice(0, 21);
+}
+const id = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const KHR_PER_USD = 4000;
+const formatMoney = (amount, currency, exchangeRate = 4000) => {
+    const value = Number(amount || 0);
+    const safeValue = Number.isFinite(value) ? value : 0;
+    if (currency === 'KHR') {
+        const rate = Number(exchangeRate);
+        return `៛${Math.round(safeValue * (Number.isFinite(rate) && rate > 0 ? rate : KHR_PER_USD)).toLocaleString('en-US')}`;
+    }
+    return safeValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+};
+const roundMoney = amount => Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+
+function readStorage(key, fallback) {
+    try {
+        const value = window.localStorage.getItem(key);
+        return value === null ? fallback : JSON.parse(value);
+    } catch (error) {
+        console.error(`Could not read ${key} from localStorage:`, error);
+        return fallback;
+    }
+}
+
+function saveStorage(key, value) {
+    try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+        return true;
+    } catch (error) {
+        console.error(`Could not save ${key} to localStorage:`, error);
+        return false;
+    }
+}
+
+function App() {
+    const [language, setLanguage] = useState(() => readStorage(STORAGE.language, 'km') === 'en' ? 'en' : 'km');
+    const [currency, setCurrency] = useState(() => readStorage(STORAGE.currency, 'USD') === 'KHR' ? 'KHR' : 'USD');
+    const [theme, setTheme] = useState(() => readStorage(STORAGE.theme, 'dark') === 'light' ? 'light' : 'dark');
+    const [users, setUsers] = useState([]);
+    const [categoryRecords, setCategoryRecords] = useState([]);
+    const [products, setProducts] = useState([]);
+    const [orders, setOrders] = useState([]);
+    const [shifts, setShifts] = useState([]);
+    const [openShift, setOpenShift] = useState(null);
+    const [settings, setSettings] = useState({ telegramBotUsername: '', taxRate: 10, exchangeRate: KHR_PER_USD });
+    const [dashboard, setDashboard] = useState({
+        todaySales: 0,
+        todayOrderCount: 0,
+        totalSales: 0,
+        totalOrderCount: 0,
+        newOnlineCount: 0,
+        lastSevenDays: [],
+        bestSellers: [],
+        salesByCategory: []
+    });
+    const [productRevision, setProductRevision] = useState(0);
+    const [userRevision, setUserRevision] = useState(0);
+    const [orderRevision, setOrderRevision] = useState(0);
+    const [currentUser, setCurrentUser] = useState(null);
+    const [view, setView] = useState(() => currentUser?.role === 'admin' ? 'dashboard' : 'pos');
+    const [expandedAdminGroup, setExpandedAdminGroup] = useState('sales');
+    const [publicOrderMode] = useState(() => new URLSearchParams(window.location.search).get('order') === 'online');
+    const [cart, setCart] = useState([]);
+    const [notice, setNotice] = useState('');
+    const [auth, setAuth] = useState({ email: '', password: '' });
+    const [authMessage, setAuthMessage] = useState('');
+    const [loginPending, setLoginPending] = useState(false);
+    const [orderPending, setOrderPending] = useState(false);
+    const orderPendingRef = useRef(false);
+    const orderRequestRef = useRef(null);
+    const [search, setSearch] = useState('');
+    const [category, setCategory] = useState('All');
+    const [customerName, setCustomerName] = useState('');
+    const [customerPhone, setCustomerPhone] = useState('');
+    const [loyaltyCard, setLoyaltyCard] = useState(null);
+    const [loyaltyRewardId, setLoyaltyRewardId] = useState(null);
+    const [paymentMethod, setPaymentMethod] = useState('Cash');
+    const [onlineConfirmation, setOnlineConfirmation] = useState(null);
+    const [receipt, setReceipt] = useState(null);
+    const [recordToPrint, setRecordToPrint] = useState(null);
+    const [productDraft, setProductDraft] = useState(null);
+    const [userDraft, setUserDraft] = useState(null);
+    const [profileOpen, setProfileOpen] = useState(false);
+    const [orderDraft, setOrderDraft] = useState(null);
+    const [reportDate, setReportDate] = useState(() => cafeDate());
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [sidebarExpanded, setSidebarExpanded] = useState(() => readStorage(STORAGE.sidebarExpanded, false) === true);
+
+    useEffect(() => {
+        document.documentElement.lang = language;
+        document.title = language === 'km' ? 'ហាង Goodday Cafe | ចំណុចលក់' : 'Goodday Cafe | Point of sale';
+        saveStorage(STORAGE.language, language);
+    }, [language]);
+    useEffect(() => {
+        saveStorage(STORAGE.currency, currency);
+    }, [currency]);
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+        saveStorage(STORAGE.theme, theme);
+    }, [theme]);
+    useEffect(() => {
+        saveStorage(STORAGE.sidebarExpanded, sidebarExpanded);
+    }, [sidebarExpanded]);
+    useEffect(() => {
+        let active = true;
+        const loadServerData = async () => {
+            try {
+                if (publicOrderMode) {
+                    const menu = await api.get('/menu');
+                    if (active) {
+                        setProducts(menu.products);
+                        setSettings(menu.settings);
+                    }
+                    return;
+                }
+
+                if (getToken()) {
+                    const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/menu')]);
+                    if (active) {
+                        setCurrentUser(data.user);
+                        setProducts(menu.products);
+                        setOpenShift(data.openShift);
+                        setSettings(data.settings);
+                        setDashboard(data.dashboard);
+                        setCategoryRecords(data.categories);
+                        setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
+                    }
+                }
+            } catch (error) {
+                if (error.status === 401) setToken(null);
+                if (active) setNotice(error.message);
+            }
+        };
+        loadServerData();
+        const currencyRefresh = publicOrderMode ? window.setInterval(() => {
+            api.get('/menu').then(menu => {
+                if (active) setSettings(menu.settings);
+            }).catch(() => {});
+        }, 30000) : null;
+        return () => {
+            active = false;
+            if (currencyRefresh) window.clearInterval(currencyRefresh);
+        };
+    }, [publicOrderMode]);
+    useEffect(() => {
+        if (!currentUser) return undefined;
+        const refreshServerData = async () => {
+            try {
+                const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/menu')]);
+                syncMenuProducts(menu.products);
+                setOpenShift(data.openShift);
+                setSettings(data.settings);
+                setDashboard(data.dashboard);
+                setCategoryRecords(data.categories);
+                setProductRevision(previous => previous + 1);
+                setUserRevision(previous => previous + 1);
+                setOrderRevision(previous => previous + 1);
+            } catch (error) {
+                if (error.status === 401 || error.status === 403) {
+                    setToken(null);
+                    setCurrentUser(null);
+                    setAuthMessage(error.message);
+                } else {
+                    setNotice(error.message);
+                }
+            }
+        };
+        const interval = window.setInterval(refreshServerData, 15000);
+        return () => window.clearInterval(interval);
+    }, [currentUser?.id]);
+    useEffect(() => {
+        if (!notice) return undefined;
+        const timer = window.setTimeout(() => setNotice(''), 3500);
+        return () => window.clearTimeout(timer);
+    }, [notice]);
+    const isAdmin = currentUser?.role === 'admin';
+    const tUI = text => t(text, language);
+    const money = amount => formatMoney(amount, currency, settings.exchangeRate);
+    const categories = useMemo(
+        () => categoryRecords.length
+            ? categoryRecords.map(item => item.name)
+            : [...new Set(products.map(product => product.category).filter(Boolean))].sort(),
+        [categoryRecords, products]
+    );
+    const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+    const subtotal = roundMoney(cart.reduce((sum, item) => sum + item.price * item.quantity, 0));
+    const selectedLoyaltyReward = useMemo(
+        () => (loyaltyCard?.availableRewards || []).find(reward => reward.id === Number(loyaltyRewardId)) || null,
+        [loyaltyCard, loyaltyRewardId]
+    );
+    const loyaltyDiscount = selectedLoyaltyReward?.type === 'percent_discount'
+        ? roundMoney(Math.min(subtotal, subtotal * Number(selectedLoyaltyReward.percent || 0) / 100))
+        : 0;
+    const taxableSubtotal = roundMoney(Math.max(0, subtotal - loyaltyDiscount));
+    const taxRate = Number(settings.taxRate ?? 10);
+    const tax = roundMoney(taxableSubtotal * taxRate / 100);
+    const total = roundMoney(taxableSubtotal + tax);
+    const filteredProducts = products.filter(product =>
+        product.available &&
+        (category === 'All' || product.category === category) &&
+        (!search.trim() || bilingualSearchTerms(search).some(term => (product.name + ' ' + product.description + ' ' + product.category + ' ' + product.barcode + ' ' + tUI(product.name) + ' ' + tUI(product.category)).toLocaleLowerCase().includes(term.toLocaleLowerCase())))
+    );
+    const todayOrders = orders.filter(order => cafeDate(new Date(order.createdAt)) === cafeDate());
+    const todaySales = dashboard.todaySales;
+    const newOnlineCount = dashboard.newOnlineCount;
+    const selectedReportOrders = orders.filter(order => cafeDate(new Date(order.createdAt)) === reportDate);
+    const reportSales = roundMoney(selectedReportOrders.reduce((sum, order) => sum + Number(order.total || 0), 0));
+    const adminCashiers = users.filter(user => user.role === 'cashier');
+
+    const notify = message => setNotice(message);
+    const changeLanguage = next => setLanguage(next === 'en' ? 'en' : 'km');
+    const changeCurrency = next => setCurrency(next === 'KHR' ? 'KHR' : 'USD');
+    const changeTheme = next => setTheme(next === 'dark' ? 'dark' : 'light');
+    function syncMenuProducts(menuProducts) {
+        setProducts(menuProducts);
+        setCart(previous => previous.map(item => {
+            const product = menuProducts.find(candidate => candidate.id === item.id);
+            return product ? {
+                ...item,
+                price: Number(product.salePrice ?? product.price),
+                originalPrice: Number(product.price),
+                promotionName: product.promotion?.name ?? null,
+                discountPercent: product.promotion?.discountPercent ?? null
+            } : item;
+        }));
+    }
+    async function refreshMenuPricing() {
+        try {
+            const menu = await api.get('/menu');
+            syncMenuProducts(menu.products);
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+    function categoriesChanged() {
+        setProductRevision(previous => previous + 1);
+        refreshMenuPricing();
+    }
+    const shiftIsOpen = Boolean(openShift && !openShift.closedAt);
+    const initials = name => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('');
+    const categoriesLabel = value => tUI(value);
+
+    function setActiveView(next) {
+        if (['dashboard', 'products', 'categories', 'users', 'reports', 'promotions', 'tax', 'shift-history', 'system-health'].includes(next) && !isAdmin) {
+            notify('Only a manager can access that page.');
+            return;
+        }
+        setView(next);
+        setMobileMenuOpen(false);
+    }
+
+    function addToCart(product) {
+        if (orderPendingRef.current) {
+            notify('Please wait for the order to finish before changing the cart.');
+            return;
+        }
+        if (!product.available) return;
+        const salePrice = Number(product.salePrice ?? product.price);
+        setCart(previous => {
+            const existing = previous.find(item => item.id === product.id);
+            return existing
+                ? previous.map(item => item.id === product.id
+                    ? {
+                        ...item,
+                        price: salePrice,
+                        originalPrice: Number(product.price),
+                        promotionName: product.promotion?.name ?? null,
+                        discountPercent: product.promotion?.discountPercent ?? null,
+                        quantity: item.quantity + 1
+                    }
+                    : item)
+                : [...previous, {
+                    id: product.id,
+                    name: product.name,
+                    image: product.image,
+                    price: salePrice,
+                    originalPrice: Number(product.price),
+                    promotionName: product.promotion?.name ?? null,
+                    discountPercent: product.promotion?.discountPercent ?? null,
+                    quantity: 1
+                }];
+        });
+    }
+
+    function changeQuantity(item, amount) {
+        if (orderPendingRef.current) return;
+        setCart(previous => previous
+            .map(line => line.id === item.id ? { ...line, quantity: line.quantity + amount } : line)
+            .filter(line => line.quantity > 0));
+    }
+
+    function clearCart() {
+        if (orderPendingRef.current) return;
+        setCart([]);
+    }
+
+    function removeCartItem(item) {
+        if (orderPendingRef.current) return;
+        setCart(previous => previous.filter(line => line.id !== item.id));
+    }
+
+    async function login(event) {
+        event.preventDefault();
+        if (loginPending) return;
+        setLoginPending(true);
+        setAuthMessage('');
+        try {
+            const result = await api.post('/login', { email: auth.email.trim().toLowerCase(), password: auth.password });
+            setToken(result.token);
+            const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/menu')]);
+            setCurrentUser(data.user);
+            setProducts(menu.products);
+            setOpenShift(data.openShift);
+            setSettings(data.settings);
+            setDashboard(data.dashboard);
+            setCategoryRecords(data.categories);
+            setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
+            setAuthMessage('');
+        } catch (error) {
+            setToken(null);
+            setAuthMessage(error.status === 429
+                ? 'Too many sign-in attempts. Please wait one minute before trying again.'
+                : error.message);
+        } finally {
+            setLoginPending(false);
+        }
+    }
+
+    function attachLoyaltyCard(card) {
+        setLoyaltyCard(card || null);
+        setLoyaltyRewardId(null);
+        if (card?.name && !customerName.trim()) {
+            setCustomerName(card.name);
+        }
+    }
+
+    async function lookupLoyaltyCard(rawCode) {
+        const found = await api.get(`/loyalty/cards/find?code=${encodeURIComponent(String(rawCode || '').trim())}`);
+        attachLoyaltyCard(found);
+        return found;
+    }
+
+    function clearLoyaltyCard() {
+        setLoyaltyCard(null);
+        setLoyaltyRewardId(null);
+    }
+
+    async function logout() {
+        try {
+            await api.post('/logout');
+        } catch (error) {
+            setNotice(error.message);
+        }
+        setToken(null);
+        setCurrentUser(null);
+        setAuth({ email: '', password: '' });
+        setCart([]);
+        setLoyaltyCard(null);
+        setLoyaltyRewardId(null);
+        setView('pos');
+    }
+
+    async function toggleShift() {
+        try {
+            if (shiftIsOpen) {
+                const closed = await api.post('/shifts/close');
+                if (closed.recorded) setShifts(previous => [closed, ...previous]);
+                setOpenShift(null);
+                notify(closed.recorded ? 'Shift closed.' : 'Empty shift closed. No history was saved.');
+            } else {
+                const opened = await api.post('/shifts/open');
+                setOpenShift(opened);
+                notify('Your shift is open. Have a lovely service!');
+            }
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function submitOrder(online = false) {
+        if (orderPendingRef.current) return;
+        if (!cart.length) return;
+        if (!online && !shiftIsOpen) {
+            notify('Open a shift before completing orders.');
+            return;
+        }
+        const name = customerName.trim();
+        if (online && !name) {
+            notify('Please enter your name so the cafe knows who to prepare the order for.');
+            return;
+        }
+        const requestFingerprint = JSON.stringify({
+            online,
+            name,
+            phone: online ? customerPhone.trim() : '',
+            paymentMethod,
+            loyaltyCardCode: !online && loyaltyCard ? loyaltyCard.code : null,
+            loyaltyRewardId: !online && loyaltyCard && selectedLoyaltyReward ? selectedLoyaltyReward.id : null,
+            items: cart.map(item => ({ id: item.id, quantity: item.quantity }))
+        });
+        if (orderRequestRef.current?.fingerprint !== requestFingerprint) {
+            const createRequestId = window.crypto?.randomUUID?.bind(window.crypto);
+            orderRequestRef.current = {
+                fingerprint: requestFingerprint,
+                id: createRequestId ? createRequestId() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+            };
+        }
+        orderPendingRef.current = true;
+        setOrderPending(true);
+        try {
+            const payload = {
+                orderType: online ? 'online' : 'counter',
+                customerName: name,
+                customerPhone: online ? customerPhone.trim() : '',
+                paymentMethod,
+                items: cart.map(item => ({ id: item.id, quantity: item.quantity })),
+                clientRequestId: orderRequestRef.current.id
+            };
+            if (!online && loyaltyCard) {
+                payload.loyaltyCardCode = loyaltyCard.code;
+                if (selectedLoyaltyReward) payload.loyaltyRewardId = selectedLoyaltyReward.id;
+            }
+            const order = await api.post('/orders', payload);
+            orderRequestRef.current = null;
+            setOrderRevision(previous => previous + 1);
+            setCart([]);
+            setCustomerName('');
+            setCustomerPhone('');
+            setLoyaltyCard(null);
+            setLoyaltyRewardId(null);
+            if (online) setOnlineConfirmation(order);
+            else {
+                setReceipt(order);
+                if (order.earnedLoyaltyRewards?.length) {
+                    notify(`${tUI('Order completed. Customer earned reward')}: ${order.earnedLoyaltyRewards.map(reward => reward.title).join(', ')}`);
+                }
+                api.get('/bootstrap').then(data => setDashboard(data.dashboard)).catch(error => notify(error.message));
+            }
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            orderPendingRef.current = false;
+            setOrderPending(false);
+        }
+    }
+
+    async function saveProduct(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const imageFile = form.get('image');
+        const imageUrl = String(form.get('imageUrl') || '').trim();
+        const draft = {
+            name: String(form.get('name') || '').trim(),
+            category: String(form.get('category') || '').trim(),
+            description: String(form.get('description') || '').trim(),
+            price: Number(form.get('price')),
+            barcode: String(form.get('barcode') || '').trim(),
+            available: form.get('available') === 'on'
+        };
+        if (!draft.name || !draft.category || !Number.isFinite(draft.price) || draft.price <= 0) {
+            notify('Add a name, category, and price greater than zero.');
+            return;
+        }
+        if (!productDraft.id && !(imageFile instanceof File && imageFile.name) && !imageUrl) {
+            notify(tUI('Add a product image URL or upload an image.'));
+            return;
+        }
+
+        const payload = new FormData();
+        Object.entries(draft).forEach(([key, value]) => payload.append(key, String(value)));
+        payload.set('available', draft.available ? '1' : '0');
+        if (imageFile instanceof File && imageFile.name) payload.append('image', imageFile);
+        if (imageUrl) payload.append('imageUrl', imageUrl);
+        if (productDraft.id) payload.append('_method', 'PUT');
+
+        try {
+            const saved = productDraft.id
+                ? await api.postForm(`/products/${encodeURIComponent(productDraft.id)}`, payload)
+                : await api.postForm('/products', payload);
+            setProducts(previous => {
+                const remaining = previous.filter(product => product.id !== saved.id);
+                return saved.available ? [...remaining, saved] : remaining;
+            });
+            setProductRevision(previous => previous + 1);
+            setProductDraft(null);
+            notify(productDraft.id ? 'Product details saved.' : 'Your new product is on the menu.');
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function saveUser(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const draft = {
+            name: String(form.get('name') || '').trim(),
+            email: String(form.get('email') || '').trim().toLowerCase(),
+            password: String(form.get('password') || ''),
+            active: userDraft.id ? form.has('active') : true
+        };
+        const existing = Boolean(userDraft.id);
+        if (!draft.name || !draft.email.includes('@')) {
+            notify('Enter the cashier name and a valid email address.');
+            return;
+        }
+        if ((!existing && draft.password.length < 6) || (draft.password && draft.password.length < 6)) {
+            notify('Cashier passwords must contain at least 6 characters.');
+            return;
+        }
+        try {
+            if (existing) await api.put(`/cashiers/${userDraft.id}`, draft);
+            else await api.post('/cashiers', draft);
+            setUserRevision(previous => previous + 1);
+            setUserDraft(null);
+            notify(existing ? 'Cashier account updated.' : 'Cashier account created. They can now sign in.');
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    function shareOrder(order) {
+        if (!order?.items?.length) return;
+        const bot = settings.telegramBotUsername ? `https://t.me/${settings.telegramBotUsername}` : 'https://t.me';
+        const content = [
+            order.orderType === 'online' ? 'New online order for Goodday Cafe.' : 'Order details from Goodday Cafe.',
+            order.customerName ? `Name: ${order.customerName}` : '',
+            order.customerPhone ? `Contact: ${order.customerPhone}` : '',
+            order.invoice ? `Invoice: ${order.invoice}` : '',
+            '',
+            ...order.items.map(item => `${item.quantity} × ${item.name} — ${money(item.price * item.quantity)}`),
+            '',
+            `Total: ${money(order.total)}`
+        ].filter(Boolean).join('\n');
+        window.open(`https://t.me/share/url?url=${encodeURIComponent(bot)}&text=${encodeURIComponent(content)}`, '_blank', 'noopener,noreferrer');
+    }
+
+    async function updateTelegramName(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const username = String(form.get('username') || '').trim().replace(/^@/, '').replace(/^https?:\/\/t\.me\//i, '').replace(/\/$/, '');
+        if (username && !/^[a-zA-Z0-9_]{5,32}$/.test(username)) {
+            notify('Telegram usernames use 5–32 letters, numbers, or underscores.');
+            return;
+        }
+        try {
+            const nextSettings = await api.put('/settings', { telegramBotUsername: username });
+            setSettings(nextSettings);
+            notify('Telegram bot username saved.');
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function updateTaxRate(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const taxRate = Number(form.get('taxRate'));
+        if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+            notify('Enter a tax rate between 0 and 100.');
+            return;
+        }
+        try {
+            const nextSettings = await api.put('/settings', { taxRate });
+            setSettings(nextSettings);
+            notify('Tax rate saved.');
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function updateExchangeRate(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const exchangeRate = Number(form.get('exchangeRate'));
+        if (!Number.isFinite(exchangeRate) || exchangeRate <= 0 || exchangeRate > 1000000) {
+            notify('Enter an exchange rate greater than 0 and no more than 1,000,000 KHR per USD.');
+            return;
+        }
+        try {
+            const nextSettings = await api.put('/settings', { exchangeRate });
+            setSettings(nextSettings);
+            notify('Exchange rate saved.');
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function toggleProductAvailability(product) {
+        try {
+            const updated = await api.put(`/products/${encodeURIComponent(product.id)}`, {
+                ...product,
+                available: !product.available
+            });
+            setProducts(previous => {
+                const remaining = previous.filter(item => item.id !== updated.id);
+                return updated.available ? [...remaining, updated] : remaining;
+            });
+            setProductRevision(previous => previous + 1);
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function toggleUserActive(user) {
+        try {
+            await api.put(`/cashiers/${user.id}`, { ...user, active: user.active === false });
+            setUserRevision(previous => previous + 1);
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function deleteProduct(product) {
+        if (!window.confirm(`Remove ${product.name} from the menu? Past orders will stay in your history.`)) return;
+        try {
+            await api.delete(`/products/${encodeURIComponent(product.id)}`);
+            setProducts(previous => previous.filter(item => item.id !== product.id));
+            setCart(previous => previous.filter(item => item.id !== product.id));
+            setProductRevision(previous => previous + 1);
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function deleteUser(user) {
+        if (!window.confirm(`Permanently remove ${user.name}'s cashier account? Past orders will remain in reports.`)) return;
+        try {
+            await api.delete(`/cashiers/${user.id}`);
+            setUserRevision(previous => previous + 1);
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function changeOrderStatus(order) {
+        try {
+            const updated = await api.patch(`/orders/${encodeURIComponent(order.id)}/complete`);
+            setOrders(previous => previous.map(item => item.id === updated.id ? updated : item));
+            setOrderRevision(previous => previous + 1);
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    async function deleteOrder(order) {
+        if (!window.confirm(`${tUI('Delete order')} ${order.invoice}? ${tUI('This action cannot be undone.')}`)) return;
+        try {
+            await api.delete(`/orders/${encodeURIComponent(order.id)}`);
+            setOrderRevision(previous => previous + 1);
+            notify(tUI('Order deleted.'));
+        } catch (error) {
+            notify(error.message);
+        }
+    }
+
+    function orderSaved() {
+        setOrderDraft(null);
+        setOrderRevision(previous => previous + 1);
+    }
+
+    function renderCart(customer = false) {
+        return <>
+            <div className="order-panel-head"><div><span className="eyebrow">{tUI('YOUR ORDER')}</span><h2>{customer ? 'A lovely choice' : 'Today, made yours'}</h2></div><span className="item-count">{cartCount} {tUI('items')}</span></div>
+            {customer
+                ? <><label className="field-label">{tUI('Your name')}<input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Name for the order')} required /></label><label className="field-label">{tUI('Phone or contact')}<input className="text-field" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder={tUI('How can we reach you?')} /></label></>
+                : <label className="customer-field"><span>{tUI('Customer name')} <small>{tUI('OPTIONAL')}</small></span><input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Walk-in customer')} /></label>}
+            {cart.length ? <div className="cart-items">{cart.map(item => <div className="cart-item" key={item.id}>
+                <img src={item.image} alt="" />
+                <div className="cart-item-copy"><strong>{tUI(item.name)}</strong><span>{money(item.price)}</span></div>
+                <div className="quantity-control"><button aria-label={tUI('Remove one')} onClick={() => changeQuantity(item, -1)}>−</button><span>{item.quantity}</span><button aria-label={tUI('Add one')} onClick={() => changeQuantity(item, 1)}>+</button></div>
+            </div>)}</div> : <div className="cart-empty"><span className="empty-cup">◡</span><strong>{tUI('Choose something from the menu')}</strong><p>{tUI('Your order will show up here.')}</p></div>}
+            {customer ? <div className="summary-total"><strong>{tUI('Total')} ({taxRate}%)</strong><strong>{money(total)}</strong></div> : <>
+                <div className="order-summary"><div className="summary-row"><span>{tUI('Subtotal')}</span><span>{money(subtotal)}</span></div><div className="summary-row"><span>{tUI('Tax')} <small>({taxRate}%)</small></span><span>{money(tax)}</span></div><div className="summary-total"><strong>{tUI('Total')}</strong><strong>{money(total)}</strong></div></div>
+                <label className="payment-select"><span>{tUI('Payment method')}</span><select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}><option value="Cash">{tUI('Cash')}</option><option value="Card">{tUI('Card')}</option><option value="QR payment">{tUI('QR payment')}</option></select></label>
+            </>}
+            <button className="button button-primary button-wide checkout-button" onClick={() => submitOrder(customer)} disabled={!cart.length}>{tUI(customer ? 'Place online order' : 'Complete order')} <span>{money(total)} →</span></button>
+            {customer && <p className="checkout-hint">{tUI('Pay at the cafe when you pick up your order.')}</p>}
+            {!customer && !shiftIsOpen && <p className="checkout-hint">{tUI('Open a shift before completing orders.')}</p>}
+        </>;
+    }
+
+    function renderPos() {
+        return <section>
+            <div className="page-heading pos-heading"><div><span className="eyebrow">{tUI('YOUR COUNTER, YOUR WAY')}</span><h1>{tUI("Make someone's day.")}</h1><p>{tUI('Choose a little something lovely from the menu.')}</p></div><div className="date-chip"><span className="date-chip-icon">☀</span><span><strong>{language === 'km' ? khmerWeekdays[new Date().getDay()] : new Date().toLocaleDateString('en-US', { weekday: 'long' })}</strong><br />{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span></div></div>
+            <div className="pos-layout"><div className="menu-panel">
+                <div className="menu-tools"><div className="search-wrap"><span className="search-icon">⌕</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find your favorite...')} aria-label={tUI('Search products')} /></div>
+                    <div className="category-list"><button className={`category-chip${category === 'All' ? ' selected' : ''}`} onClick={() => setCategory('All')}>{tUI('Everything')} <span>{products.length}</span></button>{categories.map(item => <button key={item} className={`category-chip${category === item ? ' selected' : ''}`} onClick={() => setCategory(item)}>{categoriesLabel(item)}</button>)}</div>
+                </div>
+                <div className="product-grid">{filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} />)}
+                    {!filteredProducts.length && <div className="empty-state"><span>☕</span><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
+                </div>
+            </div><aside className="order-panel">{renderCart()}</aside></div>
+        </section>;
+    }
+
+    function renderDashboard() {
+        const lastSeven = Array.from({ length: 7 }, (_, index) => {
+            const day = new Date();
+            day.setDate(day.getDate() - (6 - index));
+            const dayOrders = orders.filter(order => new Date(order.createdAt).toDateString() === day.toDateString());
+            return { key: day.toISOString(), label: language === 'km' ? khmerShortWeekdays[day.getDay()] : day.toLocaleDateString('en-US', { weekday: 'short' }), sales: dayOrders.reduce((sum, order) => sum + Number(order.total || 0), 0) };
+        });
+        const peak = Math.max(...lastSeven.map(day => day.sales), 1);
+        const topProducts = new Map();
+        orders.forEach(order => (order.items || []).forEach(item => {
+            const current = topProducts.get(item.id) || { ...item, quantity: 0 };
+            current.quantity += Number(item.quantity || 0);
+            topProducts.set(item.id, current);
+        }));
+        const bestSellers = [...topProducts.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5);
+        return <section>
+            <div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('YOUR CAFE AT A GLANCE')}</span><h1>{language === 'km' ? `អរុណសួស្តី, ${currentUser.name}.` : `Good morning, ${currentUser.name}.`}</h1><p>{tUI('Here is how the cafe is doing today.')}</p></div><div className="dashboard-actions"><button className="button button-outline" onClick={() => setActiveView('pos')}>{tUI('Open point of sale')}</button><a className="button button-primary" href={`${window.location.pathname}?order=online`} target="_blank" rel="noreferrer">{tUI('Preview online menu')} ↗</a></div></div>
+            <div className="metric-grid">
+                <article className="metric-card"><span className="metric-icon metric-peach">＄</span><span className="metric-label">{tUI("TODAY'S SALES")}</span><strong>{money(todaySales)}</strong><small>{todayOrders.length} {tUI('orders')}</small></article>
+                <article className="metric-card"><span className="metric-icon metric-green">▤</span><span className="metric-label">{tUI('ORDERS TODAY')}</span><strong>{todayOrders.length}</strong><small>{tUI('Online and counter orders')}</small></article>
+                <article className="metric-card"><span className="metric-icon metric-blue">◷</span><span className="metric-label">{tUI('AVERAGE ORDER')}</span><strong>{money(todayOrders.length ? todaySales / todayOrders.length : 0)}</strong><small>{tUI('Average ticket today')}</small></article>
+                <article className="metric-card"><span className="metric-icon metric-lilac">↗</span><span className="metric-label">{tUI('NEW ONLINE ORDERS')}</span><strong>{newOnlineCount}</strong><small>{tUI('Enable sound in the sidebar for alerts')}</small></article>
+            </div>
+            <div className="dashboard-chart-grid">
+                <article className="chart-card sales-chart-card"><div className="card-heading"><div><h2>{tUI('Sales over the last 7 days')}</h2><p>{tUI('Daily totals including tax')}</p></div><span className="chart-period">{tUI('LAST 7 DAYS')}</span></div><div className="sales-bar-chart">{lastSeven.map(day => <div className="sales-chart-column" key={day.key}><span className="sales-chart-value">{money(day.sales)}</span><div className="sales-bar-track"><div className="sales-bar" style={{ height: `${Math.max(4, day.sales / peak * 100)}%` }} /></div><span className="sales-chart-label">{day.label}</span></div>)}</div></article>
+                <article className="chart-card"><div className="card-heading"><div><h2>{tUI('Best sellers')}</h2><p>{tUI('By units sold this week')}</p></div></div><div className="ranking-list">{bestSellers.map((item, index) => <div className="ranking-row" key={item.id}><span className="ranking-number">{index + 1}</span><img src={item.image} alt="" /><span className="ranking-copy"><strong>{item.name}</strong><small>{item.quantity} {tUI('sold')}</small></span><strong className="ranking-value">{money(item.price * item.quantity)}</strong></div>)}{!bestSellers.length && <p className="empty-popular">{tUI('Product sales appear after the first order.')}</p>}</div></article>
+            </div>
+        </section>;
+    }
+
+    function renderProducts() {
+        return <section><div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('THE GOOD STUFF')}</span><h1>{tUI('Your menu, your magic.')}</h1><p>{tUI('Add, edit, or pause a product whenever you need.')}</p></div><button className="button button-primary" disabled={!categories.length} onClick={() => setProductDraft({ name: '', category: categories[0] || '', description: '', price: '', image: '', available: true })}>＋ {tUI('Add product')}</button></div>
+            <div className="admin-toolbar"><div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search products...')} /></div><span className="result-count">{products.length}</span></div>
+            <div className="table-card"><div className="table-scroll"><table className="data-table"><thead><tr><th>{tUI('PRODUCT')}</th><th>{tUI('CATEGORY')}</th><th>{tUI('PRICE')}</th><th>{tUI('AVAILABILITY')}</th><th /></tr></thead><tbody>
+                {products.filter(product => `${product.name} ${product.category}`.toLowerCase().includes(search.toLowerCase())).map(product => <tr key={product.id}><td><div className="table-product"><img src={product.image} alt="" /><span><strong>{tUI(product.name)}</strong><small>{tUI(product.description)}</small></span></div></td><td><span className="soft-tag">{categoriesLabel(product.category)}</span></td><td className="table-price">{money(product.price)}</td><td><button className={`availability-toggle${product.available ? ' is-available' : ''}`} onClick={() => setProducts(previous => previous.map(item => item.id === product.id ? { ...item, available: !item.available } : item))}>{tUI(product.available ? 'Available' : 'Sold out')}</button></td><td><div className="row-actions"><button className="icon-button" aria-label={`Edit ${product.name}`} onClick={() => setProductDraft(product)}>✎</button><button className="icon-button danger-icon" aria-label={`Delete ${product.name}`} onClick={() => deleteProduct(product)}>×</button></div></td></tr>)}
+            </tbody></table></div>{!products.length && <div className="empty-table">{tUI('Your menu is waiting. Add the first product to get started.')}</div>}</div>
+        </section>;
+    }
+
+    function renderUsers() {
+        return <section><div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('YOUR TEAM')}</span><h1>{tUI('People make the place.')}</h1><p>{tUI('Create cashier accounts and manage who can sign in.')}</p></div><button className="button button-primary" onClick={() => setUserDraft({ name: '', email: '', active: true })}>＋ {tUI('Add cashier')}</button></div>
+            <div className="admin-toolbar"><div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find a cashier...')} /></div><span className="result-count">{adminCashiers.length} {tUI('cashier accounts')}</span></div>
+            <div className="table-card"><div className="table-scroll"><table className="data-table"><thead><tr><th>{tUI('TEAM MEMBER')}</th><th>{tUI('EMAIL / LOGIN')}</th><th>{tUI('STATUS')}</th><th /></tr></thead><tbody>
+                {adminCashiers.filter(user => `${user.name} ${user.email}`.toLowerCase().includes(search.toLowerCase())).map(user => <tr key={user.id}><td><div className="table-product"><span className="avatar">{initials(user.name)}</span><span><strong>{user.name}</strong><small>{tUI('Cashier')}</small></span></div></td><td>{user.email}</td><td><button className={`availability-toggle${user.active !== false ? ' is-available' : ''}`} onClick={() => setUsers(previous => previous.map(item => item.id === user.id ? { ...item, active: item.active === false } : item))}>{tUI(user.active === false ? 'Disabled' : 'Active')}</button></td><td><div className="row-actions"><button className="icon-button" aria-label={`Edit ${user.name}`} onClick={() => setUserDraft({ ...user, password: '' })}>✎</button><button className="icon-button danger-icon" aria-label={`Delete ${user.name}`} onClick={() => deleteUser(user)}>×</button></div></td></tr>)}
+            </tbody></table></div>{!adminCashiers.length && <div className="empty-table">{tUI('No cashier accounts yet. Add one to let a team member sign in.')}</div>}</div>
+        </section>;
+    }
+
+    function renderReports() {
+        return <section><div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('A LITTLE PERSPECTIVE')}</span><h1>{tUI("How's business?")}</h1><p>{tUI('Your sales, made easy to understand.')}</p></div><label className="date-filter">{tUI('REPORT DATE')}<input type="date" value={reportDate} onChange={event => setReportDate(event.target.value)} /></label></div>
+            <div className="metric-grid">
+                <article className="metric-card"><span className="metric-icon metric-peach">＄</span><span className="metric-label">{tUI('GROSS SALES')}</span><strong>{money(reportSales)}</strong><small>{tUI('Completed orders for this day')}</small></article>
+                <article className="metric-card"><span className="metric-icon metric-green">▤</span><span className="metric-label">{tUI('ORDERS')}</span><strong>{selectedReportOrders.length}</strong><small>{tUI('Recent orders')}</small></article>
+                <article className="metric-card"><span className="metric-icon metric-blue">◷</span><span className="metric-label">{tUI('CASH SALES')}</span><strong>{money(selectedReportOrders.filter(order => order.paymentMethod === 'Cash').reduce((sum, order) => sum + order.total, 0))}</strong><small>{tUI('Cash')}</small></article>
+                <article className="metric-card"><span className="metric-icon metric-lilac">▧</span><span className="metric-label">{tUI('CARD & QR')}</span><strong>{money(selectedReportOrders.filter(order => ['Card', 'QR payment'].includes(order.paymentMethod)).reduce((sum, order) => sum + order.total, 0))}</strong><small>{tUI('Card & QR')}</small></article>
+            </div>
+            <div className="report-columns"><div className="table-card report-table-card"><div className="card-heading"><div><h2>{tUI('Recent orders')}</h2><p>{reportDate}</p></div><button className="text-button" onClick={() => setActiveView('orders')}>{tUI('All orders')} →</button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>{tUI('INVOICE')}</th><th>{tUI('TIME')}</th><th>{tUI('CUSTOMER')}</th><th>{tUI('TOTAL')}</th></tr></thead><tbody>{selectedReportOrders.slice(0, 7).map(order => <tr key={order.id}><td className="invoice-number">{order.invoice}</td><td>{new Date(order.createdAt).toLocaleTimeString()}</td><td>{order.customerName || tUI('Walk-in')}</td><td className="table-price">{money(order.total)}</td></tr>)}</tbody></table></div></div></div>
+        </section>;
+    }
+
+    function renderOrders() {
+        const matchingOrders = [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).filter(order => `${order.invoice} ${order.customerName} ${order.status}`.toLowerCase().includes(search.toLowerCase()));
+        return <section><div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('EVERY LITTLE MOMENT')}</span><h1>{tUI('Order history.')}</h1><p>{tUI('All the good things that have gone out the door.')}</p></div><div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Invoice or customer...')} /></div></div>
+            <div className="table-card"><div className="table-scroll"><table className="data-table"><thead><tr>{['INVOICE', 'DATE & TIME', 'CUSTOMER', 'ITEMS', 'CHANNEL', 'STATUS', 'PAYMENT', 'TOTAL', ''].map(head => <th key={head}>{tUI(head)}</th>)}</tr></thead><tbody>
+                {matchingOrders.map(order => <tr key={order.id}><td className="invoice-number">{order.invoice}</td><td>{new Date(order.createdAt).toLocaleString()}</td><td>{order.customerName || tUI('Walk-in')}</td><td>{order.items.length} {tUI('items')}</td><td><span className="soft-tag">{tUI(order.orderType === 'online' ? 'Online' : 'Counter')}</span></td><td><span className="soft-tag">{tUI(order.status || 'Complete')}</span></td><td><span className="soft-tag">{tUI(order.paymentMethod)}</span></td><td className="table-price">{money(order.total)}</td><td>{order.orderType === 'online' && order.status !== 'Complete' ? <button className="text-button" onClick={() => changeOrderStatus(order)}>{tUI('Mark complete')}</button> : <button className="text-button" onClick={() => setReceipt(order)}>{tUI('Receipt')} ↗</button>}</td></tr>)}
+            </tbody></table></div>{!matchingOrders.length && <div className="empty-table">{tUI('Your first order will appear here. A good day starts with one.')}</div>}</div>
+        </section>;
+    }
+
+    function renderOnline() {
+        const orderUrl = `${window.location.origin}${window.location.pathname}?order=online`;
+        return <section><div className="page-heading"><span className="eyebrow">{tUI('FROM YOUR CAFE TO THEIR CHAT')}</span><h1>{tUI('Online orders.')}</h1><p>{tUI('Let customers share an order with your cafe through Telegram.')}</p></div><div className="online-grid">
+            <div className="online-card"><span className="online-icon">↗</span><h2>{tUI('Share a menu order')}</h2><p>{tUI('Share this ordering page with customers. Orders are saved on the cafe server and appear for signed-in staff.')}</p><a className="button button-primary" href={`${window.location.pathname}?order=online`} target="_blank" rel="noreferrer">{tUI('Open customer menu')} ↗</a><button className="button button-outline" onClick={() => navigator.clipboard?.writeText(orderUrl).then(() => notify(tUI('Customer menu link copied.'))).catch(() => notify(tUI('Could not copy the link.')))}>{tUI('Copy customer link')}</button><hr className="online-divider" /><p>{tUI('Or share the current counter order through Telegram.')}</p><button className="button button-primary" onClick={() => setActiveView('pos')}>{tUI('Build an order')} →</button><button className="button button-outline" disabled={!cart.length} onClick={() => shareOrder({ customerName, items: cart, total })}>{tUI('Share current order to Telegram')}</button></div>
+            {isAdmin && <div className="online-card online-setup-card"><span className="eyebrow">{tUI('MANAGER SETUP')}</span><h2>{tUI('Your Telegram bot')}</h2><form onSubmit={updateTelegramName}><label className="field-label">{tUI('Bot username')}<div className="telegram-input"><span>t.me/</span><input className="text-field" name="username" defaultValue={settings.telegramBotUsername} placeholder="your_cafe_bot" /></div></label><button className="button button-dark">{tUI('Save bot username')}</button></form>{settings.telegramBotUsername && <a className="button button-outline" href={`https://t.me/${settings.telegramBotUsername}`} target="_blank" rel="noreferrer">{tUI('Open your bot')} ↗</a>}</div>}
+        </div><div className="notice notice-warm online-warning"><strong>{tUI('Telegram integration note')}</strong><span>{tUI('Telegram opens its share screen; a person must select the bot and send the message.')}</span></div></section>;
+    }
+
+    function renderPublicOrder() {
+        if (onlineConfirmation) return <section className="customer-order-success"><span className="success-mark">✓</span><span className="eyebrow">{tUI('ORDER RECEIVED')}</span><h1>{language === 'km' ? `សូមអរគុណ, ${onlineConfirmation.customerName}!` : `Thanks, ${onlineConfirmation.customerName}!`}</h1><p>{tUI('has been sent to the cafe.')}</p><p className="muted-copy">{tUI('To alert the cafe in Telegram, tap below and choose your cafe bot in Telegram.')}</p><button className="button button-primary" onClick={() => shareOrder(onlineConfirmation)}>{tUI('Message the cafe on Telegram')} ↗</button><a className="text-button customer-back-link" href="?order=online">{tUI('Place another order')}</a></section>;
+        return <>
+            <section className="customer-order-content"><div className="page-heading"><span className="eyebrow">{tUI('FRESH FROM OUR CAFE')}</span><h1>{tUI('Your favorites, delivered to the counter.')}</h1><p>{tUI("Choose your treats and leave your name. We'll confirm the order with you.")}</p></div>
+                <div className="customer-order-layout"><div className="product-grid customer-product-grid">{filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} />)}{!filteredProducts.length && <div className="empty-state"><h3>{tUI('Our menu is taking a little break')}</h3><p>{tUI('Please check back soon.')}</p></div>}</div><aside className="order-panel customer-checkout">{renderCart(true)}</aside></div>
+            </section>
+        </>;
+    }
+
+    function modal() {
+        if (productDraft) return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setProductDraft(null); }}><section className="modal-card" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="eyebrow">{tUI('A NEW FAVORITE')}</span><h2>{tUI(productDraft.id ? 'Edit product' : 'Add to the menu')}</h2></div><button className="icon-button" onClick={() => setProductDraft(null)}>×</button></div><form onSubmit={saveProduct}><div className="form-grid"><label className="field-label field-full">{tUI('Product name')}<input className="text-field" name="name" defaultValue={productDraft.name} required maxLength="80" /></label><label className="field-label">{tUI('Category')}<select className="text-field" name="category" defaultValue={productDraft.category || ''} required><option value="" disabled>{tUI('Select a category')}</option>{categories.map(item => <option key={item} value={item}>{tUI(item)}</option>)}</select></label><label className="field-label">{tUI('Price (USD)')}<input className="text-field" type="number" name="price" defaultValue={productDraft.price} min="0.01" step="0.01" required /><small>{tUI('KHR display uses the current exchange rate.')}: 1 USD = {Number(settings.exchangeRate ?? KHR_PER_USD).toLocaleString('en-US')} KHR</small></label><label className="field-label field-full">{tUI('Barcode')}<input className="text-field" name="barcode" defaultValue={productDraft.barcode || ''} inputMode="numeric" pattern="[0-9]{13}" maxLength="13" placeholder={tUI('Generated automatically if left blank')} /><small>{tUI('Use a 13-digit EAN barcode, or leave blank to generate one.')}</small></label><label className="field-label field-full">{tUI('Short description')}<input className="text-field" name="description" defaultValue={productDraft.description} maxLength="120" /></label><label className="field-label field-full">{tUI('Product image URL')}<input className="text-field" type="url" name="image" defaultValue={productDraft.image} required /></label><label className="checkbox-label field-full"><input type="checkbox" name="available" defaultChecked={productDraft.available} /> {tUI('Available to order')}</label></div><div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setProductDraft(null)}>{tUI('Cancel')}</button><button className="button button-primary" disabled={!categories.length}>{tUI(productDraft.id ? 'Save changes' : 'Add product')}</button></div></form></section></div>;
+        if (userDraft) return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setUserDraft(null); }}><section className="modal-card" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="eyebrow">{tUI('YOUR GOOD PEOPLE')}</span><h2>{tUI(userDraft.id ? 'Update cashier' : 'Add a cashier')}</h2></div><button className="icon-button" onClick={() => setUserDraft(null)}>×</button></div><form onSubmit={saveUser}><label className="field-label">{tUI('Full name')}<input className="text-field" name="name" defaultValue={userDraft.name} required maxLength="80" /></label><label className="field-label">{tUI('Login email')}<input className="text-field" type="email" name="email" defaultValue={userDraft.email} required /></label><label className="field-label">{tUI('Password')}<input className="text-field" type="password" name="password" placeholder={tUI(userDraft.id ? 'Leave blank to keep current password' : 'At least 6 characters')} /></label>{userDraft.id && <label className="checkbox-label"><input type="checkbox" name="active" defaultChecked={userDraft.active !== false} /> {tUI('Account can sign in')}</label>}<div className="modal-actions"><button type="button" className="button button-outline" onClick={() => setUserDraft(null)}>{tUI('Cancel')}</button><button className="button button-primary">{tUI(userDraft.id ? 'Save cashier' : 'Create account')}</button></div></form></section></div>;
+        if (receipt) return <div className="modal-backdrop receipt-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setReceipt(null); }}><section className="receipt-card" role="dialog" aria-modal="true"><div className="receipt-top"><Logo /><button className="icon-button no-print" onClick={() => setReceipt(null)}>×</button></div><div className="receipt-title"><span className="eyebrow">{tUI('MADE WITH A LITTLE LOVE')}</span><h2>{tUI('Thank you!')}</h2><p>{new Date(receipt.createdAt).toLocaleString(language === 'km' ? 'km-KH' : 'en-US')}</p></div><div className="receipt-meta"><span>{tUI('Invoice')}</span><strong>{receipt.invoice}</strong><span>{tUI('Customer')}</span><strong>{receipt.customerName || tUI('Walk-in')}</strong></div><div className="receipt-lines">{receipt.items.map((item, index) => <div className="receipt-line" key={item.orderItemId ?? `${item.id}-${index}`}><span>{item.quantity} × {tUI(item.name)}{item.promotionName && <small className="receipt-promotion-note">{item.promotionName} · {item.discountPercent}% {tUI('OFF')}</small>}</span><strong>{money(item.price * item.quantity)}</strong></div>)}</div><div className="receipt-totals"><div><span>{tUI('Subtotal')}</span><span>{money(receipt.subtotal)}</span></div><div><span>{tUI('Tax')} ({taxRate}%)</span><span>{money(receipt.tax)}</span></div><div className="receipt-total"><strong>{tUI('Total')}</strong><strong>{money(receipt.total)}</strong></div></div><div className="receipt-footer">{tUI('Paid by')} {tUI(receipt.paymentMethod)}<br />{tUI('Have a lovely day. Come back soon!')}</div><button className="button button-primary button-wide no-print" onClick={() => window.print()}>{tUI('Print receipt')}</button></section></div>;
+        return null;
+    }
+
+    const componentApp = {
+        language, changeLanguage, currency, changeCurrency, theme, changeTheme, tUI, translate: text => t(text, language), auth, setAuth, login, loginPending, authMessage, setAuthMessage,
+        khmerWeekdays, khmerShortWeekdays, search, setSearch, categories, categoryRecords, setCategoryRecords, categoriesChanged, category, setCategory, products, categoriesLabel,
+        filteredProducts, addToCart, cartCount, cart, customerName, setCustomerName, customerPhone, setCustomerPhone,
+        changeQuantity, clearCart, removeCartItem, total, subtotal, tax, taxRate, paymentMethod, setPaymentMethod, submitOrder, orderPending, money, shiftIsOpen,
+        currentUser, setActiveView, windowLocationPath: window.location.pathname, dashboard, newOnlineCount,
+        productRevision, userRevision, orderRevision, reportRevision: orderRevision, refreshMenuPricing, bilingualSearchTerms,
+        orders, setProductDraft, setProducts, deleteProduct, toggleProductAvailability, setUsers,
+        toggleUserActive, deleteUser, initials,
+        reportDate, setReportDate, changeOrderStatus, setReceipt, printRecord: (type, record) => setRecordToPrint({ type, record }),
+        printRecords: (type, records, currentPage, total, context = '', summary = false, summaryHeader = null) => setRecordToPrint({ type, records, currentPage, total, context, summary, summaryHeader }),
+        recordToPrint, setRecordToPrint, profileOpen, setProfileOpen, profileSaved: setCurrentUser,
+        setOrderDraft, orderDraft, deleteOrder, orderSaved,
+        windowOrigin: window.location.origin, windowPath: window.location.pathname, isAdmin, settings, updateTelegramName, updateTaxRate, updateExchangeRate,
+        shareOrder, notify, onlineConfirmation, notice, productDraft, saveProduct,
+        userDraft, setUserDraft, saveUser, receipt,
+        loyaltyCard, attachLoyaltyCard, lookupLoyaltyCard, clearLoyaltyCard,
+        loyaltyRewardId, setLoyaltyRewardId, selectedLoyaltyReward, loyaltyDiscount
+    };
+
+    if (publicOrderMode) return <PublicOrderPage app={componentApp} />;
+
+    if (!currentUser) return <AuthPage app={componentApp} />;
+
+    const navItems = [['dashboard', 'Dashboard', '▥', true], ['pos', 'Point of sale', '▦', false], ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', '◷', false], ['loyalty', 'Save points', '★', false], ['orders', 'Order history', '▤', false], ['shift-history', 'Shift history', '◴', true], ['products', 'Products', '◇', true], ['categories', 'Categories', '▧', true], ['promotions', 'Promotions', '％', true], ['users', 'Cashier accounts', '♙', true], ['tax', 'Manage tax', '∕', true], ['reports', 'Reports', '▥', true], ['online', 'Online orders', '↗', false], ['system-health', 'System health', '◉', true]];
+    const adminNavGroups = [
+        { key: 'sales', label: 'Sales & history', icon: '▤', items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'online'] },
+        { key: 'menu', label: 'Menu management', icon: '◇', items: ['products', 'categories', 'promotions'] },
+        { key: 'team', label: 'Team & settings', icon: '♙', items: ['users', 'tax', 'system-health'] }
+    ];
+    const titles = { dashboard: 'Dashboard', pos: 'Point of sale', loyalty: 'Save points', orders: 'Order history', 'shift-history': 'Shift history', products: 'Products', categories: 'Categories', promotions: 'Promotions', users: 'Cashier accounts', tax: 'Manage tax', reports: 'Reports', online: 'Online orders', 'system-health': 'System health' };
+    const pages = {
+        dashboard: () => <DashboardPage app={componentApp} />,
+        pos: () => <PosPage app={componentApp} />,
+        loyalty: () => <SavePointsPage app={componentApp} />,
+        products: () => <ProductsPage app={componentApp} />,
+        categories: () => <CategoriesPage app={componentApp} />,
+        promotions: () => <PromotionsPage app={componentApp} />,
+        users: () => <UsersPage app={componentApp} />,
+        tax: () => <TaxPage app={componentApp} />,
+        reports: () => <ReportsPage app={componentApp} />,
+        orders: () => <OrdersPage app={componentApp} />,
+        'shift-history': () => <ShiftHistoryPage app={componentApp} />,
+        online: () => <OnlinePage app={componentApp} />,
+        'system-health': () => <SystemHealthPage app={componentApp} />
+    };
+    function renderNavItem([key, label, icon]) {
+        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : setActiveView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
+    }
+    return <div className="app-shell">
+        {notice && <div className="toast-message" role="status">{tUI(notice)}</div>}
+        <aside className={`sidebar${sidebarExpanded ? '' : ' sidebar-compact'}${mobileMenuOpen ? ' sidebar-open' : ''}`}>
+            <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}><span aria-hidden="true">{sidebarExpanded ? '‹' : '›'}</span></button></div>
+            <div className="sidebar-menu"><div className="sidebar-label">{tUI('WORKSPACE')}</div><nav className="side-nav" aria-label={tUI('Main navigation')}>
+                {isAdmin ? <>
+                    {renderNavItem(navItems.find(([key]) => key === 'pos'))}
+                    {renderNavItem(navItems.find(([key]) => key === 'shift'))}
+                    {adminNavGroups.map(group => <div className="nav-group" key={group.key}>
+                        <button type="button" className={`nav-group-button${group.items.includes(view) ? ' contains-active' : ''}`} onClick={() => setExpandedAdminGroup(expandedAdminGroup === group.key ? '' : group.key)} title={tUI(group.label)} aria-expanded={expandedAdminGroup === group.key} aria-controls={`nav-group-${group.key}`}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-label">{tUI(group.label)}</span><span className="nav-group-chevron" aria-hidden="true">{expandedAdminGroup === group.key ? '⌄' : '›'}</span></button>
+                        {expandedAdminGroup === group.key && <div className="nav-group-items" id={`nav-group-${group.key}`}>{group.items.map(key => renderNavItem(navItems.find(([itemKey]) => itemKey === key)))}</div>}
+                    </div>)}
+                </> : navItems.filter(([, , , admin]) => !admin).map(renderNavItem)}
+            </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button className="icon-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}>✎</button><button className="icon-button logout-button" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}>↪</button></div></div></aside>
+        {mobileMenuOpen && <div className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} />}
+        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}>☰</button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label">{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>}<div className="topbar-shift-status" title={tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} /><div><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <small>{tUI('Started')} {new Date(openShift.openedAt).toLocaleTimeString()}</small>}</div></div><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+        <Modals app={componentApp} />
+    </div>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);

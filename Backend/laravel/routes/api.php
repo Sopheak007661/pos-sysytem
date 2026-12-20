@@ -1,0 +1,113 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\LoyaltyCampaignController;
+use App\Http\Controllers\Api\LoyaltyCardController;
+use App\Http\Controllers\Api\LoyaltyDashboardController;
+use App\Http\Controllers\Api\LoyaltyRewardController;
+use App\Http\Controllers\Api\LoyaltyRuleController;
+use App\Http\Controllers\Api\LoyaltyVisitController;
+use App\Http\Controllers\Api\PosController;
+use App\Http\Controllers\Api\PromotionController;
+use App\Http\Controllers\Api\RecordExportController;
+use App\Http\Controllers\Api\SystemHealthController;
+use App\Http\Middleware\EnsureAccountIsActive;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/monitor/health', [SystemHealthController::class, 'ingest'])->middleware('throttle:120,1');
+Route::get('/monitor/config', [SystemHealthController::class, 'monitorConfig'])->middleware('throttle:30,1');
+Route::get('/health', function () {
+    try {
+        DB::select('SELECT 1');
+
+        return response()->json([
+            'status' => 'ok',
+            'app' => config('app.name'),
+            'db' => 'connected',
+            'timestamp' => now()->toIso8601String(),
+        ])->header('Cache-Control', 'no-store, private');
+    } catch (Throwable) {
+        return response()->json([
+            'status' => 'error',
+            'app' => config('app.name'),
+            'db' => 'disconnected',
+            'timestamp' => now()->toIso8601String(),
+        ], 503)->header('Cache-Control', 'no-store, private');
+    }
+});
+Route::get('/menu', [PosController::class, 'menu']);
+Route::post('/orders', [PosController::class, 'storeOrder'])->middleware('throttle:10,1');
+
+Route::middleware(['auth:sanctum', EnsureAccountIsActive::class])->group(function () {
+    Route::get('/admin/system-health', [SystemHealthController::class, 'snapshot']);
+    Route::get('/admin/system-health/report', [SystemHealthController::class, 'report']);
+    Route::put('/admin/system-health/bot', [SystemHealthController::class, 'saveBot']);
+    Route::post('/admin/system-health/bot/test', [SystemHealthController::class, 'testBot']);
+    Route::post('/admin/system-health/test-alert', [SystemHealthController::class, 'testAlert']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::put('/profile', [AuthController::class, 'updateProfile']);
+    Route::post('/profile/photo', [AuthController::class, 'uploadProfilePhoto']);
+    Route::delete('/profile/photo', [AuthController::class, 'deleteProfilePhoto']);
+    Route::get('/bootstrap', [PosController::class, 'bootstrap']);
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::put('/categories/{categoryId}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{categoryId}', [CategoryController::class, 'destroy']);
+
+    Route::get('/products', [PosController::class, 'products']);
+    Route::get('/products/summary', [PosController::class, 'productSummary']);
+    Route::get('/exports/products', [RecordExportController::class, 'products']);
+    Route::get('/exports/cashiers', [RecordExportController::class, 'cashiers']);
+    Route::get('/exports/promotions', [RecordExportController::class, 'promotions']);
+    Route::get('/exports/orders', [RecordExportController::class, 'orders']);
+    Route::get('/exports/reports', [RecordExportController::class, 'report']);
+    Route::post('/products', [PosController::class, 'storeProduct']);
+    Route::put('/products/{productId}', [PosController::class, 'updateProduct']);
+    Route::delete('/products/{productId}', [PosController::class, 'deleteProduct']);
+
+    Route::get('/promotions', [PromotionController::class, 'index']);
+    Route::post('/promotions', [PromotionController::class, 'store']);
+    Route::put('/promotions/{promotionId}', [PromotionController::class, 'update']);
+    Route::delete('/promotions/{promotionId}', [PromotionController::class, 'destroy']);
+
+    Route::get('/loyalty/summary', [LoyaltyDashboardController::class, 'summary']);
+    Route::get('/loyalty/cards', [LoyaltyCardController::class, 'index']);
+    Route::post('/loyalty/cards', [LoyaltyCardController::class, 'store']);
+    Route::get('/loyalty/cards/find', [LoyaltyCardController::class, 'find']);
+    Route::get('/loyalty/cards/{card}', [LoyaltyCardController::class, 'show']);
+    Route::put('/loyalty/cards/{card}', [LoyaltyCardController::class, 'update']);
+    Route::delete('/loyalty/cards/{card}', [LoyaltyCardController::class, 'destroy']);
+    Route::post('/loyalty/cards/{card}/visits', [LoyaltyVisitController::class, 'store']);
+    Route::post('/loyalty/rewards/{reward}/send', [LoyaltyRewardController::class, 'send']);
+    Route::post('/loyalty/rewards/{reward}/void', [LoyaltyRewardController::class, 'void']);
+    Route::post('/loyalty/campaigns/send', [LoyaltyCampaignController::class, 'send']);
+    Route::get('/loyalty/rules', [LoyaltyRuleController::class, 'index']);
+    Route::post('/loyalty/rules', [LoyaltyRuleController::class, 'store']);
+    Route::put('/loyalty/rules/{rule}', [LoyaltyRuleController::class, 'update']);
+    Route::delete('/loyalty/rules/{rule}', [LoyaltyRuleController::class, 'destroy']);
+    Route::get('/loyalty/settings', [LoyaltyRuleController::class, 'settings']);
+    Route::put('/loyalty/settings', [LoyaltyRuleController::class, 'saveSettings']);
+    Route::post('/loyalty/telegram/test', [LoyaltyRuleController::class, 'testTelegram']);
+    Route::post('/loyalty/telegram/sync', [LoyaltyRuleController::class, 'syncTelegram']);
+
+    Route::get('/orders', [PosController::class, 'orders']);
+    Route::get('/admin/online-orders/dashboard', [PosController::class, 'onlineOrderDashboard']);
+    Route::get('/shifts', [PosController::class, 'shifts']);
+    Route::get('/shifts/daily-sales', [PosController::class, 'dailyShiftSales']);
+    Route::put('/orders/{orderId}', [PosController::class, 'updateOrder']);
+    Route::delete('/orders/{orderId}', [PosController::class, 'deleteOrder']);
+    Route::patch('/orders/{orderId}/complete', [PosController::class, 'completeOrder']);
+    Route::get('/reports', [PosController::class, 'report']);
+
+    Route::post('/shifts/open', [PosController::class, 'openShift']);
+    Route::post('/shifts/close', [PosController::class, 'closeShift']);
+
+    Route::get('/cashiers', [PosController::class, 'cashiers']);
+    Route::post('/cashiers', [PosController::class, 'storeCashier']);
+    Route::put('/cashiers/{userId}', [PosController::class, 'updateCashier']);
+    Route::delete('/cashiers/{userId}', [PosController::class, 'deleteCashier']);
+    Route::put('/settings', [PosController::class, 'saveSettings']);
+});

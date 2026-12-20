@@ -1,0 +1,252 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\LoyaltyCard;
+use App\Models\LoyaltyRule;
+use App\Services\TelegramMessenger;
+use App\Support\LoyaltyPresenter;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class LoyaltyRuleController extends Controller
+{
+    public function index(Request $request, LoyaltyPresenter $presenter): JsonResponse
+    {
+        $this->managerOnly($request);
+        $rules = LoyaltyRule::query()
+            ->with('rewardProduct')
+            ->orderByDesc('active')
+            ->orderBy('required_spend')
+            ->orderBy('required_visits')
+            ->orderBy('id')
+            ->get();
+
+        return response()->json(['rules' => $rules->map(fn (LoyaltyRule $rule) => $presenter->rule($rule))->values()]);
+    }
+
+    public function store(Request $request, LoyaltyPresenter $presenter): JsonResponse
+    {
+        $this->managerOnly($request);
+        $rule = LoyaltyRule::query()->create($this->validatedRule($request));
+
+        return response()->json($presenter->rule($rule->load('rewardProduct')), 201);
+    }
+
+    public function update(Request $request, LoyaltyRule $rule, LoyaltyPresenter $presenter): JsonResponse
+    {
+        $this->managerOnly($request);
+        $rule->update($this->validatedRule($request));
+
+        return response()->json($presenter->rule($rule->refresh()->load('rewardProduct')));
+    }
+
+    public function destroy(Request $request, LoyaltyRule $rule): JsonResponse
+    {
+        $this->managerOnly($request);
+        $rule->delete();
+
+        return response()->json(['message' => 'Save points rule removed.']);
+    }
+
+    public function settings(Request $request, TelegramMessenger $telegram): JsonResponse
+    {
+        $this->managerOnly($request);
+
+        return response()->json([
+            'botConfigured' => $telegram->isConfigured(),
+            'usingDedicatedBot' => filled(DB::table('settings')->where('key', 'loyalty_bot_token')->value('value')),
+            'botUsername' => (string) (DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? ''),
+        ]);
+    }
+
+    public function saveSettings(Request $request, TelegramMessenger $telegram): JsonResponse
+    {
+        $this->managerOnly($request);
+        $data = $request->validate(['botToken' => ['nullable', 'string', 'max:200']]);
+        if (filled($data['botToken'] ?? null)) {
+            DB::table('settings')->updateOrInsert(
+                ['key' => 'loyalty_bot_token'],
+                ['value' => Crypt::encryptString(trim($data['botToken'])), 'updated_at' => now(), 'created_at' => now()],
+            );
+        }
+
+        return response()->json([
+            'botConfigured' => $telegram->isConfigured(),
+            'usingDedicatedBot' => filled(DB::table('settings')->where('key', 'loyalty_bot_token')->value('value')),
+            'botUsername' => (string) (DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? ''),
+        ]);
+    }
+
+    public function testTelegram(Request $request, TelegramMessenger $telegram): JsonResponse
+    {
+        $this->managerOnly($request);
+        $token = $telegram->botToken();
+        if (! $token) {
+            return response()->json(['message' => 'No Telegram bot token is configured.'], 422);
+        }
+
+        try {
+            $me = Http::timeout(10)->get("https://api.telegram.org/bot{$token}/getMe");
+            if (! $me->successful() || ! $me->json('ok')) {
+                $description = $me->json('description');
+
+                return response()->json([
+                    'message' => is_string($description) ? mb_substr($description, 0, 240) : 'Telegram rejected the bot token.',
+                ], 422);
+            }
+            $webhook = Http::timeout(10)->get("https://api.telegram.org/bot{$token}/getWebhookInfo");
+            $webhookUrl = $webhook->successful() && $webhook->json('ok') ? (string) ($webhook->json('result.url') ?? '') : '';
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'Could not connect to Telegram.'], 502);
+        }
+
+        $username = (string) ($me->json('result.username') ?? '');
+        if ($username !== '') {
+            DB::table('settings')->updateOrInsert(
+                ['key' => 'telegramBotUsername'],
+                ['value' => $username, 'updated_at' => now(), 'created_at' => now()],
+            );
+        }
+
+        return response()->json([
+            'ok' => true,
+            'botUsername' => $username,
+            'firstName' => (string) ($me->json('result.first_name') ?? ''),
+            'webhookActive' => $webhookUrl !== '',
+            'webhookUrl' => $webhookUrl,
+        ]);
+    }
+
+    /**
+     * Match recent Telegram /start <cardCode> or shared contact phone updates to save points cards.
+     */
+    public function syncTelegram(TelegramMessenger $telegram): JsonResponse
+    {
+        $token = $telegram->botToken();
+        if (! $token) {
+            return response()->json(['message' => 'No Telegram bot token is configured.'], 422);
+        }
+
+        try {
+            $response = Http::timeout(10)->get("https://api.telegram.org/bot{$token}/getUpdates", [
+                'limit' => 100,
+                'allowed_updates' => ['message'],
+            ]);
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'Could not connect to Telegram.'], 502);
+        }
+
+        if (! $response->successful() || ! $response->json('ok')) {
+            $description = $response->json('description');
+            if (is_string($description) && stripos($description, 'webhook is active') !== false) {
+                return response()->json([
+                    'message' => 'This bot has an active webhook on another service, so automatic sync is blocked. Use a dedicated Save Points bot token from @BotFather without a webhook.',
+                ], 422);
+            }
+
+            return response()->json([
+                'message' => is_string($description) ? mb_substr($description, 0, 240) : 'Telegram rejected the sync request.',
+            ], 422);
+        }
+
+        $updates = $response->json('result', []);
+        $linked = 0;
+
+        foreach ($updates as $update) {
+            $message = $update['message'] ?? null;
+            $chatId = $message['chat']['id'] ?? null;
+            if (! is_array($message) || $chatId === null) {
+                continue;
+            }
+
+            $card = $this->matchCardFromTelegramMessage($message);
+            if ($card && $card->telegram_chat_id !== (string) $chatId) {
+                $card->forceFill(['telegram_chat_id' => (string) $chatId])->save();
+                $linked++;
+            }
+        }
+
+        return response()->json([
+            'linked' => $linked,
+            'checkedUpdates' => count($updates),
+        ]);
+    }
+
+    private function matchCardFromTelegramMessage(array $message): ?LoyaltyCard
+    {
+        $text = trim((string) ($message['text'] ?? ''));
+        if (preg_match('/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]+)/i', $text, $matches)) {
+            $code = LoyaltyCard::normalizeCode($matches[1]);
+            $card = LoyaltyCard::query()->where('code', $code)->first();
+            if ($card) {
+                return $card;
+            }
+        }
+
+        $contactPhone = preg_replace('/\D+/', '', (string) ($message['contact']['phone_number'] ?? ''));
+        if (strlen($contactPhone) >= 7) {
+            $suffix = substr($contactPhone, -8);
+            $card = LoyaltyCard::query()
+                ->get()
+                ->first(function (LoyaltyCard $candidate) use ($contactPhone, $suffix): bool {
+                    $digits = preg_replace('/\D+/', '', $candidate->phone);
+
+                    return $digits !== '' && ($digits === $contactPhone || str_ends_with($digits, $suffix) || str_ends_with($contactPhone, $digits));
+                });
+            if ($card) {
+                return $card;
+            }
+        }
+
+        $username = trim((string) ($message['chat']['username'] ?? ''));
+        if ($username !== '') {
+            return LoyaltyCard::query()
+                ->whereRaw('LOWER(telegram_chat_id) = ?', [strtolower('@'.$username)])
+                ->first();
+        }
+
+        return null;
+    }
+
+    /** @return array{name: string, required_visits: int, required_spend: float, reward_type: string, reward_percent: ?float, reward_product_id: ?string, active: bool} */
+    private function validatedRule(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'requiredVisits' => ['required', 'integer', 'min:0', 'max:1000'],
+            'requiredSpend' => ['required', 'numeric', 'min:0', 'max:10000000'],
+            'rewardType' => ['required', Rule::in([LoyaltyRule::REWARD_PERCENT, LoyaltyRule::REWARD_FREE_PRODUCT])],
+            'rewardPercent' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_PERCENT, 'numeric', 'gt:0', 'lte:100'],
+            'rewardProductId' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_FREE_PRODUCT, 'string', 'exists:products,id'],
+            'active' => ['required', 'boolean'],
+        ]);
+        if ((int) $data['requiredVisits'] === 0 && (float) $data['requiredSpend'] <= 0) {
+            throw ValidationException::withMessages([
+                'requiredVisits' => ['Set how many visits or how much spending is needed to earn this reward.'],
+            ]);
+        }
+
+        return [
+            'name' => trim($data['name']),
+            'required_visits' => (int) $data['requiredVisits'],
+            'required_spend' => round((float) $data['requiredSpend'], 2),
+            'reward_type' => $data['rewardType'],
+            'reward_percent' => $data['rewardType'] === LoyaltyRule::REWARD_PERCENT ? round((float) $data['rewardPercent'], 2) : null,
+            'reward_product_id' => $data['rewardType'] === LoyaltyRule::REWARD_FREE_PRODUCT ? $data['rewardProductId'] : null,
+            'active' => (bool) $data['active'],
+        ];
+    }
+
+    private function managerOnly(Request $request): void
+    {
+        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can manage save points settings.');
+    }
+}

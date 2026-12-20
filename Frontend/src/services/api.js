@@ -1,0 +1,102 @@
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const TOKEN_KEY = 'goodday.apiToken';
+
+async function fetchApiResponse(url, options) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 60000);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } catch (cause) {
+        const message = cause?.name === 'AbortError'
+            ? 'The request timed out. Check whether it completed before trying again.'
+            : 'Unable to connect to the cafe server. Check your internet connection and try again.';
+        const error = new Error(message);
+        error.cause = cause;
+        throw error;
+    } finally {
+        window.clearTimeout(timeout);
+    }
+}
+
+export function getToken() {
+    return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token) {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+}
+
+export function assetUrl(path) {
+    if (!path) return '';
+    const apiOrigin = new URL(API_BASE_URL, window.location.origin).origin;
+    return new URL(path, `${apiOrigin}/`).href;
+}
+
+export async function apiRequest(path, { method = 'GET', body } = {}) {
+    const headers = { Accept: 'application/json' };
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    if (body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
+
+    const response = await fetchApiResponse(`${API_BASE_URL}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body)
+    });
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        const validationMessage = data?.errors && Object.values(data.errors).flat()[0];
+        const error = new Error(validationMessage || data?.message || `API request failed (${response.status}).`);
+        error.status = response.status;
+        throw error;
+    }
+
+    return data;
+}
+
+export async function downloadApiFile(path, fallbackFilename) {
+    const headers = { Accept: 'text/csv' };
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const response = await fetchApiResponse(`${API_BASE_URL}${path}`, { headers });
+    if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        const validationMessage = data?.errors && Object.values(data.errors).flat()[0];
+        const error = new Error(validationMessage || data?.message || `API request failed (${response.status}).`);
+        error.status = response.status;
+        throw error;
+    }
+
+    const blob = await response.blob();
+    const contentDisposition = response.headers.get('Content-Disposition') || '';
+    const filename = contentDisposition.match(/filename="?([^";]+)"?/i)?.[1] || fallbackFilename;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function setBilingualSearchParams(params, query, getSearchTerms) {
+    const trimmedQuery = String(query || '').trim();
+    if (!trimmedQuery) return;
+    params.set('search', trimmedQuery);
+    getSearchTerms(trimmedQuery).forEach(term => params.append('searchTerms[]', term));
+}
+
+export const api = {
+    get: path => apiRequest(path),
+    post: (path, body) => apiRequest(path, { method: 'POST', body }),
+    postForm: (path, body) => apiRequest(path, { method: 'POST', body }),
+    put: (path, body) => apiRequest(path, { method: 'PUT', body }),
+    patch: (path, body) => apiRequest(path, { method: 'PATCH', body }),
+    delete: path => apiRequest(path, { method: 'DELETE' }),
+    download: downloadApiFile
+};

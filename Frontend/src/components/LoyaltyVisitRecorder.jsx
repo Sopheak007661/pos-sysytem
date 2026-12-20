@@ -1,0 +1,125 @@
+import React, { Suspense, lazy, useState } from 'react';
+import { api } from '../services/api';
+import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
+
+const ProductQrScanner = lazy(() => import('./ProductQrScanner'));
+
+export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, onOpenCard, onShowQr }) {
+    const [code, setCode] = useState('');
+    const [card, setCard] = useState(null);
+    const [amount, setAmount] = useState('');
+    const [note, setNote] = useState('');
+    const [looking, setLooking] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [scannerOpen, setScannerOpen] = useState(false);
+
+    async function lookup(rawCode = code) {
+        const value = parseLoyaltyQrValue(rawCode);
+        if (!value) {
+            notify(tUI('Scan a save points QR code or enter the card code / phone number.'));
+            return;
+        }
+        setLooking(true);
+        try {
+            const found = await api.get(`/loyalty/cards/find?code=${encodeURIComponent(value)}`);
+            setCard(found);
+            setCode(found.code);
+        } catch (error) {
+            setCard(null);
+            notify(error.message);
+        } finally {
+            setLooking(false);
+        }
+    }
+
+    async function recordVisit(event) {
+        event.preventDefault();
+        if (!card) {
+            notify(tUI('Find the customer save points card first.'));
+            return;
+        }
+        const numericAmount = Number(amount);
+        if (!Number.isFinite(numericAmount) || numericAmount < 0) {
+            notify(tUI('Enter how much the customer spent.'));
+            return;
+        }
+        setSaving(true);
+        try {
+            const result = await api.post(`/loyalty/cards/${card.id}/visits`, {
+                amount: numericAmount,
+                note: note.trim() || null
+            });
+            setCard(result.card);
+            setAmount('');
+            setNote('');
+            const earned = (result.rewards || []).map(reward => reward.title).join(', ');
+            notify(earned ? `${tUI('Visit recorded. New reward')}: ${earned}` : tUI('Visit recorded.'));
+            onRecorded(result.card, result.rewards || []);
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    function handleScan(decodedText) {
+        const value = parseLoyaltyQrValue(decodedText);
+        setCode(value);
+        setScannerOpen(false);
+        lookup(value);
+        return tUI('Save points card scanned.');
+    }
+
+    return <section className="loyalty-recorder">
+        <div className="card-heading">
+            <div>
+                <h2>{tUI('Record a visit')}</h2>
+                <p>{tUI('Scan the customer QR card or type the card code / phone number, then enter what they spent.')}</p>
+            </div>
+        </div>
+        <form onSubmit={recordVisit} className="loyalty-recorder-form">
+            <div className="loyalty-code-row">
+                <label className="field-label loyalty-code-field">{tUI('Card code, phone or QR')}
+                    <input className="text-field" value={code} onChange={event => { setCode(event.target.value); setCard(null); }} placeholder="GD-XXXXXX" autoComplete="off" />
+                </label>
+                <button type="button" className="button button-outline loyalty-scan-button" onClick={() => setScannerOpen(true)}>▦ {tUI('Scan QR')}</button>
+                <button type="button" className="button button-outline" onClick={() => lookup()} disabled={looking}>{tUI(looking ? 'Looking...' : 'Find card')}</button>
+            </div>
+            {card && <>
+                <div className="loyalty-found-card">
+                    <div className="loyalty-found-copy">
+                        <strong>{card.name}</strong>
+                        <span>{card.code} · {card.phone}</span>
+                        <span>{card.totalVisits} {tUI('visits')} · {money(card.totalSpent)} {tUI('total spending')}</span>
+                        {card.availableRewards.length > 0 && <span className="loyalty-found-rewards">{tUI('Rewards ready')}: {card.availableRewards.map(reward => reward.title).join(', ')}</span>}
+                    </div>
+                    <div className="row-actions">
+                        <button type="button" className="text-button" onClick={() => onOpenCard(card.id)}>{tUI('Details')}</button>
+                        <button type="button" className="text-button" onClick={() => onShowQr(card)}>{tUI('QR')}</button>
+                    </div>
+                </div>
+                <div className="loyalty-amount-row">
+                    <label className="field-label">{tUI('Spending amount')}
+                        <input className="text-field" type="number" min="0" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} placeholder="0.00" required />
+                    </label>
+                    <label className="field-label">{tUI('Note')}
+                        <input className="text-field" value={note} onChange={event => setNote(event.target.value)} maxLength="255" placeholder={tUI('Optional note')} />
+                    </label>
+                    <button className="button button-primary" disabled={saving}>{tUI(saving ? 'Saving...' : 'Record visit')}</button>
+                </div>
+            </>}
+        </form>
+        {scannerOpen && <Suspense fallback={<div className="modal-backdrop qr-modal-backdrop"><section className="modal-card qr-scanner-modal">{tUI('Loading')}</section></div>}>
+            <ProductQrScanner
+                tUI={tUI}
+                eyebrow="SAVE POINTS"
+                title="Scan save points card QR"
+                help="Place the customer save points QR card in the camera view. It will fill the card code automatically."
+                successFeedback="Save points card scanned."
+                onScan={handleScan}
+                onClose={() => setScannerOpen(false)}
+                onError={message => notify(message || tUI('Unable to stop the QR scanner.'))}
+            />
+        </Suspense>}
+    </section>;
+}
