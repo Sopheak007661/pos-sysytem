@@ -1,18 +1,44 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
 import Cart from './Cart';
 
 export default function PublicOrderPage({ app }) {
     const {
         onlineConfirmation, language, currency, changeCurrency, tUI, changeLanguage,
-        shareOrder, filteredProducts, addToCart, translate, money,
+        getTelegramBotUrl, buildTelegramOrderText, notify, filteredProducts, addToCart, translate, money,
         search, setSearch, category, setCategory, categories, categoriesLabel, products, cartCount
     } = app;
     const [cartOpen, setCartOpen] = useState(false);
+    const redirectedOrderRef = useRef(null);
+    const buildTextRef = useRef(buildTelegramOrderText);
+    buildTextRef.current = buildTelegramOrderText;
+    const botUrl = onlineConfirmation ? getTelegramBotUrl(onlineConfirmation) : '';
+
+    function copyOrderDetails() {
+        const text = buildTextRef.current(onlineConfirmation);
+        if (!text) return;
+        navigator.clipboard?.writeText(text)
+            .then(() => notify?.(tUI('Order details copied.')))
+            .catch(() => {});
+    }
 
     useEffect(() => {
-        if (onlineConfirmation) setCartOpen(false);
-    }, [onlineConfirmation]);
+        if (!onlineConfirmation) {
+            redirectedOrderRef.current = null;
+            return undefined;
+        }
+        setCartOpen(false);
+        if (!botUrl) return undefined;
+        const orderKey = onlineConfirmation.invoice || onlineConfirmation.id || 'confirmed';
+        if (redirectedOrderRef.current === orderKey) return undefined;
+        const text = buildTextRef.current(onlineConfirmation);
+        if (text) navigator.clipboard?.writeText(text).catch(() => {});
+        const timer = window.setTimeout(() => {
+            redirectedOrderRef.current = orderKey;
+            window.location.assign(botUrl);
+        }, 700);
+        return () => window.clearTimeout(timer);
+    }, [onlineConfirmation, botUrl]);
 
     useEffect(() => {
         if (!cartOpen) return undefined;
@@ -53,9 +79,17 @@ export default function PublicOrderPage({ app }) {
                 <span className="success-mark">✓</span>
                 <span className="eyebrow">{tUI('ORDER RECEIVED')}</span>
                 <h1>{language === 'km' ? `សូមអរគុណ, ${onlineConfirmation.customerName}!` : `Thanks, ${onlineConfirmation.customerName}!`}</h1>
-                <p>{tUI('has been sent to the cafe.')}</p>
-                <p className="muted-copy">{tUI('To alert the cafe in Telegram, tap below and choose your cafe bot in Telegram.')}</p>
-                <button className="button button-primary" onClick={() => shareOrder(onlineConfirmation)}>{tUI('Message the cafe on Telegram')} ↗</button>
+                <p>{onlineConfirmation.invoice ? <><strong>{onlineConfirmation.invoice}</strong> {tUI('has been sent to the cafe.')}</> : tUI('has been sent to the cafe.')}</p>
+                {botUrl ? <>
+                    <p className="muted-copy">{tUI('Redirecting to our Telegram bot...')} {tUI('Opens our Telegram bot directly without selecting a chat.')}</p>
+                    <div className="customer-success-actions">
+                        <a className="button button-primary" href={botUrl} onClick={() => {
+                            const text = buildTelegramOrderText(onlineConfirmation);
+                            if (text) navigator.clipboard?.writeText(text).catch(() => {});
+                        }}>{tUI('Open our Telegram bot')} ↗</a>
+                        <button type="button" className="button button-outline" onClick={copyOrderDetails}>{tUI('Copy order details')}</button>
+                    </div>
+                </> : <p className="muted-copy">{tUI('Telegram bot username is not configured yet.')}</p>}
                 <a className="text-button customer-back-link" href="?order=online">{tUI('Place another order')}</a>
             </section>
             : <section className="customer-order-content">

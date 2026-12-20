@@ -130,6 +130,13 @@ const km = {
     Unavailable: 'មិនមានលក់',
     'has been sent to the cafe.': 'ត្រូវបានផ្ញើទៅហាងកាហ្វេហើយ។',
     'Message the cafe on Telegram': 'ផ្ញើសារទៅហាងកាហ្វេតាម Telegram',
+    'Open our Telegram bot': 'បើក Telegram bot របស់យើង',
+    'Redirecting to our Telegram bot...': 'កំពុងបញ្ជូនទៅកាន់ Telegram bot របស់យើង...',
+    'Opens our Telegram bot directly without selecting a chat.': 'បើក Telegram bot របស់យើងដោយផ្ទាល់ ដោយមិនចាំបាច់ជ្រើសរើស chat ឡើយ។',
+    'Copy order details': 'ចម្លងព័ត៌មានបញ្ជាទិញ',
+    'Order details copied.': 'បានចម្លងព័ត៌មានបញ្ជាទិញហើយ។',
+    'Telegram bot username is not configured yet.': 'មិនទាន់បានកំណត់ឈ្មោះ Telegram bot នៅឡើយទេ។',
+    'Opens your Telegram bot directly without selecting a chat. Order details are copied for easy pasting.': 'បើក Telegram bot របស់អ្នកដោយផ្ទាល់ ដោយមិនចាំបាច់ជ្រើសរើស chat ឡើយ។ ព័ត៌មានបញ្ជាទិញត្រូវបានចម្លងរួចរាល់សម្រាប់ paste។',
     'Place another order': 'បញ្ជាទិញម្តងទៀត',
     WORKSPACE: 'កន្លែងធ្វើការ',
     Dashboard: 'ផ្ទាំងគ្រប់គ្រង',
@@ -1385,10 +1392,17 @@ function App() {
         }
     }
 
-    function shareOrder(order) {
-        if (!order?.items?.length) return;
-        const bot = settings.telegramBotUsername ? `https://t.me/${settings.telegramBotUsername}` : 'https://t.me';
-        const content = [
+    function cleanTelegramBotUsername(value) {
+        return String(value || '')
+            .trim()
+            .replace(/^@/, '')
+            .replace(/^https?:\/\/t\.me\//i, '')
+            .replace(/[/?#].*$/, '');
+    }
+
+    function buildTelegramOrderText(order) {
+        if (!order?.items?.length) return '';
+        return [
             order.orderType === 'online' ? 'New online order for Goodday Cafe.' : 'Order details from Goodday Cafe.',
             order.customerName ? `Name: ${order.customerName}` : '',
             order.customerPhone ? `Contact: ${order.customerPhone}` : '',
@@ -1398,7 +1412,26 @@ function App() {
             '',
             `Total: ${money(order.total)}`
         ].filter(Boolean).join('\n');
-        window.open(`https://t.me/share/url?url=${encodeURIComponent(bot)}&text=${encodeURIComponent(content)}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function getTelegramBotUrl(order) {
+        const username = cleanTelegramBotUsername(settings.telegramBotUsername);
+        if (!username) return '';
+        const base = `https://t.me/${username}`;
+        const safeInvoice = String(order?.invoice || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 58);
+        return safeInvoice ? `${base}?start=order_${safeInvoice}` : base;
+    }
+
+    function shareOrder(order) {
+        if (!order?.items?.length) return;
+        const botUrl = getTelegramBotUrl(order);
+        if (!botUrl) {
+            notify('Telegram bot username is not configured yet.');
+            return;
+        }
+        const content = buildTelegramOrderText(order);
+        if (content) navigator.clipboard?.writeText(content).catch(() => {});
+        window.location.assign(botUrl);
     }
 
     async function updateTelegramName(event) {
@@ -1667,7 +1700,7 @@ function App() {
         recordToPrint, setRecordToPrint, profileOpen, setProfileOpen, profileSaved: setCurrentUser,
         setOrderDraft, orderDraft, deleteOrder, orderSaved,
         windowOrigin: window.location.origin, windowPath: window.location.pathname, isAdmin, settings, updateTelegramName, updateTaxRate, updateExchangeRate,
-        shareOrder, notify, onlineConfirmation, notice, productDraft, saveProduct,
+        shareOrder, getTelegramBotUrl, buildTelegramOrderText, notify, onlineConfirmation, notice, productDraft, saveProduct,
         userDraft, setUserDraft, saveUser, receipt,
         loyaltyCard, attachLoyaltyCard, lookupLoyaltyCard, clearLoyaltyCard,
         loyaltyRewardId, setLoyaltyRewardId, selectedLoyaltyReward, loyaltyDiscount
