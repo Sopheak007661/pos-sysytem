@@ -11,8 +11,32 @@ import LoyaltyRuleModal from './LoyaltyRuleModal';
 
 const emptyPage = { data: [], current_page: 1, last_page: 1, total: 0, from: 0, to: 0 };
 
-function LoyaltyAdminSummary({ summary, tUI, money, onOpenCard }) {
+function toPaginatedList(pageObj, fallbackItems, currentPage, pageSize = 10) {
+    if (pageObj && Array.isArray(pageObj.data)) {
+        return pageObj;
+    }
+    const items = Array.isArray(fallbackItems) ? fallbackItems : [];
+    const total = items.length;
+    const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.min(Math.max(1, currentPage), lastPage);
+    const start = (safePage - 1) * pageSize;
+    const data = items.slice(start, start + pageSize);
+    return {
+        data,
+        current_page: safePage,
+        last_page: lastPage,
+        total,
+        from: total ? start + 1 : 0,
+        to: total ? start + data.length : 0
+    };
+}
+
+function LoyaltyAdminSummary({ summary, tUI, money, onOpenCard, customersPage, visitsPage, rewardsPage, onCustomersPageChange, onVisitsPageChange, onRewardsPageChange }) {
     if (!summary) return null;
+
+    const topCustomers = toPaginatedList(summary.topCustomersPage, summary.topCustomers, customersPage);
+    const recentVisits = toPaginatedList(summary.recentVisitsPage, summary.recentVisits, visitsPage);
+    const recentRewards = toPaginatedList(summary.recentRewardsPage, summary.recentRewards, rewardsPage);
 
     return <>
         <div className="metric-grid metric-grid-compact">
@@ -45,33 +69,36 @@ function LoyaltyAdminSummary({ summary, tUI, money, onOpenCard }) {
             <article className="chart-card">
                 <div className="card-heading"><div><h2>{tUI('Top save points customers')}</h2><p>{tUI('By total spending and visits')}</p></div></div>
                 <div className="ranking-list">
-                    {summary.topCustomers.map((customer, index) => <button type="button" className="ranking-row loyalty-ranking-button" key={customer.id} onClick={() => onOpenCard(customer.id)}>
-                        <span className="ranking-number">{index + 1}</span>
+                    {topCustomers.data.map((customer, index) => <button type="button" className="ranking-row loyalty-ranking-button" key={customer.id} onClick={() => onOpenCard(customer.id)}>
+                        <span className="ranking-number">{(topCustomers.from || 1) + index}</span>
                         <span className="ranking-copy"><strong>{customer.name}</strong><small>{customer.code} · {customer.totalVisits} {tUI('visits')}</small></span>
                         <strong className="ranking-value">{money(customer.totalSpent)}</strong>
                     </button>)}
-                    {!summary.topCustomers.length && <p className="empty-popular">{tUI('Customer spending analytics appear after the first visit.')}</p>}
+                    {!topCustomers.data.length && <p className="empty-popular">{tUI('Customer spending analytics appear after the first visit.')}</p>}
                 </div>
+                <Pagination page={topCustomers.current_page} lastPage={topCustomers.last_page} total={topCustomers.total} from={topCustomers.from} to={topCustomers.to} onPageChange={onCustomersPageChange} tUI={tUI} />
             </article>
             <article className="chart-card">
                 <div className="card-heading"><div><h2>{tUI('Recent visits')}</h2><p>{tUI('Latest QR scans and check-ins')}</p></div></div>
                 <div className="ranking-list">
-                    {summary.recentVisits.map(visit => <div className="ranking-row" key={visit.id}>
+                    {recentVisits.data.map(visit => <div className="ranking-row" key={visit.id}>
                         <span className="ranking-copy"><strong>{visit.customerName || visit.cardCode}</strong><small>{visit.cardCode} · {visit.visitedAt ? new Date(visit.visitedAt).toLocaleString() : '—'}</small></span>
                         <strong className="ranking-value">{money(visit.amount)}</strong>
                     </div>)}
-                    {!summary.recentVisits.length && <p className="empty-popular">{tUI('No visits recorded yet.')}</p>}
+                    {!recentVisits.data.length && <p className="empty-popular">{tUI('No visits recorded yet.')}</p>}
                 </div>
+                <Pagination page={recentVisits.current_page} lastPage={recentVisits.last_page} total={recentVisits.total} from={recentVisits.from} to={recentVisits.to} onPageChange={onVisitsPageChange} tUI={tUI} />
             </article>
             <article className="chart-card">
                 <div className="card-heading"><div><h2>{tUI('Recent rewards')}</h2><p>{tUI('Earned discounts and special offers')}</p></div></div>
                 <div className="ranking-list">
-                    {summary.recentRewards.map(reward => <div className="ranking-row" key={reward.id}>
+                    {recentRewards.data.map(reward => <div className="ranking-row" key={reward.id}>
                         <span className="ranking-copy"><strong>{reward.title}</strong><small>{reward.customerName || reward.cardCode} · {tUI(reward.source === 'special_offer' ? 'Special offer' : 'Save points rule')}</small></span>
                         <span className={`loyalty-reward-status loyalty-status-${reward.status}`}>{tUI(reward.status)}</span>
                     </div>)}
-                    {!summary.recentRewards.length && <p className="empty-popular">{tUI('No rewards earned yet.')}</p>}
+                    {!recentRewards.data.length && <p className="empty-popular">{tUI('No rewards earned yet.')}</p>}
                 </div>
+                <Pagination page={recentRewards.current_page} lastPage={recentRewards.last_page} total={recentRewards.total} from={recentRewards.from} to={recentRewards.to} onPageChange={onRewardsPageChange} tUI={tUI} />
             </article>
         </div>
     </>;
@@ -144,6 +171,9 @@ export default function SavePointsPage({ app }) {
     const [revision, setRevision] = useState(0);
 
     const [summary, setSummary] = useState(null);
+    const [customersPage, setCustomersPage] = useState(1);
+    const [visitsPage, setVisitsPage] = useState(1);
+    const [rewardsPage, setRewardsPage] = useState(1);
     const [rules, setRules] = useState([]);
     const [botConfigured, setBotConfigured] = useState(false);
     const [usingDedicatedBot, setUsingDedicatedBot] = useState(false);
@@ -191,15 +221,40 @@ export default function SavePointsPage({ app }) {
         }
     }, [page, query, filterMode, sortBy, revision]);
 
+    const loadSummary = useCallback(async () => {
+        if (!isAdmin) return;
+        try {
+            const params = new URLSearchParams({
+                customersPage: String(customersPage),
+                visitsPage: String(visitsPage),
+                rewardsPage: String(rewardsPage)
+            });
+            const summaryResult = await api.get(`/loyalty/summary?${params}`);
+            if (summaryResult.topCustomersPage?.last_page > 0 && customersPage > summaryResult.topCustomersPage.last_page) {
+                setCustomersPage(summaryResult.topCustomersPage.last_page);
+                return;
+            }
+            if (summaryResult.recentVisitsPage?.last_page > 0 && visitsPage > summaryResult.recentVisitsPage.last_page) {
+                setVisitsPage(summaryResult.recentVisitsPage.last_page);
+                return;
+            }
+            if (summaryResult.recentRewardsPage?.last_page > 0 && rewardsPage > summaryResult.recentRewardsPage.last_page) {
+                setRewardsPage(summaryResult.recentRewardsPage.last_page);
+                return;
+            }
+            setSummary(summaryResult);
+        } catch (error) {
+            notify(error.message);
+        }
+    }, [isAdmin, revision, customersPage, visitsPage, rewardsPage]);
+
     const loadAdminData = useCallback(async () => {
         if (!isAdmin) return;
         try {
-            const [summaryResult, rulesResult, settingsResult] = await Promise.all([
-                api.get('/loyalty/summary'),
+            const [rulesResult, settingsResult] = await Promise.all([
                 api.get('/loyalty/rules'),
                 api.get('/loyalty/settings')
             ]);
-            setSummary(summaryResult);
             setRules(rulesResult.rules || []);
             setBotConfigured(Boolean(settingsResult.botConfigured));
             setUsingDedicatedBot(Boolean(settingsResult.usingDedicatedBot));
@@ -212,6 +267,10 @@ export default function SavePointsPage({ app }) {
     useEffect(() => {
         loadCards();
     }, [loadCards]);
+
+    useEffect(() => {
+        loadSummary();
+    }, [loadSummary]);
 
     useEffect(() => {
         loadAdminData();
@@ -352,7 +411,18 @@ export default function SavePointsPage({ app }) {
             </div>
         </div>
 
-        {isAdmin && <LoyaltyAdminSummary summary={summary} tUI={tUI} money={money} onOpenCard={setDetailsCardId} />}
+        {isAdmin && <LoyaltyAdminSummary
+            summary={summary}
+            tUI={tUI}
+            money={money}
+            onOpenCard={setDetailsCardId}
+            customersPage={customersPage}
+            visitsPage={visitsPage}
+            rewardsPage={rewardsPage}
+            onCustomersPageChange={setCustomersPage}
+            onVisitsPageChange={setVisitsPage}
+            onRewardsPageChange={setRewardsPage}
+        />}
 
         <LoyaltyVisitRecorder
             tUI={tUI}

@@ -1023,6 +1023,11 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 /* Save points & loyalty styles */
 .loyalty-page { display: grid; gap: 18px; }
 .loyalty-analytics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.loyalty-analytics-grid .chart-card { display: flex; flex-direction: column; }
+.loyalty-analytics-grid .ranking-list { flex: 1 1 auto; }
+.loyalty-analytics-grid .pagination { flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.loyalty-analytics-grid .pagination > div { gap: 8px; }
+.loyalty-analytics-grid .pagination .button { min-height: 30px; padding: 5px 10px; font-size: 11px; }
 .loyalty-ranking-button { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: transparent; text-align: left; font: inherit; cursor: pointer; padding: 8px 4px; }
 .loyalty-ranking-button:hover { background: var(--surface-muted); }
 .loyalty-recorder { padding: 4px 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
