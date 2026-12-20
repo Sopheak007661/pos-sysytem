@@ -37,7 +37,7 @@ export default function UsersPage({ app }) {
         return () => { active = false; };
     }, [page, query, userRevision]);
 
-    return <section><div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('YOUR TEAM')}</span><h1>{tUI('People make the place.')}</h1><p>{tUI('Create cashier accounts and manage who can sign in.')}</p></div><button className="button button-primary" onClick={() => setUserDraft({ name: '', email: '', active: true })}>＋ {tUI('Add cashier')}</button></div>
+    return <section><div className="page-heading page-heading-row"><div><p>{tUI('Create cashier accounts and manage who can sign in.')}</p></div><button className="button button-primary" onClick={() => setUserDraft({ name: '', email: '', active: true })}>＋ {tUI('Add cashier')}</button></div>
         <div className="admin-toolbar"><div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Find a cashier...')} /></div><span className="result-count">{pageData.total} {tUI('cashier accounts')}</span></div>
         <TablePageActions tUI={tUI} total={pageData.total} loading={loading} exportPath="/exports/cashiers" filename="cashiers.csv" notify={notify} onPrint={() => printRecords('cashier', pageData.data, pageData.current_page, pageData.total)} onPrintSummary={() => printRecords('cashier', pageData.data, pageData.current_page, pageData.total, '', true)} />
         <div className="table-card"><div className="table-scroll"><table className="data-table"><thead><tr><th>{tUI('TEAM MEMBER')}</th><th>{tUI('EMAIL / LOGIN')}</th><th>{tUI('STATUS')}</th><th className="no-print">{tUI('ACTIONS')}</th></tr></thead><tbody>

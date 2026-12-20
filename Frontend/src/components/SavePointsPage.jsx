@@ -344,8 +344,6 @@ export default function SavePointsPage({ app }) {
     return <section className="loyalty-page">
         <div className="page-heading page-heading-row">
             <div>
-                <span className="eyebrow">{tUI('CUSTOMER LOYALTY')}</span>
-                <h1>{tUI('Save points.')}</h1>
                 <p>{tUI('Create customer QR cards, scan visits and spending, manage discount rules, and send special offers on Telegram.')}</p>
             </div>
             <div className="dashboard-actions">

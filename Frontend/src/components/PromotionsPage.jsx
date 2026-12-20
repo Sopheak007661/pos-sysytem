@@ -96,7 +96,7 @@ export default function PromotionsPage({ app }) {
 
     return <section>
         <div className="page-heading page-heading-row">
-            <div><span className="eyebrow">{tUI('SPECIAL OFFERS')}</span><h1>{tUI('Promotions.')}</h1><p>{tUI('Create product discounts for a special day, season, or event.')}</p></div>
+            <div><p>{tUI('Create product discounts for a special day, season, or event.')}</p></div>
             <button type="button" className="button button-primary" onClick={openCreate}>＋ {tUI('Create promotion')}</button>
         </div>
         <div className="admin-toolbar">

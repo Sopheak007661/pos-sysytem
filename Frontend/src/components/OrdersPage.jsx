@@ -39,7 +39,7 @@ export default function OrdersPage({ app }) {
         return () => { active = false; };
     }, [page, query, orderRevision]);
 
-    return <section><div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('EVERY LITTLE MOMENT')}</span><h1>{tUI('Order history.')}</h1><p>{tUI(isAdmin ? 'All the good things that have gone out the door.' : "Only today's orders are shown.")}</p></div><div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Invoice or customer...')} /></div></div>
+    return <section><div className="page-heading page-heading-row"><div><p>{tUI(isAdmin ? 'All the good things that have gone out the door.' : "Only today's orders are shown.")}</p></div><div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Invoice or customer...')} /></div></div>
         <div className="order-history-analytics">
             <div className="order-history-analytics-heading"><span className="eyebrow">{tUI('ORDER ANALYTICS')}</span><h2>{tUI('At a glance')}</h2></div>
             <SalesMetrics dashboard={dashboard} tUI={tUI} money={money} allTime={isAdmin} showAllTimeCount={isAdmin} />

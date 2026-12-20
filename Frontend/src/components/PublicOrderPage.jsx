@@ -32,8 +32,6 @@ export default function PublicOrderPage({ app }) {
             </section>
             : <section className="customer-order-content">
                 <div className="page-heading">
-                    <span className="eyebrow">{tUI('FRESH FROM OUR CAFE')}</span>
-                    <h1>{tUI('Your favorites, delivered to the counter.')}</h1>
                     <p>{tUI("Choose your treats and leave your name. We'll confirm the order with you.")}</p>
                 </div>
                 <div className="menu-tools customer-menu-tools">

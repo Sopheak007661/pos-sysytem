@@ -34,7 +34,7 @@ export default function ReportsPage({ app }) {
         return () => { active = false; };
     }, [reportDate, page, reportRevision]);
 
-    return <section>    <div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('A LITTLE PERSPECTIVE')}</span><h1>{tUI("How's business?")}</h1><p>{tUI('Your sales, made easy to understand.')}</p></div><label className="date-filter">{tUI('REPORT DATE')}<input type="date" value={reportDate} onChange={event => { setReportDate(event.target.value); setPage(1); }} /></label></div>
+    return <section><div className="page-heading page-heading-row"><div><p>{tUI('Your sales, made easy to understand.')}</p></div><label className="date-filter">{tUI('REPORT DATE')}<input type="date" value={reportDate} onChange={event => { setReportDate(event.target.value); setPage(1); }} /></label></div>
         <div className="metric-grid">
             <article className="metric-card"><span className="metric-icon metric-peach">＄</span><span className="metric-label">{tUI('GROSS SALES')}</span><strong>{money(report.sales)}</strong><small>{tUI('Completed orders for this day')}</small></article>
             <article className="metric-card"><span className="metric-icon metric-green">▤</span><span className="metric-label">{tUI('ORDERS')}</span><strong>{report.orderCount}</strong><small>{tUI('Recent orders')}</small></article>

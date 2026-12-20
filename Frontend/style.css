@@ -135,7 +135,7 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .icon-button:hover { background: #f2f3ef; color: #526e55; }
 .logout-button { font-size: 20px; }
 .main-area { width: calc(100% - 245px); min-height: 100vh; margin-left: 245px; background: var(--workspace); transition: width .2s ease, margin-left .2s ease; }
-.topbar { height: 67px; display: flex; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.8); }
+.topbar { height: 67px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.8); }
 .breadcrumb { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 11px; }
 .breadcrumb strong { color: #4b4e47; font-weight: 600; }
 .breadcrumb-slash { color: var(--text-secondary); }
@@ -153,11 +153,11 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .profile-photo-hint { margin: 4px 0 16px; color: var(--text-secondary); font-size: 11px; }
 .profile-modal { max-height: calc(100vh - 40px); overflow-y: auto; }
 .mobile-menu-button { display: none; }
-.content-area { max-width: 1500px; margin: 0 auto; padding: 34px 38px 60px; }
-.page-heading { margin-bottom: 27px; }
+.content-area { max-width: none; margin: 0; padding: 12px 12px 24px; }
+.page-heading { margin-bottom: 12px; }
 .page-heading h1 { margin: 8px 0 5px; color: #31352e; font-size: clamp(26px, 3vw, 35px); letter-spacing: -1.6px; line-height: 1.2; }
 .page-heading p { margin: 0; color: var(--text-secondary); font-size: 12px; }
-.page-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.page-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 @media (min-width: 681px) {
     .sidebar.sidebar-compact { width: 78px; padding-right: 12px; padding-left: 12px; }
     .sidebar.sidebar-compact .sidebar-brand-row { flex-direction: column; gap: 12px; }
@@ -466,10 +466,10 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .cashier-bar { height: 100%; border-radius: inherit; background: #79947a; }
 .dashboard-notice, .users-notice { margin-bottom: 15px; }
 
-.customer-order-shell { min-height: 100vh; padding: 0 28px 20px; background: #f8f7f2; }
-.customer-order-header { max-width: 1240px; height: 70px; display: flex; align-items: center; justify-content: space-between; margin: 0 auto; border-bottom: 1px solid #e9e8e1; }
+.customer-order-shell { min-height: 100vh; padding: 0 12px 16px; background: #f8f7f2; }
+.customer-order-header { max-width: none; height: 70px; display: flex; align-items: center; justify-content: space-between; margin: 0 auto; border-bottom: 1px solid #e9e8e1; }
 .customer-order-header > span { color: #8f9188; font-size: 11px; }
-.customer-order-content { max-width: 1240px; margin: 36px auto 0; }
+.customer-order-content { max-width: none; margin: 12px auto 0; }
 .customer-order-content .page-heading { max-width: 620px; }
 .customer-order-content .page-heading h1 { font-size: clamp(29px, 4vw, 42px); }
 .customer-order-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 22px; align-items: start; }
@@ -732,8 +732,8 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .pagination .button:disabled { opacity: .75; }
 
 @media (max-width: 1180px) {
-    .content-area { padding-right: 25px; padding-left: 25px; }
-    .topbar { padding-right: 25px; padding-left: 25px; }
+    .content-area { padding-right: 12px; padding-left: 12px; }
+    .topbar { padding-right: 12px; padding-left: 12px; }
     .pos-layout { grid-template-columns: minmax(0, 1fr) 290px; gap: 17px; }
     .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .product-photo-wrap { height: clamp(130px, 17vw, 175px); }
@@ -803,8 +803,8 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
     .topbar-shift-status > div { display: none; }
     .topbar-shift-status strong { font-size: 8px; }
     .topbar-shift-status small { display: none; }
-    .content-area { overflow-x: clip; padding: 24px 15px 40px; }
-    .page-heading { margin-bottom: 21px; }
+    .content-area { overflow-x: clip; padding: 10px 8px 28px; }
+    .page-heading { margin-bottom: 10px; }
     .page-heading h1 { font-size: 27px; letter-spacing: -1.2px; }
     .page-heading, .page-heading > div, .page-heading h1, .page-heading p { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .page-heading-row { align-items: flex-start; flex-direction: column; }

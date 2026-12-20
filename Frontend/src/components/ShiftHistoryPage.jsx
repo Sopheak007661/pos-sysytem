@@ -58,7 +58,7 @@ export default function ShiftHistoryPage({ app }) {
 
     return <section>
         <div className="page-heading page-heading-row">
-            <div><span className="eyebrow">{tUI('CASHIER ACCOUNTABILITY')}</span><h1>{tUI('Shift history.')}</h1><p>{tUI('Review each opening, closing, cashier, and sale for the day.')}</p></div>
+            <div><p>{tUI('Review each opening, closing, cashier, and sale for the day.')}</p></div>
             <div className="shift-history-filters">
                 <label className="date-filter">{tUI('SHIFT DATE')}<input type="date" value={date} onChange={event => { setDate(event.target.value); setPage(1); setDailyPage(1); setExpanded(null); }} /></label>
                 <div className="search-wrap"><span className="search-icon">⌕</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Cashier or invoice...')} /></div>

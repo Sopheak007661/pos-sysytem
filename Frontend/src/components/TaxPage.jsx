@@ -5,8 +5,6 @@ export default function TaxPage({ app }) {
 
     return <section>
         <div className="page-heading">
-            <span className="eyebrow">{tUI('MANAGER SETUP')}</span>
-            <h1>{tUI('Tax and currency settings')}</h1>
             <p>{tUI('Manage sales tax and the USD to KHR display rate.')}</p>
         </div>
         <div className="online-grid">

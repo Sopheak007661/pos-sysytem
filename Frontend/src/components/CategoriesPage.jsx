@@ -70,7 +70,7 @@ export default function CategoriesPage({ app }) {
 
     return <section>
         <div className="page-heading page-heading-row">
-            <div><span className="eyebrow">{tUI('ORGANIZE YOUR MENU')}</span><h1>{tUI('Manage categories.')}</h1><p>{tUI('Create categories and add an image to keep your menu organized.')}</p></div>
+            <div><p>{tUI('Create categories and add an image to keep your menu organized.')}</p></div>
             <button type="button" className="button button-primary" onClick={() => openDraft()}>＋ {tUI('Add category')}</button>
         </div>
         <div className="category-management-list">

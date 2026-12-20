@@ -6,7 +6,7 @@ export default function DashboardPage({ app }) {
     const { tUI, language, khmerShortWeekdays, currentUser, setActiveView, windowLocationPath, dashboard, money } = app;
     const bestSellers = dashboard.bestSellers;
     return <section>
-        <div className="page-heading page-heading-row"><div><span className="eyebrow">{tUI('YOUR CAFE AT A GLANCE')}</span><h1>{language === 'km' ? `អរុណសួស្តី, ${currentUser.name}.` : `Good morning, ${currentUser.name}.`}</h1><p>{tUI('Here is how the cafe is doing today.')}</p></div><div className="dashboard-actions"><button className="button button-outline" onClick={() => setActiveView('pos')}>{tUI('Open point of sale')}</button><a className="button button-primary" href={`${windowLocationPath}?order=online`} target="_blank" rel="noreferrer">{tUI('Preview online menu')} ↗</a></div></div>
+        <div className="page-heading page-heading-row"><div><p>{tUI('Here is how the cafe is doing today.')}</p></div><div className="dashboard-actions"><button className="button button-outline" onClick={() => setActiveView('pos')}>{tUI('Open point of sale')}</button><a className="button button-primary" href={`${windowLocationPath}?order=online`} target="_blank" rel="noreferrer">{tUI('Preview online menu')} ↗</a></div></div>
         <SalesMetrics dashboard={dashboard} tUI={tUI} money={money} />
         <div className="dashboard-chart-grid">
             <SalesChart dashboard={dashboard} language={language} khmerShortWeekdays={khmerShortWeekdays} tUI={tUI} money={money} />
