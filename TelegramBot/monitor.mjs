@@ -97,12 +97,12 @@ async function main() {
     let nextConfigSyncAt = Date.now() + 60_000;
     let stopped = false;
 
-    async function sendTelegram(message, targetChatId = chatId, token = botToken) {
+    async function sendTelegram(message, targetChatId = chatId, token = botToken, extra = {}) {
         if (!token || !targetChatId) return;
         const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: targetChatId, text: message, disable_web_page_preview: true }),
+            body: JSON.stringify({ chat_id: targetChatId, text: message, disable_web_page_preview: true, ...extra }),
             signal: AbortSignal.timeout(checkTimeoutMs)
         });
         const result = await response.json().catch(() => null);
@@ -112,9 +112,65 @@ async function main() {
         }
     }
 
+    async function answerCallbackQuery(callbackQueryId, token, text = '') {
+        if (!token || !callbackQueryId) return;
+        await fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ callback_query_id: callbackQueryId, ...(text ? { text } : {}) }),
+            signal: AbortSignal.timeout(checkTimeoutMs)
+        }).catch(() => {});
+    }
+
     function formatMoney(value) {
         const number = Number(value ?? 0);
         return `$${Number.isFinite(number) ? number.toFixed(2) : '0.00'}`;
+    }
+
+    function orderKeyboard(invoice, mode = 'start') {
+        const safe = String(invoice || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 56);
+        if (mode === 'invoice') {
+            return {
+                inline_keyboard: [[
+                    { text: '📋 View Order Status', callback_data: `ord:${safe}` },
+                    { text: '🔄 Resend Invoice', callback_data: `inv:${safe}` }
+                ]]
+            };
+        }
+        return {
+            inline_keyboard: [[
+                { text: '🧾 Send Invoice', callback_data: `inv:${safe}` },
+                { text: '📋 View My Order', callback_data: `ord:${safe}` }
+            ]]
+        };
+    }
+
+    function formatOrderStartMessage(order) {
+        const itemCount = Array.isArray(order.items) ? order.items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) : 0;
+        const lines = [
+            `Welcome to Goodday Cafe!`,
+            `Order found: ${order.invoice}`,
+            order.customerName ? `Customer: ${order.customerName}` : null,
+            `Items: ${itemCount} · Total: ${formatMoney(order.total)}`,
+            order.status ? `Status: ${order.status}` : null,
+            '',
+            'Tap a button below to receive your invoice or check your order:'
+        ];
+        return lines.filter(line => line !== null).join('\n').trim();
+    }
+
+    function formatOrderSummaryMessage(order) {
+        const lines = [
+            `Order Details — ${order.invoice}`,
+            order.status ? `Status: ${order.status}` : null,
+            order.customerName ? `Customer: ${order.customerName}` : null,
+            '',
+            ...(Array.isArray(order.items) ? order.items.map(item => `• ${item.quantity} × ${item.name} (${formatMoney(Number(item.price) * Number(item.quantity))})`) : []),
+            '',
+            `Total: ${formatMoney(order.total)}`,
+            order.paymentMethod ? `Payment: ${order.paymentMethod}` : null
+        ];
+        return lines.filter(line => line !== null).join('\n').trim();
     }
 
     function formatInvoiceMessage(order) {
@@ -176,7 +232,7 @@ async function main() {
         const params = new URLSearchParams({
             offset: String(state.offset),
             limit: '25',
-            allowed_updates: JSON.stringify(['message'])
+            allowed_updates: JSON.stringify(['message', 'callback_query'])
         });
         const response = await fetch(`https://api.telegram.org/bot${token}/getUpdates?${params}`, {
             signal: AbortSignal.timeout(checkTimeoutMs)
@@ -194,25 +250,60 @@ async function main() {
 
         for (const update of data.result || []) {
             if (typeof update?.update_id === 'number') state.offset = Math.max(state.offset, update.update_id + 1);
+
+            const callback = update?.callback_query;
+            if (callback?.data && callback?.message?.chat?.id) {
+                const targetChatId = callback.message.chat.id;
+                const actionMatch = String(callback.data).match(/^(inv|ord):([A-Za-z0-9_-]+)$/);
+                if (!actionMatch) {
+                    await answerCallbackQuery(callback.id, token);
+                    continue;
+                }
+                const [, action, invoice] = actionMatch;
+                await answerCallbackQuery(callback.id, token, action === 'inv' ? 'Sending invoice...' : 'Loading order...');
+                try {
+                    const order = await fetchOrderInvoice(invoice);
+                    if (!order) {
+                        await sendTelegram(`Sorry, we could not find invoice ${invoice}. Please contact Goodday Cafe staff.`, targetChatId, token);
+                        continue;
+                    }
+                    if (action === 'inv') {
+                        await sendTelegram(formatInvoiceMessage(order), targetChatId, token, { reply_markup: orderKeyboard(order.invoice, 'invoice') });
+                        console.log(`[${new Date().toISOString()}] Sent invoice ${order.invoice} to Telegram chat ${targetChatId}.`);
+                    } else {
+                        await sendTelegram(formatOrderSummaryMessage(order), targetChatId, token, { reply_markup: orderKeyboard(order.invoice, 'start') });
+                        console.log(`[${new Date().toISOString()}] Sent order summary ${order.invoice} to Telegram chat ${targetChatId}.`);
+                    }
+                } catch (error) {
+                    console.error(`[${new Date().toISOString()}] Failed to handle callback ${callback.data}: ${error.message}`);
+                }
+                continue;
+            }
+
             const message = update?.message;
             const targetChatId = message?.chat?.id;
             const text = String(message?.text || '').trim();
             if (!targetChatId || !text) continue;
 
-            const match = text.match(/^\/start(?:@\w+)?\s+order_([A-Za-z0-9_-]+)/i);
-            if (!match) continue;
-
-            const invoice = match[1];
-            try {
-                const order = await fetchOrderInvoice(invoice);
-                if (!order) {
-                    await sendTelegram(`Sorry, we could not find invoice ${invoice}. Please contact Goodday Cafe staff.`, targetChatId, token);
-                    continue;
+            const orderMatch = text.match(/^\/start(?:@\w+)?\s+order_([A-Za-z0-9_-]+)/i);
+            if (orderMatch) {
+                const invoice = orderMatch[1];
+                try {
+                    const order = await fetchOrderInvoice(invoice);
+                    if (!order) {
+                        await sendTelegram(`Sorry, we could not find invoice ${invoice}. Please contact Goodday Cafe staff.`, targetChatId, token);
+                        continue;
+                    }
+                    await sendTelegram(formatOrderStartMessage(order), targetChatId, token, { reply_markup: orderKeyboard(order.invoice, 'start') });
+                    console.log(`[${new Date().toISOString()}] Sent order action buttons for ${order.invoice} to Telegram chat ${targetChatId}.`);
+                } catch (error) {
+                    console.error(`[${new Date().toISOString()}] Failed to load order ${invoice}: ${error.message}`);
                 }
-                await sendTelegram(formatInvoiceMessage(order), targetChatId, token);
-                console.log(`[${new Date().toISOString()}] Sent invoice ${order.invoice} to Telegram chat ${targetChatId}.`);
-            } catch (error) {
-                console.error(`[${new Date().toISOString()}] Failed to reply with invoice ${invoice}: ${error.message}`);
+                continue;
+            }
+
+            if (/^\/start(?:@\w+)?$/i.test(text)) {
+                await sendTelegram('Welcome to Goodday Cafe! Place an order on our online menu and tap "Open our Telegram bot" to view your order and get your invoice here.', targetChatId, token).catch(() => {});
             }
         }
     }

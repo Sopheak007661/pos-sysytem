@@ -133,6 +133,8 @@ const km = {
     'Open our Telegram bot': 'បើក Telegram bot របស់យើង',
     'Redirecting to our Telegram bot...': 'កំពុងបញ្ជូនទៅកាន់ Telegram bot របស់យើង...',
     'Opens our Telegram bot directly without selecting a chat.': 'បើក Telegram bot របស់យើងដោយផ្ទាល់ ដោយមិនចាំបាច់ជ្រើសរើស chat ឡើយ។',
+    'Tap below to open our Telegram bot and receive your invoice.': 'ចុចខាងក្រោមដើម្បីបើក Telegram bot របស់យើង និងទទួលវិក្កយបត្ររបស់អ្នក។',
+    'Opens your Telegram bot directly without selecting a chat or copying text.': 'បើក Telegram bot របស់អ្នកដោយផ្ទាល់ ដោយមិនចាំបាច់ជ្រើសរើស chat ឬចម្លងអត្ថបទឡើយ។',
     'Copy order details': 'ចម្លងព័ត៌មានបញ្ជាទិញ',
     'Order details copied.': 'បានចម្លងព័ត៌មានបញ្ជាទិញហើយ។',
     'Telegram bot username is not configured yet.': 'មិនទាន់បានកំណត់ឈ្មោះ Telegram bot នៅឡើយទេ។',
@@ -1436,8 +1438,6 @@ function App() {
             notify('Telegram bot username is not configured yet.');
             return;
         }
-        const content = buildTelegramOrderText(order);
-        if (content) navigator.clipboard?.writeText(content).catch(() => {});
         window.location.assign(botUrl);
     }
 

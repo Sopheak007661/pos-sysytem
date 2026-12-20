@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
 import Cart from './Cart';
 
@@ -50,26 +50,15 @@ function upsertOrderHistory(previous, order) {
 export default function PublicOrderPage({ app }) {
     const {
         onlineConfirmation, language, currency, changeCurrency, tUI, changeLanguage,
-        getTelegramBotUrl, buildTelegramOrderText, notify, filteredProducts, addToCart, translate, money,
+        getTelegramBotUrl, notify, filteredProducts, addToCart, translate, money,
         search, setSearch, category, setCategory, categories, categoriesLabel, products, cartCount, taxRate
     } = app;
     const [cartOpen, setCartOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
     const [orderHistory, setOrderHistory] = useState(() => loadOrderHistory());
-    const redirectedOrderRef = useRef(null);
-    const buildTextRef = useRef(buildTelegramOrderText);
-    buildTextRef.current = buildTelegramOrderText;
     const botUrl = onlineConfirmation ? getTelegramBotUrl(onlineConfirmation) : '';
     const selectedInvoiceBotUrl = selectedInvoice ? getTelegramBotUrl(selectedInvoice) : '';
-
-    function copyOrderDetails(order) {
-        const text = buildTextRef.current(order);
-        if (!text) return;
-        navigator.clipboard?.writeText(text)
-            .then(() => notify?.(tUI('Order details copied.')))
-            .catch(() => {});
-    }
 
     function clearOrderHistory() {
         setOrderHistory([]);
@@ -87,23 +76,10 @@ export default function PublicOrderPage({ app }) {
     }
 
     useEffect(() => {
-        if (!onlineConfirmation) {
-            redirectedOrderRef.current = null;
-            return undefined;
-        }
+        if (!onlineConfirmation) return;
         setCartOpen(false);
         setOrderHistory(previous => upsertOrderHistory(previous, onlineConfirmation));
-        if (!botUrl) return undefined;
-        const orderKey = onlineConfirmation.invoice || onlineConfirmation.id || 'confirmed';
-        if (redirectedOrderRef.current === orderKey) return undefined;
-        const text = buildTextRef.current(onlineConfirmation);
-        if (text) navigator.clipboard?.writeText(text).catch(() => {});
-        const timer = window.setTimeout(() => {
-            redirectedOrderRef.current = orderKey;
-            window.location.assign(botUrl);
-        }, 900);
-        return () => window.clearTimeout(timer);
-    }, [onlineConfirmation, botUrl]);
+    }, [onlineConfirmation]);
 
     useEffect(() => {
         if (!cartOpen && !historyOpen && !selectedInvoice) return undefined;
@@ -163,20 +139,15 @@ export default function PublicOrderPage({ app }) {
                 <h1>{language === 'km' ? `សូមអរគុណ, ${onlineConfirmation.customerName}!` : `Thanks, ${onlineConfirmation.customerName}!`}</h1>
                 <p>{onlineConfirmation.invoice ? <><strong>{onlineConfirmation.invoice}</strong> {tUI('has been sent to the cafe.')}</> : tUI('has been sent to the cafe.')}</p>
                 {botUrl ? <>
-                    <p className="muted-copy">{tUI('Redirecting to our Telegram bot...')} {tUI('Opens our Telegram bot directly without selecting a chat.')}</p>
+                    <p className="muted-copy">{tUI('Tap below to open our Telegram bot and receive your invoice.')}</p>
                     <div className="customer-success-actions">
-                        <a className="button button-primary" href={botUrl} onClick={() => {
-                            const text = buildTextRef.current(onlineConfirmation);
-                            if (text) navigator.clipboard?.writeText(text).catch(() => {});
-                        }}>{tUI('Open our Telegram bot')} ↗</a>
+                        <a className="button button-primary" href={botUrl} target="_blank" rel="noreferrer">{tUI('Open our Telegram bot')} ↗</a>
                         <button type="button" className="button button-outline" onClick={() => setSelectedInvoice(onlineConfirmation)}>{tUI('View invoice')}</button>
-                        <button type="button" className="button button-outline" onClick={() => copyOrderDetails(onlineConfirmation)}>{tUI('Copy order details')}</button>
                     </div>
                 </> : <>
                     <p className="muted-copy">{tUI('Telegram bot username is not configured yet.')}</p>
                     <div className="customer-success-actions">
                         <button type="button" className="button button-primary" onClick={() => setSelectedInvoice(onlineConfirmation)}>{tUI('View invoice')}</button>
-                        <button type="button" className="button button-outline" onClick={() => copyOrderDetails(onlineConfirmation)}>{tUI('Copy order details')}</button>
                     </div>
                 </>}
                 <a className="text-button customer-back-link" href="?order=online">{tUI('Place another order')}</a>
@@ -272,14 +243,8 @@ export default function PublicOrderPage({ app }) {
                 </div>
                 <div className="receipt-footer">{tUI(selectedInvoice.paymentMethod || 'Pay at cafe')}<br />{tUI('Made with care')}</div>
                 <div className="customer-invoice-actions no-print">
-                    {selectedInvoiceBotUrl && <a className="button button-primary button-wide" href={selectedInvoiceBotUrl} onClick={() => {
-                        const text = buildTextRef.current(selectedInvoice);
-                        if (text) navigator.clipboard?.writeText(text).catch(() => {});
-                    }}>{tUI('Open our Telegram bot')} ↗</a>}
-                    <div className="customer-invoice-action-row">
-                        <button type="button" className="button button-outline" onClick={() => copyOrderDetails(selectedInvoice)}>{tUI('Copy order details')}</button>
-                        <button type="button" className="button button-outline" onClick={() => window.print()}>{tUI('Print receipt')}</button>
-                    </div>
+                    {selectedInvoiceBotUrl && <a className="button button-primary button-wide" href={selectedInvoiceBotUrl} target="_blank" rel="noreferrer">{tUI('Open our Telegram bot')} ↗</a>}
+                    <button type="button" className="button button-outline button-wide" onClick={() => window.print()}>{tUI('Print receipt')}</button>
                 </div>
             </section>
         </div>}
