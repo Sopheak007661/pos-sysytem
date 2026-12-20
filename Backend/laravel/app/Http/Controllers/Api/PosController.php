@@ -774,8 +774,9 @@ class PosController extends Controller
     {
         $legacyImageUrl = $request->input('image');
         if (is_string($legacyImageUrl)) {
+            $isLocalStoredPath = str_starts_with($legacyImageUrl, '/storage/') || str_starts_with($legacyImageUrl, 'products/');
             $request->merge([
-                'imageUrl' => $request->input('imageUrl') ?: $legacyImageUrl,
+                'imageUrl' => $request->input('imageUrl') ?: ($product && $isLocalStoredPath ? null : $legacyImageUrl),
                 'image' => null,
             ]);
         }

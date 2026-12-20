@@ -1494,10 +1494,15 @@ function App() {
 
     async function toggleProductAvailability(product) {
         try {
-            const updated = await api.put(`/products/${encodeURIComponent(product.id)}`, {
-                ...product,
+            const payload = {
+                name: product.name,
+                category: product.category,
+                description: product.description ?? '',
+                price: product.price,
                 available: !product.available
-            });
+            };
+            if (product.barcode) payload.barcode = product.barcode;
+            const updated = await api.put(`/products/${encodeURIComponent(product.id)}`, payload);
             setProducts(previous => {
                 const remaining = previous.filter(item => item.id !== updated.id);
                 return updated.available ? [...remaining, updated] : remaining;
