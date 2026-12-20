@@ -20,11 +20,11 @@ class LoyaltyService
      *
      * @return array{visit: LoyaltyVisit, rewards: Collection<int, LoyaltyReward>}
      */
-    public function recordVisit(LoyaltyCard $card, float $amount, ?User $recordedBy, ?CafeOrder $order = null, ?string $note = null): array
+    public function recordVisit(LoyaltyCard $card, float $amount, ?User $recordedBy, ?CafeOrder $order = null, ?string $note = null, bool $resetCycleAfter = false): array
     {
         $safeAmount = round(max(0, min($amount, 9_999_999.99)), 2);
 
-        return DB::transaction(function () use ($card, $safeAmount, $recordedBy, $order, $note): array {
+        return DB::transaction(function () use ($card, $safeAmount, $recordedBy, $order, $note, $resetCycleAfter): array {
             $lockedCard = LoyaltyCard::query()->lockForUpdate()->findOrFail($card->id);
             $visit = LoyaltyVisit::query()->create([
                 'loyalty_card_id' => $lockedCard->id,
@@ -34,6 +34,18 @@ class LoyaltyService
                 'recorded_by' => $recordedBy?->id,
                 'visited_at' => now(),
             ]);
+
+            if ($resetCycleAfter) {
+                $lockedCard->forceFill([
+                    'total_visits' => $lockedCard->total_visits + 1,
+                    'total_spent' => round($lockedCard->total_spent + $safeAmount, 2),
+                    'cycle_visits' => 0,
+                    'cycle_spend' => 0,
+                ])->save();
+
+                return ['visit' => $visit, 'rewards' => collect()];
+            }
+
             $lockedCard->forceFill([
                 'total_visits' => $lockedCard->total_visits + 1,
                 'cycle_visits' => $lockedCard->cycle_visits + 1,

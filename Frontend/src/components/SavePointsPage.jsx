@@ -521,7 +521,11 @@ export default function SavePointsPage({ app }) {
                             <td>
                                 {card.availableRewardCount > 0
                                     ? <span className="soft-tag">{card.availableRewardCount} {tUI('ready')}: {card.availableRewards[0]?.title}</span>
-                                    : <span className="loyalty-subtext">{card.nextReward ? card.nextReward.rewardTitle : '—'}</span>}
+                                    : card.hasExpiredPromotion
+                                        ? <span className="loyalty-expired-tag">{tUI('Expired promotion')}</span>
+                                        : card.nextReward && (card.nextReward.isComplete ?? (card.cycleVisits >= card.nextReward.requiredVisits && card.cycleSpend >= card.nextReward.requiredSpend))
+                                            ? <span className="loyalty-subtext">{card.nextReward.rewardTitle}</span>
+                                            : <span className="loyalty-subtext">—</span>}
                             </td>
                             <td>{card.lastVisitAt ? new Date(card.lastVisitAt).toLocaleDateString() : '—'}</td>
                             <td className="no-print">

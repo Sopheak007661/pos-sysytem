@@ -305,7 +305,7 @@ class PosController extends Controller
                 ]);
             }
             if ($loyaltyCard) {
-                $issuedRewards = app(LoyaltyService::class)->recordVisit($loyaltyCard, $taxable, $user, $order)['rewards'];
+                $issuedRewards = app(LoyaltyService::class)->recordVisit($loyaltyCard, $taxable, $user, $order, null, (bool) $loyaltyReward)['rewards'];
             }
 
             return response()->json([
@@ -911,12 +911,14 @@ class PosController extends Controller
         }
 
         $reward = LoyaltyReward::query()
+            ->with('rule')
             ->whereKey($rewardId)
             ->where('loyalty_card_id', $card->id)
             ->where('status', LoyaltyReward::STATUS_AVAILABLE)
             ->lockForUpdate()
             ->first();
         abort_unless($reward, 422, 'This save points reward is no longer available.');
+        abort_if($reward->isExpiredRuleReward(), 422, 'This promotion is expired.');
 
         if ($reward->type === LoyaltyRule::REWARD_FREE_PRODUCT) {
             $product = $reward->reward_product_id

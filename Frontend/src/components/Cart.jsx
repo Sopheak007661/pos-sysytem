@@ -58,28 +58,41 @@ export default function Cart({ app, customer = false }) {
                 <span>{tUI('Save points card')}</span>
                 {!loyaltyCard && <button type="button" className="text-button" onClick={() => setCardModalOpen(true)} disabled={orderPending}>＋ {tUI('New card')}</button>}
             </div>
-            {loyaltyCard ? <div className="cart-loyalty-attached">
-                <div className="cart-loyalty-info">
-                    <div>
-                        <strong>{loyaltyCard.name}</strong>
-                        <span>{loyaltyCard.code} · {loyaltyCard.phone}</span>
-                        <small>{loyaltyCard.totalVisits} {tUI('visits')} · {money(loyaltyCard.totalSpent)}</small>
-                        {loyaltyCard.nextReward && <small>{tUI('Cycle')}: {loyaltyCard.cycleVisits}/{loyaltyCard.nextReward.requiredVisits} · {money(loyaltyCard.cycleSpend)}/{money(loyaltyCard.nextReward.requiredSpend)} → {loyaltyCard.nextReward.rewardTitle}</small>}
+            {loyaltyCard ? (() => {
+                const next = loyaltyCard.nextReward;
+                const nextComplete = Boolean(next && (next.isComplete ?? (loyaltyCard.cycleVisits >= next.requiredVisits && loyaltyCard.cycleSpend >= next.requiredSpend)));
+                const expiredRewards = loyaltyCard.expiredRewards || [];
+                const promotionExpired = Boolean(
+                    loyaltyCard.hasExpiredPromotion
+                    || expiredRewards.length > 0
+                    || (!next && !(loyaltyCard.availableRewards?.length > 0) && (loyaltyCard.cycleVisits > 0 || loyaltyCard.cycleSpend > 0))
+                );
+                return <div className="cart-loyalty-attached">
+                    <div className="cart-loyalty-info">
+                        <div>
+                            <strong>{loyaltyCard.name}</strong>
+                            <span>{loyaltyCard.code} · {loyaltyCard.phone}</span>
+                            <small>{loyaltyCard.totalVisits} {tUI('visits')} · {money(loyaltyCard.totalSpent)}</small>
+                            {next && <small>{tUI('Cycle')}: {loyaltyCard.cycleVisits}/{next.requiredVisits} · {money(loyaltyCard.cycleSpend)}/{money(next.requiredSpend)}{nextComplete ? ` → ${next.rewardTitle}` : ''}</small>}
+                        </div>
+                        <div className="cart-loyalty-card-actions">
+                            <button type="button" className="text-button" onClick={() => setQrCard(loyaltyCard)} disabled={orderPending}>{tUI('QR')}</button>
+                            <button type="button" className="icon-button" onClick={clearLoyaltyCard} disabled={orderPending} aria-label={tUI('Remove save points card')} title={tUI('Remove save points card')}>×</button>
+                        </div>
                     </div>
-                    <div className="cart-loyalty-card-actions">
-                        <button type="button" className="text-button" onClick={() => setQrCard(loyaltyCard)} disabled={orderPending}>{tUI('QR')}</button>
-                        <button type="button" className="icon-button" onClick={clearLoyaltyCard} disabled={orderPending} aria-label={tUI('Remove save points card')} title={tUI('Remove save points card')}>×</button>
-                    </div>
-                </div>
-                {loyaltyCard.availableRewards?.length > 0 && <label className="payment-select cart-loyalty-reward-select">
-                    <span>{tUI('Use available reward')}</span>
-                    <select value={loyaltyRewardId || ''} disabled={orderPending} onChange={event => setLoyaltyRewardId(event.target.value ? Number(event.target.value) : null)}>
-                        <option value="">{tUI('Collect points only (no reward)')}</option>
-                        {loyaltyCard.availableRewards.map(reward => <option key={reward.id} value={reward.id}>{reward.title}</option>)}
-                    </select>
-                </label>}
-                {selectedLoyaltyReward?.type === 'free_product' && <div className="cart-loyalty-free-note">✦ {tUI('Free item included')}: <strong>{tUI(selectedLoyaltyReward.rewardProduct?.name || selectedLoyaltyReward.title)}</strong></div>}
-            </div> : <div className="cart-loyalty-lookup">
+                    {promotionExpired && <div className="cart-loyalty-expired" role="alert">
+                        ⚠ {tUI('This promotion is expired.')}{expiredRewards.length > 0 ? ` (${expiredRewards.map(reward => reward.title).join(', ')})` : ''}
+                    </div>}
+                    {loyaltyCard.availableRewards?.length > 0 && <label className="payment-select cart-loyalty-reward-select">
+                        <span>{tUI('Use available reward')}</span>
+                        <select value={loyaltyRewardId || ''} disabled={orderPending} onChange={event => setLoyaltyRewardId(event.target.value ? Number(event.target.value) : null)}>
+                            <option value="">{tUI('Collect points only (no reward)')}</option>
+                            {loyaltyCard.availableRewards.map(reward => <option key={reward.id} value={reward.id}>{reward.title}</option>)}
+                        </select>
+                    </label>}
+                    {selectedLoyaltyReward?.type === 'free_product' && <div className="cart-loyalty-free-note">✦ {tUI('Free item included')}: <strong>{tUI(selectedLoyaltyReward.rewardProduct?.name || selectedLoyaltyReward.title)}</strong></div>}
+                </div>;
+            })() : <div className="cart-loyalty-lookup">
                 <input
                     className="text-field"
                     value={loyaltyCode}

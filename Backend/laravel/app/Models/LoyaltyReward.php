@@ -34,8 +34,26 @@ class LoyaltyReward extends Model
         return $this->belongsTo(LoyaltyCard::class, 'loyalty_card_id');
     }
 
+    public function rule(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyRule::class, 'loyalty_rule_id');
+    }
+
     public function rewardProduct(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'reward_product_id');
+    }
+
+    public function isExpiredRuleReward(): bool
+    {
+        if ($this->source !== self::SOURCE_RULE) {
+            return false;
+        }
+        if (! $this->loyalty_rule_id) {
+            return true;
+        }
+        $rule = $this->relationLoaded('rule') ? $this->rule : $this->rule()->first();
+
+        return ! $rule || ! $rule->active;
     }
 }

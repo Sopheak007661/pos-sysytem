@@ -29,9 +29,16 @@ class LoyaltyPresenter
     /** @param Collection<int, LoyaltyRule>|null $activeRules */
     public function card(LoyaltyCard $card, ?Collection $activeRules = null): array
     {
-        $availableRewards = $card->relationLoaded('rewards')
-            ? $card->rewards->where('status', LoyaltyReward::STATUS_AVAILABLE)->values()
-            : $card->rewards()->where('status', LoyaltyReward::STATUS_AVAILABLE)->with('rewardProduct')->get();
+        if ($card->relationLoaded('rewards')) {
+            $card->rewards->loadMissing(['rewardProduct', 'rule']);
+            $rawAvailable = $card->rewards->where('status', LoyaltyReward::STATUS_AVAILABLE)->values();
+        } else {
+            $rawAvailable = $card->rewards()->where('status', LoyaltyReward::STATUS_AVAILABLE)->with(['rewardProduct', 'rule'])->get();
+        }
+
+        [$expiredRewards, $activeRewards] = $rawAvailable->partition(fn (LoyaltyReward $reward) => $reward->isExpiredRuleReward());
+        $activeRewards = $activeRewards->values();
+        $expiredRewards = $expiredRewards->values();
 
         return [
             'id' => $card->id,
@@ -44,8 +51,10 @@ class LoyaltyPresenter
             'totalSpent' => (float) $card->total_spent,
             'cycleVisits' => $card->cycle_visits,
             'cycleSpend' => (float) $card->cycle_spend,
-            'availableRewards' => $availableRewards->map(fn (LoyaltyReward $reward) => $this->reward($reward))->values()->all(),
-            'availableRewardCount' => $availableRewards->count(),
+            'availableRewards' => $activeRewards->map(fn (LoyaltyReward $reward) => $this->reward($reward))->values()->all(),
+            'availableRewardCount' => $activeRewards->count(),
+            'expiredRewards' => $expiredRewards->map(fn (LoyaltyReward $reward) => $this->reward($reward))->values()->all(),
+            'hasExpiredPromotion' => $expiredRewards->isNotEmpty(),
             'nextReward' => $this->nextReward($card, $activeRules ?? $this->activeRules()),
             'lastVisitAt' => $this->lastVisitAt($card),
             'createdAt' => $card->created_at?->toISOString(),
@@ -68,6 +77,7 @@ class LoyaltyPresenter
             'requiredVisits' => $rule->required_visits,
             'requiredSpend' => (float) $rule->required_spend,
             'rewardTitle' => $this->loyalty->rewardTitle($rule->reward_type, $rule->reward_percent, $rule->rewardProduct?->name),
+            'isComplete' => $card->cycle_visits >= $rule->required_visits && $card->cycle_spend >= $rule->required_spend,
         ];
     }
 
@@ -85,6 +95,7 @@ class LoyaltyPresenter
             'rewardProduct' => $product ? ['id' => $product->id, 'name' => $product->name, 'price' => (float) $product->price] : null,
             'source' => $reward->source,
             'status' => $reward->status,
+            'isExpired' => $reward->isExpiredRuleReward(),
             'issuedAt' => $reward->issued_at?->toISOString(),
             'usedAt' => $reward->used_at?->toISOString(),
             'orderId' => $reward->order_id,

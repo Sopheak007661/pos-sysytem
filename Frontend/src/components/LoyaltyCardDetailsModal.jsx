@@ -69,23 +69,37 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
                     <div><span>{tUI('This cycle')}</span><strong>{details.cycleVisits} {tUI('visits')} · {money(details.cycleSpend)}</strong></div>
                     <div><span>{tUI('Last visit')}</span><strong>{details.lastVisitAt ? new Date(details.lastVisitAt).toLocaleString() : '—'}</strong></div>
                 </div>
-                {details.nextReward && <p className="loyalty-next-reward">{tUI('Next reward')}: <strong>{details.nextReward.rewardTitle}</strong> · {tUI('after')} {details.nextReward.requiredVisits} {tUI('visits')} & {money(details.nextReward.requiredSpend)}</p>}
+                {(() => {
+                    const next = details.nextReward;
+                    const nextComplete = Boolean(next && (next.isComplete ?? (details.cycleVisits >= next.requiredVisits && details.cycleSpend >= next.requiredSpend)));
+                    if (!next) {
+                        return (details.hasExpiredPromotion || (!details.availableRewards?.length && (details.cycleVisits > 0 || details.cycleSpend > 0)))
+                            ? <p className="cart-loyalty-expired" role="alert">⚠ {tUI('This promotion is expired.')}</p>
+                            : null;
+                    }
+                    return <p className="loyalty-next-reward">{nextComplete
+                        ? <>{tUI('Next reward')}: <strong>{next.rewardTitle}</strong> · {tUI('after')} {next.requiredVisits} {tUI('visits')} & {money(next.requiredSpend)}</>
+                        : <>{tUI('Cycle')}: <strong>{details.cycleVisits}/{next.requiredVisits}</strong> {tUI('visits')} · <strong>{money(details.cycleSpend)}/{money(next.requiredSpend)}</strong></>}</p>;
+                })()}
                 <div className="loyalty-details-actions">
                     <button type="button" className="button button-outline" onClick={() => onShowQr(details)}>{tUI('Show QR code')}</button>
                 </div>
                 <h3 className="loyalty-section-title">{tUI('Rewards')}</h3>
                 {details.rewards.length > 0 ? <ul className="loyalty-reward-list">
-                    {details.rewards.map(reward => <li className="loyalty-reward-row" key={reward.id}>
-                        <span className={`loyalty-reward-status loyalty-status-${reward.status}`}>{tUI(rewardStatusLabels[reward.status] || reward.status)}</span>
-                        <span className="loyalty-reward-copy">
-                            <strong>{reward.title}</strong>
-                            <small>{tUI(reward.source === 'special_offer' ? 'Special offer' : 'Save points rule')} · {new Date(reward.issuedAt).toLocaleDateString()}{reward.notifiedAt ? ` · ${tUI('Sent')}` : ''}{reward.notifyError ? ` · ${reward.notifyError}` : ''}</small>
-                        </span>
-                        {isAdmin && reward.status === 'available' && <span className="loyalty-reward-actions">
-                            <button type="button" className="text-button" onClick={() => sendReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Send to Telegram')}</button>
-                            <button type="button" className="text-button danger-text" onClick={() => voidReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Cancel')}</button>
-                        </span>}
-                    </li>)}
+                    {details.rewards.map(reward => {
+                        const expired = reward.status === 'available' && Boolean(reward.isExpired);
+                        return <li className="loyalty-reward-row" key={reward.id}>
+                            <span className={`loyalty-reward-status ${expired ? 'loyalty-status-expired' : `loyalty-status-${reward.status}`}`}>{tUI(expired ? 'Expired' : (rewardStatusLabels[reward.status] || reward.status))}</span>
+                            <span className="loyalty-reward-copy">
+                                <strong>{reward.title}</strong>
+                                <small>{tUI(reward.source === 'special_offer' ? 'Special offer' : 'Save points rule')} · {new Date(reward.issuedAt).toLocaleDateString()}{expired ? ` · ${tUI('This promotion is expired.')}` : ''}{reward.notifiedAt ? ` · ${tUI('Sent')}` : ''}{reward.notifyError ? ` · ${reward.notifyError}` : ''}</small>
+                            </span>
+                            {isAdmin && reward.status === 'available' && !expired && <span className="loyalty-reward-actions">
+                                <button type="button" className="text-button" onClick={() => sendReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Send to Telegram')}</button>
+                                <button type="button" className="text-button danger-text" onClick={() => voidReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Cancel')}</button>
+                            </span>}
+                        </li>;
+                    })}
                 </ul> : <p className="promotion-product-empty">{tUI('No rewards earned yet.')}</p>}
                 <h3 className="loyalty-section-title">{tUI('Visit history')}</h3>
                 {details.visits.length > 0 ? <div className="table-scroll loyalty-visit-table">

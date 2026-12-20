@@ -693,6 +693,9 @@ Object.assign(km, {
     'Rewards': 'រង្វាន់',
     'Rewards ready': 'រង្វាន់រួចរាល់',
     'ready': 'រួចរាល់',
+    'Expired': 'ផុតកំណត់',
+    'Expired promotion': 'ប្រូម៉ូសិនផុតកំណត់',
+    'This promotion is expired.': 'ប្រូម៉ូសិននេះបានផុតកំណត់ហើយ។',
     'Show QR code': 'បង្ហាញ QR កូដ',
     'Print card': 'បោះពុម្ពកាត',
     'Record a visit': 'កត់ត្រាការមកទិញ',
@@ -1220,6 +1223,9 @@ function App() {
     async function lookupLoyaltyCard(rawCode) {
         const found = await api.get(`/loyalty/cards/find?code=${encodeURIComponent(String(rawCode || '').trim())}`);
         attachLoyaltyCard(found);
+        if (found?.hasExpiredPromotion || found?.expiredRewards?.length > 0 || (!found?.nextReward && !(found?.availableRewards?.length > 0) && (found?.cycleVisits > 0 || found?.cycleSpend > 0))) {
+            notify(tUI('This promotion is expired.'));
+        }
         return found;
     }
 

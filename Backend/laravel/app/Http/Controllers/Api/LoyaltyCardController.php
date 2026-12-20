@@ -26,10 +26,14 @@ class LoyaltyCardController extends Controller
         $sort = $filters['sort'] ?? 'recent';
         $activeRules = $presenter->activeRules();
         $cards = LoyaltyCard::query()
-            ->with(['rewards' => fn ($query) => $query->where('status', LoyaltyReward::STATUS_AVAILABLE)->with('rewardProduct')])
+            ->with(['rewards' => fn ($query) => $query->where('status', LoyaltyReward::STATUS_AVAILABLE)->with(['rewardProduct', 'rule'])])
             ->withMax('visits', 'visited_at')
             ->when((bool) ($filters['has_points'] ?? false), fn ($query) => $query->where('total_visits', '>', 0))
-            ->when((bool) ($filters['has_reward'] ?? false), fn ($query) => $query->whereHas('rewards', fn ($rewards) => $rewards->where('status', LoyaltyReward::STATUS_AVAILABLE)))
+            ->when((bool) ($filters['has_reward'] ?? false), fn ($query) => $query->whereHas('rewards', fn ($rewards) => $rewards
+                ->where('status', LoyaltyReward::STATUS_AVAILABLE)
+                ->where(fn ($sub) => $sub
+                    ->where('source', '!=', LoyaltyReward::SOURCE_RULE)
+                    ->orWhereHas('rule', fn ($rule) => $rule->where('active', true)))))
             ->when((bool) ($filters['telegram_linked'] ?? false), fn ($query) => $query->whereNotNull('telegram_chat_id')->where('telegram_chat_id', '!=', ''))
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
@@ -62,13 +66,13 @@ class LoyaltyCardController extends Controller
         $data = $request->validate(['code' => ['required', 'string', 'max:80']]);
         $raw = trim($data['code']);
         $card = LoyaltyCard::query()
-            ->with(['rewards' => fn ($query) => $query->where('status', LoyaltyReward::STATUS_AVAILABLE)->with('rewardProduct')])
+            ->with(['rewards' => fn ($query) => $query->where('status', LoyaltyReward::STATUS_AVAILABLE)->with(['rewardProduct', 'rule'])])
             ->where('code', LoyaltyCard::normalizeCode($raw))
             ->first();
         if (! $card) {
             $phone = preg_replace('/[\s()-]+/', '', $raw) ?? $raw;
             $card = LoyaltyCard::query()
-                ->with(['rewards' => fn ($query) => $query->where('status', LoyaltyReward::STATUS_AVAILABLE)->with('rewardProduct')])
+                ->with(['rewards' => fn ($query) => $query->where('status', LoyaltyReward::STATUS_AVAILABLE)->with(['rewardProduct', 'rule'])])
                 ->where(fn ($query) => $query->where('phone', $raw)->orWhere('phone', $phone))
                 ->first();
         }
@@ -81,7 +85,7 @@ class LoyaltyCardController extends Controller
 
     public function show(LoyaltyCard $card, LoyaltyPresenter $presenter): JsonResponse
     {
-        $card->load(['rewards' => fn ($query) => $query->with('rewardProduct')->orderByDesc('issued_at')->orderByDesc('id')]);
+        $card->load(['rewards' => fn ($query) => $query->with(['rewardProduct', 'rule'])->orderByDesc('issued_at')->orderByDesc('id')]);
         $visits = $card->visits()->with('recordedBy:id,name')->orderByDesc('visited_at')->orderByDesc('id')->limit(50)->get();
 
         return response()->json([

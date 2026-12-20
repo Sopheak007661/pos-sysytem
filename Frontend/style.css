@@ -1079,9 +1079,11 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 .loyalty-status-available { background: #e8f1ff; color: #1749a2; }
 .loyalty-status-used { background: #eaf0e7; color: #405c45; }
 .loyalty-status-void { background: #fee2e2; color: #991b1b; }
+.loyalty-status-expired { background: #fef3c7; color: #92400e; }
 :root[data-theme="dark"] .loyalty-status-available { background: #1e3a5f; color: #bfdbfe; }
 :root[data-theme="dark"] .loyalty-status-used { background: #1f3b2c; color: #bbf7d0; }
 :root[data-theme="dark"] .loyalty-status-void { background: #451a1a; color: #fecaca; }
+:root[data-theme="dark"] .loyalty-status-expired { background: #451a03; color: #fde68a; }
 .loyalty-visit-table { border: 1px solid var(--line); border-radius: 8px; max-height: 240px; overflow-y: auto; }
 .loyalty-qr-code { margin: 2px 0 4px; text-align: center; font-family: ui-monospace, monospace; font-size: 16px; font-weight: 800; letter-spacing: 1.5px; color: var(--ink); }
 .loyalty-qr-rewards { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-muted); color: var(--ink); font-size: 11px; text-align: center; }
@@ -1105,6 +1107,10 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 .cart-loyalty-reward-select select { height: 33px !important; font-size: 10px !important; }
 .cart-loyalty-free-note { padding: 6px 8px; border-radius: 6px; background: #e8f1ff; color: #1749a2; font-size: 10px; }
 :root[data-theme="dark"] .cart-loyalty-free-note { background: #1e3a5f; color: #bfdbfe; }
+.cart-loyalty-expired { padding: 6px 8px; border: 1px solid #f59e0b; border-radius: 6px; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 700; line-height: 1.4; }
+:root[data-theme="dark"] .cart-loyalty-expired { border-color: #b45309; background: #451a03; color: #fde68a; }
+.loyalty-expired-tag { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 700; }
+:root[data-theme="dark"] .loyalty-expired-tag { background: #451a03; color: #fde68a; }
 .cart-loyalty-discount { color: #1749a2 !important; font-weight: 700; }
 :root[data-theme="dark"] .cart-loyalty-discount { color: #93c5fd !important; }
 @media (max-width: 1050px) {
