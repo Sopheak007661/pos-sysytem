@@ -493,6 +493,17 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .customer-order-success > p { color: #85877f; font-size: 12px; line-height: 1.7; }
 .customer-order-success > p strong { color: #4f6e53; }
 .customer-success-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.customer-history-badge { position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; display: inline-grid; place-items: center; padding: 0 5px; border: 2px solid var(--workspace, #f8f7f2); border-radius: 999px; background: #475569; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.customer-history-list { display: grid; gap: 10px; margin-top: 10px; }
+.customer-history-card { width: 100%; display: grid; gap: 5px; padding: 12px 13px; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; background: var(--surface-muted, #f8fafc); color: inherit; text-align: left; font: inherit; cursor: pointer; transition: border-color .16s ease, background-color .16s ease; }
+.customer-history-card:hover { border-color: #1d4ed8; background: #eff6ff; }
+.customer-history-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.customer-history-date { color: var(--muted, #64748b); font-size: 11px; }
+.customer-history-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted, #64748b); font-size: 11px; }
+.customer-history-summary > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customer-history-view { flex: 0 0 auto; color: #1d4ed8; font-weight: 600; }
+.customer-invoice-actions { display: grid; gap: 8px; margin-top: 14px; }
+.customer-invoice-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .customer-back-link { margin-top: 17px; }
 .customer-order-footer { max-width: 1240px; margin: 35px auto 0; padding-top: 15px; border-top: 1px solid #e9e8e1; color: #a1a198; font-size: 10px; text-align: center; }
 .customer-order-footer span { margin: 0 5px; }
@@ -1004,6 +1015,10 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 :root[data-theme="dark"] .customer-cart-backdrop .customer-cart-drawer { background: var(--surface); border-left-color: var(--line); }
 :root[data-theme="dark"] .customer-cart-close { background: var(--surface-muted); color: #dceaff; }
 :root[data-theme="dark"] .customer-cart-close:hover { background: #294a72; color: #fff; }
+:root[data-theme="dark"] .customer-history-badge { border-color: var(--surface); background: #334155; color: #e2e8f0; }
+:root[data-theme="dark"] .customer-history-card { border-color: var(--line); background: var(--surface-muted); color: var(--ink); }
+:root[data-theme="dark"] .customer-history-card:hover { border-color: #60a5fa; background: #172b45; }
+:root[data-theme="dark"] .customer-history-view { color: #93c5fd; }
 
 /* Save points & loyalty styles */
 .loyalty-page { display: grid; gap: 18px; }

@@ -77,6 +77,7 @@ async function main() {
     await loadEnvironmentFile();
 
     let botToken = process.env.BOT_TOKEN?.trim();
+    let orderBotToken = process.env.ORDER_BOT_TOKEN?.trim() || botToken;
     let chatId = process.env.CHAT_ID?.trim();
 
     const targets = [
@@ -84,28 +85,147 @@ async function main() {
         { name: 'React web app', url: process.env.REACT_URL?.trim() || 'http://localhost:5173' }
     ];
     const checkIntervalMs = positiveInteger(process.env.CHECK_INTERVAL_MS, 15_000);
+    const botPollIntervalMs = positiveInteger(process.env.BOT_POLL_INTERVAL_MS, 3_000);
     let reportIntervalMs = positiveInteger(process.env.REPORT_INTERVAL_MS, 7_200_000);
     const alertCooldownMs = positiveInteger(process.env.ALERT_COOLDOWN_MS, 300_000);
     const checkTimeoutMs = positiveInteger(process.env.CHECK_TIMEOUT_MS, 10_000);
     const monitorApiUrl = process.env.MONITOR_API_URL?.trim() || 'http://127.0.0.1:8000/api/monitor';
     const ingestToken = process.env.MONITOR_INGEST_TOKEN?.trim();
     const states = new Map(targets.map(target => [target.name, { down: false, lastAlertAt: 0 }]));
+    const botPollState = new Map();
     let nextReportAt = Date.now() + reportIntervalMs;
     let nextConfigSyncAt = Date.now() + 60_000;
     let stopped = false;
 
-    async function sendTelegram(message) {
-        if (!botToken || !chatId) return;
-        const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    async function sendTelegram(message, targetChatId = chatId, token = botToken) {
+        if (!token || !targetChatId) return;
+        const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, text: message }),
+            body: JSON.stringify({ chat_id: targetChatId, text: message, disable_web_page_preview: true }),
             signal: AbortSignal.timeout(checkTimeoutMs)
         });
         const result = await response.json().catch(() => null);
         if (!response.ok || !result?.ok) {
             const description = typeof result?.description === 'string' ? `: ${result.description}` : '';
             throw new Error(`Telegram send failed (HTTP ${response.status})${description}.`);
+        }
+    }
+
+    function formatMoney(value) {
+        const number = Number(value ?? 0);
+        return `$${Number.isFinite(number) ? number.toFixed(2) : '0.00'}`;
+    }
+
+    function formatInvoiceMessage(order) {
+        const lines = [
+            'Goodday Cafe — Order Invoice',
+            `Invoice: ${order.invoice}`,
+            order.createdAt ? `Date: ${new Date(order.createdAt).toLocaleString()}` : null,
+            order.customerName ? `Customer: ${order.customerName}` : null,
+            order.customerPhone ? `Contact: ${order.customerPhone}` : null,
+            order.status ? `Status: ${order.status}` : null,
+            '',
+            ...(Array.isArray(order.items) ? order.items.map(item => `${item.quantity} × ${item.name} — ${formatMoney(Number(item.price) * Number(item.quantity))}`) : []),
+            '',
+            `Subtotal: ${formatMoney(order.subtotal)}`,
+            `Tax: ${formatMoney(order.tax)}`,
+            `Total: ${formatMoney(order.total)}`,
+            order.paymentMethod ? `Payment: ${order.paymentMethod}` : null
+        ];
+        return lines.filter(line => line !== null).join('\n').trim();
+    }
+
+    async function fetchOrderInvoice(invoice) {
+        if (!ingestToken) return null;
+        const response = await fetch(`${monitorApiUrl}/orders/${encodeURIComponent(invoice)}`, {
+            headers: { Authorization: `Bearer ${ingestToken}`, Accept: 'application/json' },
+            signal: AbortSignal.timeout(checkTimeoutMs)
+        });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`Order lookup failed (HTTP ${response.status}).`);
+        return response.json();
+    }
+
+    async function pollSingleBot(token) {
+        let state = botPollState.get(token);
+        if (!state) {
+            state = { offset: null, warnedError: false };
+            botPollState.set(token, state);
+        }
+
+        if (state.offset === null) {
+            const initRes = await fetch(`https://api.telegram.org/bot${token}/getUpdates?offset=-1&limit=1`, {
+                signal: AbortSignal.timeout(checkTimeoutMs)
+            });
+            const initData = await initRes.json().catch(() => null);
+            if (!initRes.ok || !initData?.ok) {
+                const description = initData?.description || `HTTP ${initRes.status}`;
+                if (!state.warnedError) {
+                    console.error(`[${new Date().toISOString()}] Order bot polling unavailable: ${description}`);
+                    state.warnedError = true;
+                }
+                return;
+            }
+            const last = initData.result?.[initData.result.length - 1];
+            state.offset = last ? last.update_id + 1 : 0;
+            state.warnedError = false;
+            return;
+        }
+
+        const params = new URLSearchParams({
+            offset: String(state.offset),
+            limit: '25',
+            allowed_updates: JSON.stringify(['message'])
+        });
+        const response = await fetch(`https://api.telegram.org/bot${token}/getUpdates?${params}`, {
+            signal: AbortSignal.timeout(checkTimeoutMs)
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.ok) {
+            const description = data?.description || `HTTP ${response.status}`;
+            if (!state.warnedError) {
+                console.error(`[${new Date().toISOString()}] Order bot polling failed: ${description}`);
+                state.warnedError = true;
+            }
+            return;
+        }
+        state.warnedError = false;
+
+        for (const update of data.result || []) {
+            if (typeof update?.update_id === 'number') state.offset = Math.max(state.offset, update.update_id + 1);
+            const message = update?.message;
+            const targetChatId = message?.chat?.id;
+            const text = String(message?.text || '').trim();
+            if (!targetChatId || !text) continue;
+
+            const match = text.match(/^\/start(?:@\w+)?\s+order_([A-Za-z0-9_-]+)/i);
+            if (!match) continue;
+
+            const invoice = match[1];
+            try {
+                const order = await fetchOrderInvoice(invoice);
+                if (!order) {
+                    await sendTelegram(`Sorry, we could not find invoice ${invoice}. Please contact Goodday Cafe staff.`, targetChatId, token);
+                    continue;
+                }
+                await sendTelegram(formatInvoiceMessage(order), targetChatId, token);
+                console.log(`[${new Date().toISOString()}] Sent invoice ${order.invoice} to Telegram chat ${targetChatId}.`);
+            } catch (error) {
+                console.error(`[${new Date().toISOString()}] Failed to reply with invoice ${invoice}: ${error.message}`);
+            }
+        }
+    }
+
+    async function pollOrderBots() {
+        const tokens = [...new Set([orderBotToken, botToken].filter(Boolean))];
+        if (!tokens.length || !ingestToken) return;
+        for (const token of tokens) {
+            try {
+                await pollSingleBot(token);
+            } catch (error) {
+                console.error(`[${new Date().toISOString()}] Bot poll error: ${error.message}`);
+            }
         }
     }
 
@@ -160,6 +280,8 @@ async function main() {
             if (!response.ok) return;
             const config = await response.json();
             if (config.bot_token && config.chat_id) { botToken = config.bot_token; chatId = config.chat_id; }
+            if (config.order_bot_token) { orderBotToken = config.order_bot_token; }
+            else if (config.bot_token && !process.env.ORDER_BOT_TOKEN?.trim()) { orderBotToken = config.bot_token; }
             const interval = positiveInteger(config.report_interval_ms, reportIntervalMs);
             if (interval !== reportIntervalMs) {
                 reportIntervalMs = interval;
@@ -187,6 +309,13 @@ async function main() {
     process.on('SIGINT', () => { stopped = true; });
     process.on('SIGTERM', () => { stopped = true; });
 
+    const botPollLoop = (async () => {
+        while (!stopped) {
+            await pollOrderBots();
+            await sleep(botPollIntervalMs);
+        }
+    })();
+
     while (!stopped) {
         const cycleStartedAt = Date.now();
         const results = await Promise.all(targets.map(target => checkTarget(target, checkTimeoutMs)));
@@ -212,6 +341,7 @@ async function main() {
         await sleep(Math.max(0, checkIntervalMs - (Date.now() - cycleStartedAt)));
     }
 
+    await botPollLoop;
     console.log('Health monitor stopped.');
 }
 

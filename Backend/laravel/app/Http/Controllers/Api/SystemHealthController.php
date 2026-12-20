@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\CafeOrder;
+use App\Services\TelegramMessenger;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,12 +47,52 @@ class SystemHealthController extends Controller
         return response()->json(['recorded' => true]);
     }
 
-    public function monitorConfig(Request $request): JsonResponse
+    public function monitorConfig(Request $request, TelegramMessenger $telegram): JsonResponse
     {
         abort_unless(hash_equals((string) config('services.monitor.ingest_token'), (string) $request->bearerToken()) && config('services.monitor.ingest_token'), 401);
         [$token, $chat] = $this->botCredentials();
 
-        return response()->json(['bot_token' => $token, 'chat_id' => $chat, 'report_interval_ms' => $this->reportIntervalMs()]);
+        return response()->json([
+            'bot_token' => $token,
+            'order_bot_token' => $telegram->botToken() ?: $token,
+            'chat_id' => $chat,
+            'report_interval_ms' => $this->reportIntervalMs(),
+        ]);
+    }
+
+    public function orderByInvoice(Request $request, string $invoice): JsonResponse
+    {
+        abort_unless(hash_equals((string) config('services.monitor.ingest_token'), (string) $request->bearerToken()) && config('services.monitor.ingest_token'), 401);
+        $clean = preg_replace('/[^A-Za-z0-9_-]/', '', trim($invoice)) ?? '';
+        abort_if($clean === '', 404, 'Order not found.');
+
+        $normalized = strtoupper(str_replace('-', '', $clean));
+        $order = CafeOrder::query()
+            ->with('items')
+            ->whereRaw('UPPER(invoice) = ?', [strtoupper($clean)])
+            ->orWhereRaw("REPLACE(UPPER(invoice), '-', '') = ?", [$normalized])
+            ->first();
+
+        abort_unless($order, 404, 'Order not found.');
+
+        return response()->json([
+            'id' => $order->id,
+            'invoice' => $order->invoice,
+            'createdAt' => $order->created_at?->toIso8601String(),
+            'customerName' => $order->customer_name,
+            'customerPhone' => $order->customer_phone,
+            'paymentMethod' => $order->payment_method,
+            'orderType' => $order->order_type,
+            'status' => $order->status,
+            'subtotal' => (float) $order->subtotal,
+            'tax' => (float) $order->tax,
+            'total' => (float) $order->total,
+            'items' => $order->items->map(fn ($item) => [
+                'name' => $item->name,
+                'quantity' => (int) $item->quantity,
+                'price' => (float) $item->price,
+            ])->values(),
+        ]);
     }
 
     public function snapshot(Request $request): JsonResponse

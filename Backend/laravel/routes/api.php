@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/monitor/health', [SystemHealthController::class, 'ingest'])->middleware('throttle:120,1');
 Route::get('/monitor/config', [SystemHealthController::class, 'monitorConfig'])->middleware('throttle:30,1');
+Route::get('/monitor/orders/{invoice}', [SystemHealthController::class, 'orderByInvoice'])->middleware('throttle:60,1');
 Route::get('/health', function () {
     try {
         DB::select('SELECT 1');
