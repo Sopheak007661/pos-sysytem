@@ -37,7 +37,7 @@ export default function Cart({ app, customer = false }) {
             await lookupLoyaltyCard(cleaned);
             setLoyaltyCode('');
         } catch (error) {
-            notify(error.message);
+            notify(tUI(error.message));
         } finally {
             setFindingCard(false);
         }
@@ -60,13 +60,13 @@ export default function Cart({ app, customer = false }) {
             </div>
             {loyaltyCard ? (() => {
                 const next = loyaltyCard.nextReward;
+                const isExpiredCard = Boolean(loyaltyCard.isExpiredCard || !next);
                 const nextComplete = Boolean(next && (next.isComplete ?? (loyaltyCard.cycleVisits >= next.requiredVisits && loyaltyCard.cycleSpend >= next.requiredSpend)));
                 const expiredRewards = loyaltyCard.expiredRewards || [];
-                const promotionExpired = Boolean(
-                    loyaltyCard.hasExpiredPromotion
-                    || expiredRewards.length > 0
-                    || (!next && !(loyaltyCard.availableRewards?.length > 0) && (loyaltyCard.cycleVisits > 0 || loyaltyCard.cycleSpend > 0))
-                );
+                const hasExpiredPromo = Boolean(loyaltyCard.hasExpiredPromotion || expiredRewards.length > 0);
+                const eligibleRewards = isExpiredCard
+                    ? []
+                    : (loyaltyCard.availableRewards || []).filter(reward => !reward.isExpired && (nextComplete || reward.source === 'rule'));
                 return <div className="cart-loyalty-attached">
                     <div className="cart-loyalty-info">
                         <div>
@@ -80,14 +80,17 @@ export default function Cart({ app, customer = false }) {
                             <button type="button" className="icon-button" onClick={clearLoyaltyCard} disabled={orderPending} aria-label={tUI('Remove save points card')} title={tUI('Remove save points card')}>×</button>
                         </div>
                     </div>
-                    {promotionExpired && <div className="cart-loyalty-expired" role="alert">
+                    {isExpiredCard && <div className="cart-loyalty-expired" role="alert">
+                        ⚠ {tUI('This save points card is expired.')}
+                    </div>}
+                    {!isExpiredCard && hasExpiredPromo && <div className="cart-loyalty-expired" role="alert">
                         ⚠ {tUI('This promotion is expired.')}{expiredRewards.length > 0 ? ` (${expiredRewards.map(reward => reward.title).join(', ')})` : ''}
                     </div>}
-                    {loyaltyCard.availableRewards?.length > 0 && <label className="payment-select cart-loyalty-reward-select">
+                    {eligibleRewards.length > 0 && <label className="payment-select cart-loyalty-reward-select">
                         <span>{tUI('Use available reward')}</span>
                         <select value={loyaltyRewardId || ''} disabled={orderPending} onChange={event => setLoyaltyRewardId(event.target.value ? Number(event.target.value) : null)}>
                             <option value="">{tUI('Collect points only (no reward)')}</option>
-                            {loyaltyCard.availableRewards.map(reward => <option key={reward.id} value={reward.id}>{reward.title}</option>)}
+                            {eligibleRewards.map(reward => <option key={reward.id} value={reward.id}>{reward.title}</option>)}
                         </select>
                     </label>}
                     {selectedLoyaltyReward?.type === 'free_product' && <div className="cart-loyalty-free-note">✦ {tUI('Free item included')}: <strong>{tUI(selectedLoyaltyReward.rewardProduct?.name || selectedLoyaltyReward.title)}</strong></div>}

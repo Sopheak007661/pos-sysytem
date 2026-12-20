@@ -902,6 +902,8 @@ class PosController extends Controller
             return [null, null, 0.0, null, null];
         }
 
+        abort_if(LoyaltyRule::query()->where('active', true)->doesntExist(), 422, 'This save points card is expired.');
+
         $card = LoyaltyCard::query()->where('code', LoyaltyCard::normalizeCode($code))->lockForUpdate()->first();
         abort_unless($card, 422, 'This save points card was not found. Check the code and try again.');
 
@@ -919,6 +921,15 @@ class PosController extends Controller
             ->first();
         abort_unless($reward, 422, 'This save points reward is no longer available.');
         abort_if($reward->isExpiredRuleReward(), 422, 'This promotion is expired.');
+
+        if ($reward->source !== LoyaltyReward::SOURCE_RULE) {
+            $conditionMet = LoyaltyRule::query()
+                ->where('active', true)
+                ->where('required_visits', '<=', $card->cycle_visits)
+                ->where('required_spend', '<=', $card->cycle_spend)
+                ->exists();
+            abort_unless($conditionMet, 422, 'Save points condition is not complete yet.');
+        }
 
         if ($reward->type === LoyaltyRule::REWARD_FREE_PRODUCT) {
             $product = $reward->reward_product_id

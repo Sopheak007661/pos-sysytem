@@ -73,9 +73,7 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
                     const next = details.nextReward;
                     const nextComplete = Boolean(next && (next.isComplete ?? (details.cycleVisits >= next.requiredVisits && details.cycleSpend >= next.requiredSpend)));
                     if (!next) {
-                        return (details.hasExpiredPromotion || (!details.availableRewards?.length && (details.cycleVisits > 0 || details.cycleSpend > 0)))
-                            ? <p className="cart-loyalty-expired" role="alert">⚠ {tUI('This promotion is expired.')}</p>
-                            : null;
+                        return <p className="cart-loyalty-expired" role="alert">⚠ {tUI('This save points card is expired.')}</p>;
                     }
                     return <p className="loyalty-next-reward">{nextComplete
                         ? <>{tUI('Next reward')}: <strong>{next.rewardTitle}</strong> · {tUI('after')} {next.requiredVisits} {tUI('visits')} & {money(next.requiredSpend)}</>

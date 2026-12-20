@@ -22,14 +22,19 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
         setLooking(true);
         try {
             const found = await api.get(`/loyalty/cards/find?code=${encodeURIComponent(value)}`);
+            if (found?.isExpiredCard || !found?.nextReward) {
+                setCard(null);
+                notify(tUI('This save points card is expired.'));
+                return;
+            }
             setCard(found);
             setCode(found.code);
-            if (found?.hasExpiredPromotion || found?.expiredRewards?.length > 0 || (!found?.nextReward && !(found?.availableRewards?.length > 0) && (found?.cycleVisits > 0 || found?.cycleSpend > 0))) {
+            if (found?.hasExpiredPromotion || found?.expiredRewards?.length > 0) {
                 notify(tUI('This promotion is expired.'));
             }
         } catch (error) {
             setCard(null);
-            notify(error.message);
+            notify(tUI(error.message));
         } finally {
             setLooking(false);
         }
@@ -95,7 +100,7 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
                         <span>{card.code} · {card.phone}</span>
                         <span>{card.totalVisits} {tUI('visits')} · {money(card.totalSpent)} {tUI('total spending')}</span>
                         {card.availableRewards.length > 0 && <span className="loyalty-found-rewards">{tUI('Rewards ready')}: {card.availableRewards.map(reward => reward.title).join(', ')}</span>}
-                        {(card.hasExpiredPromotion || card.expiredRewards?.length > 0 || (!card.nextReward && !(card.availableRewards?.length > 0) && (card.cycleVisits > 0 || card.cycleSpend > 0))) && <span className="cart-loyalty-expired" role="alert">⚠ {tUI('This promotion is expired.')}{card.expiredRewards?.length > 0 ? ` (${card.expiredRewards.map(reward => reward.title).join(', ')})` : ''}</span>}
+                        {(card.hasExpiredPromotion || card.expiredRewards?.length > 0) && <span className="cart-loyalty-expired" role="alert">⚠ {tUI('This promotion is expired.')}{card.expiredRewards?.length > 0 ? ` (${card.expiredRewards.map(reward => reward.title).join(', ')})` : ''}</span>}
                     </div>
                     <div className="row-actions">
                         <button type="button" className="text-button" onClick={() => onOpenCard(card.id)}>{tUI('Details')}</button>

@@ -696,6 +696,8 @@ Object.assign(km, {
     'Expired': 'ផុតកំណត់',
     'Expired promotion': 'ប្រូម៉ូសិនផុតកំណត់',
     'This promotion is expired.': 'ប្រូម៉ូសិននេះបានផុតកំណត់ហើយ។',
+    'This save points card is expired.': 'កាតសន្សំពិន្ទុនេះបានផុតកំណត់ហើយ។',
+    'Save points condition is not complete yet.': 'លក្ខខណ្ឌសន្សំពិន្ទុមិនទាន់គ្រប់គ្រាន់នៅឡើយទេ។',
     'Show QR code': 'បង្ហាញ QR កូដ',
     'Print card': 'បោះពុម្ពកាត',
     'Record a visit': 'កត់ត្រាការមកទិញ',
@@ -1070,10 +1072,14 @@ function App() {
     );
     const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
     const subtotal = roundMoney(cart.reduce((sum, item) => sum + item.price * item.quantity, 0));
-    const selectedLoyaltyReward = useMemo(
-        () => (loyaltyCard?.availableRewards || []).find(reward => reward.id === Number(loyaltyRewardId)) || null,
-        [loyaltyCard, loyaltyRewardId]
-    );
+    const selectedLoyaltyReward = useMemo(() => {
+        const next = loyaltyCard?.nextReward;
+        if (!loyaltyCard || loyaltyCard.isExpiredCard || !next) return null;
+        const nextComplete = Boolean(next.isComplete ?? (loyaltyCard.cycleVisits >= next.requiredVisits && loyaltyCard.cycleSpend >= next.requiredSpend));
+        return (loyaltyCard.availableRewards || []).find(
+            reward => reward.id === Number(loyaltyRewardId) && !reward.isExpired && (nextComplete || reward.source === 'rule')
+        ) || null;
+    }, [loyaltyCard, loyaltyRewardId]);
     const loyaltyDiscount = selectedLoyaltyReward?.type === 'percent_discount'
         ? roundMoney(Math.min(subtotal, subtotal * Number(selectedLoyaltyReward.percent || 0) / 100))
         : 0;
@@ -1222,8 +1228,12 @@ function App() {
 
     async function lookupLoyaltyCard(rawCode) {
         const found = await api.get(`/loyalty/cards/find?code=${encodeURIComponent(String(rawCode || '').trim())}`);
+        if (found?.isExpiredCard || !found?.nextReward) {
+            clearLoyaltyCard();
+            throw new Error('This save points card is expired.');
+        }
         attachLoyaltyCard(found);
-        if (found?.hasExpiredPromotion || found?.expiredRewards?.length > 0 || (!found?.nextReward && !(found?.availableRewards?.length > 0) && (found?.cycleVisits > 0 || found?.cycleSpend > 0))) {
+        if (found?.hasExpiredPromotion || found?.expiredRewards?.length > 0) {
             notify(tUI('This promotion is expired.'));
         }
         return found;

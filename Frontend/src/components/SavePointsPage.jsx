@@ -519,13 +519,23 @@ export default function SavePointsPage({ app }) {
                                 {card.nextReward && <small className="loyalty-subtext"> ({money(card.cycleSpend)}/{money(card.nextReward.requiredSpend)})</small>}
                             </td>
                             <td>
-                                {card.availableRewardCount > 0
-                                    ? <span className="soft-tag">{card.availableRewardCount} {tUI('ready')}: {card.availableRewards[0]?.title}</span>
-                                    : card.hasExpiredPromotion
-                                        ? <span className="loyalty-expired-tag">{tUI('Expired promotion')}</span>
-                                        : card.nextReward && (card.nextReward.isComplete ?? (card.cycleVisits >= card.nextReward.requiredVisits && card.cycleSpend >= card.nextReward.requiredSpend))
-                                            ? <span className="loyalty-subtext">{card.nextReward.rewardTitle}</span>
-                                            : <span className="loyalty-subtext">—</span>}
+                                {(() => {
+                                    const next = card.nextReward;
+                                    if (card.isExpiredCard || !next) {
+                                        return <span className="loyalty-expired-tag">{tUI('Expired')}</span>;
+                                    }
+                                    const nextComplete = Boolean(next.isComplete ?? (card.cycleVisits >= next.requiredVisits && card.cycleSpend >= next.requiredSpend));
+                                    const eligible = (card.availableRewards || []).filter(reward => !reward.isExpired && (nextComplete || reward.source === 'rule'));
+                                    if (eligible.length > 0) {
+                                        return <span className="soft-tag">{eligible.length} {tUI('ready')}: {eligible[0].title}</span>;
+                                    }
+                                    if (card.hasExpiredPromotion) {
+                                        return <span className="loyalty-expired-tag">{tUI('Expired promotion')}</span>;
+                                    }
+                                    return nextComplete
+                                        ? <span className="loyalty-subtext">{next.rewardTitle}</span>
+                                        : <span className="loyalty-subtext">—</span>;
+                                })()}
                             </td>
                             <td>{card.lastVisitAt ? new Date(card.lastVisitAt).toLocaleDateString() : '—'}</td>
                             <td className="no-print">

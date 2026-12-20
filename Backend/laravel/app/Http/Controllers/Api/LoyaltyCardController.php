@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\LoyaltyCard;
 use App\Models\LoyaltyReward;
+use App\Models\LoyaltyRule;
 use App\Support\LoyaltyPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,6 +64,10 @@ class LoyaltyCardController extends Controller
 
     public function find(Request $request, LoyaltyPresenter $presenter): JsonResponse
     {
+        if (LoyaltyRule::query()->where('active', true)->doesntExist()) {
+            return response()->json(['message' => 'This save points card is expired.'], 422);
+        }
+
         $data = $request->validate(['code' => ['required', 'string', 'max:80']]);
         $raw = trim($data['code']);
         $card = LoyaltyCard::query()
