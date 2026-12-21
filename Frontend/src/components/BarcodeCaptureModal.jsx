@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { playScanErrorSound, unlockAudio } from '../utils/sound';
 
 const SCANNER_ID = 'goodday-product-barcode-capture';
 
@@ -12,6 +14,7 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
     }, [onCapture, onClose]);
 
     useEffect(() => {
+        unlockAudio();
         let active = true;
         let scanner;
 
@@ -37,6 +40,7 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
                 if (!active) return;
                 const digits = String(decodedText || '').replace(/\D/g, '');
                 if (digits.length !== 12 && digits.length !== 13) {
+                    playScanErrorSound();
                     setError('This barcode format is not supported. Use EAN-13 or UPC-A.');
                     return;
                 }
@@ -59,7 +63,7 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
         <section className="modal-card qr-scanner-modal" role="dialog" aria-modal="true" aria-labelledby="product-barcode-scanner-title">
             <div className="modal-heading">
                 <div><span className="eyebrow">{tUI('PRODUCT CODES')}</span><h2 id="product-barcode-scanner-title">{tUI('Scan product barcode')}</h2></div>
-                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}>×</button>
+                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}><X size={18} strokeWidth={1.85} /></button>
             </div>
             <p className="qr-scanner-help">{tUI('Point the camera at the product barcode. It will fill the barcode field automatically.')}</p>
             <p className="qr-scanner-help">{tUI('Keep the barcode flat, in focus, and inside the scan box.')}</p>

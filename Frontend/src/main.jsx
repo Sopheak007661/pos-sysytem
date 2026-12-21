@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-    BarChart3, Calculator, ChevronDown, ChevronLeft, ChevronRight, Globe, History,
+    BarChart3, BellRing, Calculator, ChevronDown, ChevronLeft, ChevronRight, Globe, History,
     LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, ReceiptText,
-    Star, Store, Tags, Unlock, Users
+    Star, Store, Tags, Unlock, Users, Volume2, VolumeX, X
 } from 'lucide-react';
+import { playAlertTestSound, playOnlineOrderAlertSound, unlockAudio } from './utils/sound';
 import AuthPage from './components/AuthPage';
 import CategoriesPage from './components/CategoriesPage';
 import DashboardPage from './components/DashboardPage';
@@ -36,7 +37,8 @@ const STORAGE = {
     language: 'goodday.language',
     currency: 'goodday.currency',
     theme: 'goodday.theme.v2',
-    sidebarExpanded: 'goodday.sidebarExpanded'
+    sidebarExpanded: 'goodday.sidebarExpanded',
+    onlineSound: 'goodday.onlineSound'
 };
 
 const starterProducts = [
@@ -557,6 +559,14 @@ const km = {
     'Open your bot': 'បើកបូតរបស់អ្នក',
     'Online alerts ready': 'ការជូនដំណឹងអនឡាញរួចរាល់',
     'Enable browser sound': 'បើកសំឡេងកម្មវិធីរុករក',
+    'New online order': 'មានការបញ្ជាទិញអនឡាញថ្មី',
+    'Sound on': 'បើកសំឡេង',
+    'Sound off': 'បិទសំឡេង',
+    'View': 'មើល',
+    'Ring': 'បន្លឺសំឡេង',
+    'Verified': 'បានផ្ទៀងផ្ទាត់',
+    'Save points card verified': 'បានផ្ទៀងផ្ទាត់កាតសន្សំពិន្ទុ',
+    'Verifying save points card...': 'កំពុងផ្ទៀងផ្ទាត់កាតសន្សំពិន្ទុ...',
     'Made with care': 'ធ្វើឡើងដោយយកចិត្តទុកដាក់',
     'Thank you!': 'សូមអរគុណ!',
     'Paid by': 'បង់ដោយ',
@@ -1006,6 +1016,10 @@ function App() {
     const [reportDate, setReportDate] = useState(() => cafeDate());
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarExpanded, setSidebarExpanded] = useState(() => readStorage(STORAGE.sidebarExpanded, false) === true);
+    const [onlineSoundEnabled, setOnlineSoundEnabled] = useState(() => readStorage(STORAGE.onlineSound, true) !== false);
+    const [onlineOrderAlert, setOnlineOrderAlert] = useState(null);
+    const lastOnlineCountRef = useRef(null);
+    const onlineSoundEnabledRef = useRef(onlineSoundEnabled);
 
     useEffect(() => {
         document.documentElement.lang = language;
@@ -1022,6 +1036,24 @@ function App() {
     useEffect(() => {
         saveStorage(STORAGE.sidebarExpanded, sidebarExpanded);
     }, [sidebarExpanded]);
+    useEffect(() => {
+        onlineSoundEnabledRef.current = onlineSoundEnabled;
+        saveStorage(STORAGE.onlineSound, onlineSoundEnabled);
+    }, [onlineSoundEnabled]);
+    useEffect(() => {
+        if (publicOrderMode) return undefined;
+        const unlockOnce = () => {
+            unlockAudio();
+        };
+        window.addEventListener('pointerdown', unlockOnce, { passive: true });
+        window.addEventListener('keydown', unlockOnce, { passive: true });
+        window.addEventListener('touchstart', unlockOnce, { passive: true });
+        return () => {
+            window.removeEventListener('pointerdown', unlockOnce);
+            window.removeEventListener('keydown', unlockOnce);
+            window.removeEventListener('touchstart', unlockOnce);
+        };
+    }, [publicOrderMode]);
     useEffect(() => {
         let active = true;
         const loadServerData = async () => {
@@ -1043,6 +1075,7 @@ function App() {
                         setOpenShift(data.openShift);
                         setSettings(data.settings);
                         setDashboard(data.dashboard);
+                        lastOnlineCountRef.current = Number(data.dashboard?.newOnlineCount || 0);
                         setCategoryRecords(data.categories);
                         setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
                     }
@@ -1072,6 +1105,15 @@ function App() {
                 setOpenShift(data.openShift);
                 setSettings(data.settings);
                 setDashboard(data.dashboard);
+                const incomingOnlineCount = Number(data.dashboard?.newOnlineCount || 0);
+                if (lastOnlineCountRef.current !== null && incomingOnlineCount > lastOnlineCountRef.current) {
+                    const added = incomingOnlineCount - lastOnlineCountRef.current;
+                    setOnlineOrderAlert({ count: incomingOnlineCount, added, triggeredAt: Date.now() });
+                    if (onlineSoundEnabledRef.current) {
+                        playOnlineOrderAlertSound();
+                    }
+                }
+                lastOnlineCountRef.current = incomingOnlineCount;
                 setCategoryRecords(data.categories);
                 setProductRevision(previous => previous + 1);
                 setUserRevision(previous => previous + 1);
@@ -1086,9 +1128,29 @@ function App() {
                 }
             }
         };
-        const interval = window.setInterval(refreshServerData, 15000);
+        const interval = window.setInterval(refreshServerData, 8000);
         return () => window.clearInterval(interval);
     }, [currentUser?.id]);
+    useEffect(() => {
+        if (!onlineOrderAlert || !onlineSoundEnabled) return undefined;
+        let repeats = 0;
+        const repeatTimer = window.setInterval(() => {
+            repeats += 1;
+            if (repeats > 3) {
+                window.clearInterval(repeatTimer);
+                return;
+            }
+            if (onlineSoundEnabledRef.current) {
+                playOnlineOrderAlertSound();
+            }
+        }, 10000);
+        return () => window.clearInterval(repeatTimer);
+    }, [onlineOrderAlert?.triggeredAt, onlineSoundEnabled]);
+    useEffect(() => {
+        if (view === 'online' && onlineOrderAlert) {
+            setOnlineOrderAlert(null);
+        }
+    }, [view, onlineOrderAlert]);
     useEffect(() => {
         if (!notice) return undefined;
         const timer = window.setTimeout(() => setNotice(''), 3500);
@@ -1238,6 +1300,8 @@ function App() {
             setOpenShift(data.openShift);
             setSettings(data.settings);
             setDashboard(data.dashboard);
+            lastOnlineCountRef.current = Number(data.dashboard?.newOnlineCount || 0);
+            setOnlineOrderAlert(null);
             setCategoryRecords(data.categories);
             setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
             setAuthMessage('');
@@ -1289,6 +1353,8 @@ function App() {
         setCart([]);
         setLoyaltyCard(null);
         setLoyaltyRewardId(null);
+        lastOnlineCountRef.current = null;
+        setOnlineOrderAlert(null);
         setView('pos');
     }
 
@@ -1809,8 +1875,27 @@ function App() {
     function renderNavItem([key, label, Icon]) {
         return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : setActiveView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
     }
+    function toggleOnlineSound() {
+        unlockAudio();
+        setOnlineSoundEnabled(previous => {
+            const next = !previous;
+            if (next) playAlertTestSound();
+            return next;
+        });
+    }
     return <div className="app-shell">
         {notice && <div className="toast-message" role="status">{tUI(notice)}</div>}
+        {onlineOrderAlert && <div className="online-order-alert-banner" role="alert" aria-live="assertive">
+            <span className="online-order-alert-icon" aria-hidden="true"><BellRing size={22} strokeWidth={2.2} /></span>
+            <div className="online-order-alert-copy">
+                <strong>{tUI('New online order')} ({onlineOrderAlert.count})</strong>
+            </div>
+            <div className="online-order-alert-actions">
+                <button type="button" className="button button-utility button-small" onClick={() => { unlockAudio(); playOnlineOrderAlertSound(); }} title={tUI('Ring')} aria-label={tUI('Ring')}><Volume2 size={16} strokeWidth={2} /></button>
+                <button type="button" className="button button-pay button-small" onClick={() => { setOnlineOrderAlert(null); setActiveView('online'); }}>{tUI('View')}</button>
+                <button type="button" className="icon-button" onClick={() => setOnlineOrderAlert(null)} aria-label={tUI('Close')}><X size={16} strokeWidth={2} /></button>
+            </div>
+        </div>}
         <aside className={`sidebar${sidebarExpanded ? '' : ' sidebar-compact'}${mobileMenuOpen ? ' sidebar-open' : ''}`}>
             <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}>{sidebarExpanded ? <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />}</button></div>
             <div className="sidebar-menu"><div className="sidebar-label">{tUI('WORKSPACE')}</div><nav className="side-nav" aria-label={tUI('Main navigation')}>
@@ -1827,7 +1912,7 @@ function App() {
                 </> : navItems.filter(([, , , admin]) => !admin).map(renderNavItem)}
             </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
         {mobileMenuOpen && <div className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} />}
-        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label">{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>}<div className="topbar-shift-status" title={tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} /><div><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <small>{tUI('Started')} {new Date(openShift.openedAt).toLocaleTimeString()}</small>}</div></div><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label">{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>}<div className="topbar-shift-status" title={tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} /><div><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <small>{tUI('Started')} {new Date(openShift.openedAt).toLocaleTimeString()}</small>}</div></div><button type="button" className={`topbar-sound-button${onlineSoundEnabled ? ' is-on' : ' is-off'}`} onClick={toggleOnlineSound} title={tUI(onlineSoundEnabled ? 'Sound on' : 'Sound off')} aria-label={tUI(onlineSoundEnabled ? 'Sound on' : 'Sound off')} aria-pressed={onlineSoundEnabled}>{onlineSoundEnabled ? <Volume2 size={16} strokeWidth={2} aria-hidden="true" /> : <VolumeX size={16} strokeWidth={2} aria-hidden="true" />}</button><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
         <Modals app={componentApp} />
     </div>;
 }

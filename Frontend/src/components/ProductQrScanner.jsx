@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { unlockAudio } from '../utils/sound';
 
 const SCANNER_ID = 'goodday-product-qr-scanner';
 
 export default function ProductQrScanner({ tUI, onScan, onClose, onError, eyebrow = 'POINT OF SALE', title = 'Scan product QR or barcode', help = 'Place a product QR code or barcode in the camera view. The scanner stays open for the next scan.', successFeedback = 'Product added to cart.' }) {
     const [error, setError] = useState('');
-    const [scanFeedback, setScanFeedback] = useState('');
+    const [scanFeedback, setScanFeedback] = useState(null);
     const callbacksRef = useRef({ onScan, onError });
 
     useEffect(() => {
@@ -13,6 +15,7 @@ export default function ProductQrScanner({ tUI, onScan, onClose, onError, eyebro
     }, [onScan, onError]);
 
     useEffect(() => {
+        unlockAudio();
         let active = true;
         let clearPromise = null;
         let lastValue = '';
@@ -54,7 +57,14 @@ export default function ProductQrScanner({ tUI, onScan, onClose, onError, eyebro
                 }
                 clearResetTimer();
                 lastValue = decodedText;
-                setScanFeedback(callbacksRef.current.onScan(decodedText) || '');
+                const result = callbacksRef.current.onScan(decodedText);
+                if (!result) {
+                    setScanFeedback(null);
+                } else if (typeof result === 'string') {
+                    setScanFeedback({ message: result, tone: result === successFeedback ? 'success' : 'error' });
+                } else {
+                    setScanFeedback({ message: result.message || '', tone: result.tone || 'success' });
+                }
             }, () => {
                 if (resetTimer === null) {
                     resetTimer = window.setTimeout(() => {
@@ -78,12 +88,12 @@ export default function ProductQrScanner({ tUI, onScan, onClose, onError, eyebro
         <section className="modal-card qr-scanner-modal" role="dialog" aria-modal="true" aria-labelledby="product-qr-scanner-title">
             <div className="modal-heading">
                 <div><span className="eyebrow">{tUI(eyebrow)}</span><h2 id="product-qr-scanner-title">{tUI(title)}</h2></div>
-                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}>×</button>
+                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}><X size={18} strokeWidth={1.85} /></button>
             </div>
             <p className="qr-scanner-help">{tUI(help)}</p>
             <p className="qr-scanner-camera-note">{tUI('Camera access requires HTTPS or localhost.')}</p>
             {error && <p className="qr-scanner-error" role="alert">{error}</p>}
-            {scanFeedback && <p className={`qr-scan-feedback${scanFeedback === successFeedback ? ' is-success' : ''}`} role="status">{tUI(scanFeedback)}</p>}
+            {scanFeedback?.message && <p className={`qr-scan-feedback${scanFeedback.tone === 'success' ? ' is-success' : ' is-error'}`} role="status">{tUI(scanFeedback.message)}</p>}
             <div id={SCANNER_ID} className="qr-scanner-view" />
             <div className="modal-actions no-print"><button type="button" className="button button-outline" onClick={onClose}>{tUI('Cancel')}</button></div>
         </section>

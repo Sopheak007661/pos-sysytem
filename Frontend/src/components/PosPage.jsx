@@ -4,6 +4,7 @@ import { CategoryFilterBar, ProductCard } from './common';
 import Cart from './Cart';
 import { parseProductQrValue } from '../utils/productQr';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
+import { playLoyaltyVerifySound, playProductScanSound, playScanErrorSound, unlockAudio } from '../utils/sound';
 
 const ProductQrScanner = lazy(() => import('./ProductQrScanner'));
 
@@ -12,7 +13,6 @@ export default function PosPage({ app }) {
         filteredProducts, addToCart, translate, money, cartCount, total, notify, lookupLoyaltyCard } = app;
     const [cartOpen, setCartOpen] = useState(false);
     const [scannerOpen, setScannerOpen] = useState(false);
-    const audioContextRef = useRef(null);
     const scannerInputRef = useRef({ lastKeyAt: 0, buffer: '', idleTimer: null });
     const scanProductRef = useRef(null);
 
@@ -22,17 +22,27 @@ export default function PosPage({ app }) {
 
     function addScannedProduct(decodedText) {
         const rawText = String(decodedText || '').trim();
-        if (rawText.toLowerCase().startsWith('goodday-points:')) {
+        const lowerText = rawText.toLowerCase();
+        if (lowerText.startsWith('goodday-points:') || /^gd-[a-z0-9]{4,}$/i.test(rawText)) {
             const loyaltyCode = parseLoyaltyQrValue(rawText);
             if (loyaltyCode && lookupLoyaltyCard) {
                 lookupLoyaltyCard(loyaltyCode)
                     .then(card => {
-                        playScanSuccessSound();
-                        notify(`${tUI('Save points card attached')}: ${card.name}`);
+                        if (card?.hasExpiredPromotion || card?.expiredRewards?.length > 0) {
+                            playScanErrorSound();
+                        } else {
+                            playLoyaltyVerifySound();
+                            notify(`${tUI('Save points card verified')}: ${card.name}`);
+                        }
                     })
-                    .catch(error => notify(error.message));
-                return 'Save points card scanned.';
+                    .catch(error => {
+                        playScanErrorSound();
+                        notify(tUI(error.message));
+                    });
+                return { message: 'Verifying save points card...', tone: 'success' };
             }
+            playScanErrorSound();
+            return { message: 'This is not a save points QR code.', tone: 'error' };
         }
         const productId = parseProductQrValue(decodedText);
         const barcode = String(decodedText || '').trim();
@@ -41,15 +51,19 @@ export default function PosPage({ app }) {
             ? String(item.id) === productId
             : barcodesToMatch.includes(String(item.barcode || '')));
         if (!product?.available) {
-            return productId || /^\d{8,14}$/.test(barcode)
-                ? 'Product not found or unavailable.'
-                : 'This is not a Goodday product QR code or barcode.';
+            playScanErrorSound();
+            return {
+                message: productId || /^\d{8,14}$/.test(barcode)
+                    ? 'Product not found or unavailable.'
+                    : 'This is not a Goodday product QR code or barcode.',
+                tone: 'error'
+            };
         }
 
         addToCart(product);
         setCartOpen(true);
-        playScanSuccessSound();
-        return 'Product added to cart.';
+        playProductScanSound();
+        return { message: 'Product added to cart.', tone: 'success' };
     }
 
     scanProductRef.current = addScannedProduct;
@@ -63,8 +77,9 @@ export default function PosPage({ app }) {
             input.buffer = '';
             if (barcode.length < 8) return;
 
-            initializeScanAudio();
-            if (scanProductRef.current(barcode) === 'Product added to cart.') setSearch('');
+            unlockAudio();
+            const result = scanProductRef.current(barcode);
+            if (result?.message === 'Product added to cart.') setSearch('');
         }
 
         function handleScannerKey(event) {
@@ -91,56 +106,8 @@ export default function PosPage({ app }) {
     }, []);
 
     function openQrScanner() {
-        initializeScanAudio();
+        unlockAudio();
         setScannerOpen(true);
-    }
-
-    function initializeScanAudio() {
-        try {
-            const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-            if (!audioContextRef.current && AudioContextConstructor) {
-                audioContextRef.current = new AudioContextConstructor();
-            }
-            if (audioContextRef.current?.state === 'suspended') {
-                audioContextRef.current.resume().catch(error => notify(error.message));
-            } else if (!AudioContextConstructor) {
-                notify('Scan sound is not supported in this browser.');
-            }
-        } catch (error) {
-            notify(error.message);
-        }
-    }
-
-    function playScanSuccessSound() {
-        const audioContext = audioContextRef.current;
-        if (!audioContext) return;
-
-        const playTone = () => {
-            const oscillator = audioContext.createOscillator();
-            const volume = audioContext.createGain();
-            const startAt = audioContext.currentTime;
-
-            oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(880, startAt);
-            volume.gain.setValueAtTime(0.0001, startAt);
-            volume.gain.exponentialRampToValueAtTime(0.65, startAt + 0.01);
-            volume.gain.setValueAtTime(0.65, startAt + 0.16);
-            volume.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.32);
-            oscillator.connect(volume);
-            volume.connect(audioContext.destination);
-            oscillator.start(startAt);
-            oscillator.stop(startAt + 0.33);
-        };
-
-        try {
-            if (audioContext.state === 'suspended') {
-                audioContext.resume().then(playTone).catch(error => notify(error.message));
-            } else {
-                playTone();
-            }
-        } catch (error) {
-            notify(error.message);
-        }
     }
 
     return <section className="pos-page">

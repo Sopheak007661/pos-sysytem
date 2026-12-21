@@ -1590,6 +1590,159 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     color: #c4b5fd;
 }
 
+/* Sound Toggle, Save Points Verified Badge & Online Order Alert Banner */
+.topbar-sound-button {
+    width: 36px;
+    height: 36px;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: var(--surface, #fff);
+    color: #475569;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform .12s ease, background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.topbar-sound-button.is-on {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+.topbar-sound-button.is-off {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+
+.topbar-sound-button:hover {
+    transform: translateY(-1px);
+}
+
+.topbar-sound-button:active {
+    transform: scale(0.95);
+}
+
+.cart-loyalty-name-row {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.loyalty-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #dcfce7;
+    border: 1px solid #86efac;
+    color: #166534;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.qr-scan-feedback.is-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+.qr-scan-feedback.is-success {
+    border: 1px solid #86efac;
+    font-weight: 700;
+}
+
+@keyframes online-alert-pulse {
+    0%, 100% { box-shadow: 0 16px 38px rgba(217, 119, 6, 0.28), 0 0 0 0 rgba(245, 158, 11, 0.45); }
+    50% { box-shadow: 0 16px 38px rgba(217, 119, 6, 0.34), 0 0 0 8px rgba(245, 158, 11, 0); }
+}
+
+.online-order-alert-banner {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 120;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(440px, calc(100vw - 32px));
+    padding: 12px 14px;
+    border: 2px solid #f59e0b;
+    border-radius: 12px;
+    background: #fffbeb;
+    color: #92400e;
+    animation: online-alert-pulse 1.6s ease-in-out infinite;
+}
+
+.online-order-alert-icon {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: #f59e0b;
+    color: #fff;
+}
+
+.online-order-alert-copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.online-order-alert-copy strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 800;
+    color: #78350f;
+}
+
+.online-order-alert-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.online-order-alert-actions .button-small {
+    min-height: 34px;
+    padding: 0 10px;
+}
+
+[data-theme="dark"] .topbar-sound-button.is-on {
+    background: rgba(59, 130, 246, 0.2);
+    border-color: rgba(96, 165, 250, 0.45);
+    color: #93c5fd;
+}
+
+[data-theme="dark"] .topbar-sound-button.is-off {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fca5a5;
+}
+
+[data-theme="dark"] .loyalty-verified-badge {
+    background: rgba(34, 197, 94, 0.2);
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #86efac;
+}
+
+[data-theme="dark"] .online-order-alert-banner {
+    background: #271a07;
+    border-color: #f59e0b;
+    color: #fde68a;
+}
+
+[data-theme="dark"] .online-order-alert-copy strong {
+    color: #fef3c7;
+}
+
 @media print {
     body * { visibility: hidden !important; }
     .system-health-report, .system-health-report * { visibility: visible !important; }

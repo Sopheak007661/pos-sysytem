@@ -5,6 +5,7 @@ import { assetUrl } from '../services/api';
 import LoyaltyCardModal from './LoyaltyCardModal';
 import LoyaltyCardQrModal from './LoyaltyCardQrModal';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
+import { playLoyaltyVerifySound, playScanErrorSound, unlockAudio } from '../utils/sound';
 
 const ProductQrScanner = lazy(() => import('./ProductQrScanner'));
 
@@ -28,16 +29,25 @@ export default function Cart({ app, customer = false }) {
     }, [removalItemId]);
 
     async function findLoyaltyCard(rawValue = loyaltyCode) {
+        unlockAudio();
         const cleaned = parseLoyaltyQrValue(rawValue);
         if (!cleaned) {
+            playScanErrorSound();
             notify(tUI('Scan a save points QR code or enter the card code / phone number.'));
             return;
         }
         setFindingCard(true);
         try {
-            await lookupLoyaltyCard(cleaned);
+            const card = await lookupLoyaltyCard(cleaned);
             setLoyaltyCode('');
+            if (card?.hasExpiredPromotion || card?.expiredRewards?.length > 0) {
+                playScanErrorSound();
+            } else {
+                playLoyaltyVerifySound();
+                notify(`${tUI('Save points card verified')}: ${card.name}`);
+            }
         } catch (error) {
+            playScanErrorSound();
             notify(tUI(error.message));
         } finally {
             setFindingCard(false);
@@ -45,11 +55,15 @@ export default function Cart({ app, customer = false }) {
     }
 
     function handleLoyaltyScan(decodedText) {
+        unlockAudio();
         const cleaned = parseLoyaltyQrValue(decodedText);
+        if (!cleaned) {
+            playScanErrorSound();
+            return { message: 'This is not a save points QR code.', tone: 'error' };
+        }
         setScannerOpen(false);
-        if (!cleaned) return tUI('This is not a save points QR code.');
         void findLoyaltyCard(cleaned);
-        return tUI('Save points card scanned.');
+        return { message: 'Verifying save points card...', tone: 'success' };
     }
 
     return <>
@@ -71,7 +85,10 @@ export default function Cart({ app, customer = false }) {
                 return <div className="cart-loyalty-attached">
                     <div className="cart-loyalty-info">
                         <div>
-                            <strong>{loyaltyCard.name}</strong>
+                            <strong className="cart-loyalty-name-row">
+                                <span>{loyaltyCard.name}</span>
+                                {!isExpiredCard && <span className="loyalty-verified-badge"><CheckCircle2 size={12} strokeWidth={2.4} aria-hidden="true" />{tUI('Verified')}</span>}
+                            </strong>
                             <span>{loyaltyCard.code} · {loyaltyCard.phone}</span>
                             <small>{loyaltyCard.totalVisits} {tUI('visits')} · {money(loyaltyCard.totalSpent)}</small>
                             {next && <small>{tUI('Cycle')}: {loyaltyCard.cycleVisits}/{next.requiredVisits} · {money(loyaltyCard.cycleSpend)}/{money(next.requiredSpend)}{nextComplete ? ` / ${next.rewardTitle}` : ''}</small>}
@@ -112,7 +129,7 @@ export default function Cart({ app, customer = false }) {
                     disabled={orderPending}
                 />
                 <button type="button" className="button button-utility" onClick={() => void findLoyaltyCard()} disabled={orderPending || findingCard} title={tUI('Find')} aria-label={tUI('Find')}><Search size={15} strokeWidth={2} aria-hidden="true" /></button>
-                <button type="button" className="button button-utility cart-loyalty-scan-btn" onClick={() => setScannerOpen(true)} disabled={orderPending} title={tUI('Scan save points QR')} aria-label={tUI('Scan save points QR')}><QrCode size={16} strokeWidth={1.85} aria-hidden="true" /></button>
+                <button type="button" className="button button-utility cart-loyalty-scan-btn" onClick={() => { unlockAudio(); setScannerOpen(true); }} disabled={orderPending} title={tUI('Scan save points QR')} aria-label={tUI('Scan save points QR')}><QrCode size={16} strokeWidth={1.85} aria-hidden="true" /></button>
             </div>}
         </div>}
         {customer

@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react';
 import { AlertTriangle, Check, FileText, QrCode, Search } from 'lucide-react';
 import { api } from '../services/api';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
+import { playLoyaltyVerifySound, playScanErrorSound, unlockAudio } from '../utils/sound';
 
 const ProductQrScanner = lazy(() => import('./ProductQrScanner'));
 
@@ -15,8 +16,10 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
     const [scannerOpen, setScannerOpen] = useState(false);
 
     async function lookup(rawCode = code) {
+        unlockAudio();
         const value = parseLoyaltyQrValue(rawCode);
         if (!value) {
+            playScanErrorSound();
             notify(tUI('Scan a save points QR code or enter the card code / phone number.'));
             return;
         }
@@ -25,16 +28,22 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
             const found = await api.get(`/loyalty/cards/find?code=${encodeURIComponent(value)}`);
             if (found?.isExpiredCard || !found?.nextReward) {
                 setCard(null);
+                playScanErrorSound();
                 notify(tUI('This save points card is expired.'));
                 return;
             }
             setCard(found);
             setCode(found.code);
             if (found?.hasExpiredPromotion || found?.expiredRewards?.length > 0) {
+                playScanErrorSound();
                 notify(tUI('This promotion is expired.'));
+            } else {
+                playLoyaltyVerifySound();
+                notify(`${tUI('Save points card verified')}: ${found.name}`);
             }
         } catch (error) {
             setCard(null);
+            playScanErrorSound();
             notify(tUI(error.message));
         } finally {
             setLooking(false);
@@ -72,11 +81,16 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
     }
 
     function handleScan(decodedText) {
+        unlockAudio();
         const value = parseLoyaltyQrValue(decodedText);
+        if (!value) {
+            playScanErrorSound();
+            return { message: 'This is not a save points QR code.', tone: 'error' };
+        }
         setCode(value);
         setScannerOpen(false);
         lookup(value);
-        return tUI('Save points card scanned.');
+        return { message: 'Verifying save points card...', tone: 'success' };
     }
 
     return <section className="loyalty-recorder">
@@ -90,7 +104,7 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
                 <label className="field-label loyalty-code-field">{tUI('Code / phone')}
                     <input className="text-field" value={code} onChange={event => { setCode(event.target.value); setCard(null); }} placeholder="GD-XXXXXX" autoComplete="off" />
                 </label>
-                <button type="button" className="button button-utility loyalty-scan-button" onClick={() => setScannerOpen(true)}><QrCode size={18} strokeWidth={1.85} />{tUI('Scan')}</button>
+                <button type="button" className="button button-utility loyalty-scan-button" onClick={() => { unlockAudio(); setScannerOpen(true); }}><QrCode size={18} strokeWidth={1.85} />{tUI('Scan')}</button>
                 <button type="button" className="button button-outline" onClick={() => lookup()} disabled={looking}><Search size={18} strokeWidth={1.85} />{tUI(looking ? 'Looking...' : 'Find')}</button>
             </div>
             {card && <>

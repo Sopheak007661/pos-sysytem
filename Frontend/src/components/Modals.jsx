@@ -7,56 +7,30 @@ import ProfileModal from './ProfileModal';
 import RecordPrintModal from './RecordPrintModal';
 import { assetUrl } from '../services/api';
 
+import { playBarcodeScanSound, unlockAudio } from '../utils/sound';
+
 const BarcodeCaptureModal = React.lazy(() => import('./BarcodeCaptureModal'));
 
 function ProductBarcodeField({ productDraft, tUI }) {
     const [scannerOpen, setScannerOpen] = useState(false);
-    const [scanSucceeded, setScanSucceeded] = useState(false);
+    const [capturedCode, setCapturedCode] = useState('');
     const inputRef = useRef(null);
-    const audioContextRef = useRef(null);
-
-    useEffect(() => () => {
-        audioContextRef.current?.close().catch(() => {});
-    }, []);
 
     useEffect(() => {
-        if (!scanSucceeded) return undefined;
-        const timer = window.setTimeout(() => setScanSucceeded(false), 2000);
+        if (!capturedCode) return undefined;
+        const timer = window.setTimeout(() => setCapturedCode(''), 2800);
         return () => window.clearTimeout(timer);
-    }, [scanSucceeded]);
+    }, [capturedCode]);
 
     function openScanner() {
-        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-        if (!audioContextRef.current && AudioContextConstructor) {
-            audioContextRef.current = new AudioContextConstructor();
-        }
-        audioContextRef.current?.resume().catch(() => {});
+        unlockAudio();
         setScannerOpen(true);
     }
 
     function captureBarcode(barcode) {
         if (inputRef.current) inputRef.current.value = barcode;
-        setScanSucceeded(true);
-        const audioContext = audioContextRef.current;
-        if (audioContext?.state === 'running') {
-            const startAt = audioContext.currentTime;
-            [1200, 1650].forEach((frequency, index) => {
-                const start = startAt + index * 0.18;
-                const oscillator = audioContext.createOscillator();
-                const volume = audioContext.createGain();
-                oscillator.type = 'sine';
-                oscillator.frequency.value = frequency;
-                volume.gain.setValueAtTime(0.0001, start);
-                volume.gain.exponentialRampToValueAtTime(0.9, start + 0.015);
-                volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
-                oscillator.connect(volume);
-                volume.connect(audioContext.destination);
-                oscillator.start(start);
-                oscillator.stop(start + 0.17);
-            });
-        } else {
-            window.navigator.vibrate?.([130, 60, 130]);
-        }
+        playBarcodeScanSound();
+        setCapturedCode(barcode);
         setScannerOpen(false);
     }
 
@@ -69,7 +43,7 @@ function ProductBarcodeField({ productDraft, tUI }) {
             </div>
         </div>
         {scannerOpen && createPortal(<React.Suspense fallback={null}><BarcodeCaptureModal tUI={tUI} onCapture={captureBarcode} onClose={() => setScannerOpen(false)} /></React.Suspense>, document.body)}
-        {scanSucceeded && createPortal(<div className="barcode-scan-success" role="status" aria-live="polite"><span className="barcode-scan-success-icon" aria-hidden="true"><CheckCircle2 size={20} strokeWidth={2} /></span><span><strong>{tUI('Barcode captured')}</strong></span><button type="button" onClick={() => setScanSucceeded(false)} aria-label={tUI('Close')}><X size={16} strokeWidth={1.85} /></button></div>, document.body)}
+        {capturedCode && createPortal(<div className="barcode-scan-success" role="status" aria-live="polite"><span className="barcode-scan-success-icon" aria-hidden="true"><CheckCircle2 size={20} strokeWidth={2} /></span><span><strong>{tUI('Barcode captured')}</strong><small>{capturedCode}</small></span><button type="button" onClick={() => setCapturedCode('')} aria-label={tUI('Close')}><X size={16} strokeWidth={1.85} /></button></div>, document.body)}
     </>;
 }
 
