@@ -1,5 +1,5 @@
-import React from 'react';
-import { LayoutGrid, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
 import { assetUrl } from '../services/api';
 
 const HEADER_ASSETS = {
@@ -185,4 +185,97 @@ export function ProductCard({ product, onAdd, unavailableLabel, language, transl
             </div>
         </div>
     </article>;
+}
+
+export const PRODUCT_PAGE_SIZE = 12;
+
+export function usePaginatedItems(items, resetKey, pageSize = PRODUCT_PAGE_SIZE) {
+    const [page, setPage] = useState(1);
+    const total = items.length;
+    const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, lastPage);
+
+    useEffect(() => {
+        setPage(1);
+    }, [resetKey]);
+
+    useEffect(() => {
+        if (page > lastPage) setPage(lastPage);
+    }, [page, lastPage]);
+
+    const startIndex = (currentPage - 1) * pageSize;
+    const pagedItems = items.slice(startIndex, startIndex + pageSize);
+    const from = total === 0 ? 0 : startIndex + 1;
+    const to = Math.min(startIndex + pageSize, total);
+
+    return { page: currentPage, setPage, lastPage, total, from, to, pagedItems };
+}
+
+function getPageNumbers(currentPage, lastPage) {
+    if (lastPage <= 5) {
+        return Array.from({ length: lastPage }, (_, index) => index + 1);
+    }
+    const pages = [1];
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(lastPage - 1, currentPage + 1);
+    if (start > 2) pages.push('ellipsis-start');
+    for (let number = start; number <= end; number += 1) pages.push(number);
+    if (end < lastPage - 1) pages.push('ellipsis-end');
+    pages.push(lastPage);
+    return pages;
+}
+
+export function ProductPagination({ page, lastPage, total, from, to, onPageChange, tUI, scrollTargetRef }) {
+    if (total === 0) return null;
+    const pageNumbers = getPageNumbers(page, lastPage);
+
+    function handleSelect(nextPage) {
+        const clamped = Math.max(1, Math.min(lastPage, nextPage));
+        if (clamped === page) return;
+        onPageChange(clamped);
+        if (scrollTargetRef?.current) {
+            scrollTargetRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
+    return <nav className="pagination product-pagination" aria-label={tUI('Page')}>
+        <span className="product-pagination-info">{tUI('Showing')} {from}–{to} {tUI('of')} {total}</span>
+        <div className="product-pagination-controls">
+            <button
+                type="button"
+                className="button button-outline product-pagination-nav"
+                disabled={page <= 1}
+                onClick={() => handleSelect(page - 1)}
+                aria-label={tUI('Previous')}
+            >
+                <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
+                <span>{tUI('Previous')}</span>
+            </button>
+            <div className="product-pagination-pages">
+                {pageNumbers.map(entry => typeof entry === 'number'
+                    ? <button
+                        key={entry}
+                        type="button"
+                        className={`product-pagination-page${entry === page ? ' active' : ''}`}
+                        aria-current={entry === page ? 'page' : undefined}
+                        onClick={() => handleSelect(entry)}
+                    >
+                        {entry}
+                    </button>
+                    : <span key={entry} className="product-pagination-ellipsis" aria-hidden="true">…</span>)}
+            </div>
+            <button
+                type="button"
+                className="button button-outline product-pagination-nav"
+                disabled={page >= lastPage}
+                onClick={() => handleSelect(page + 1)}
+                aria-label={tUI('Next')}
+            >
+                <span>{tUI('Next')}</span>
+                <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+        </div>
+    </nav>;
 }

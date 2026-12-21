@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Coffee, QrCode, Search, ShoppingBag, X } from 'lucide-react';
-import { CategoryFilterBar, ProductCard } from './common';
+import { CategoryFilterBar, PRODUCT_PAGE_SIZE, ProductCard, ProductPagination, usePaginatedItems } from './common';
 import Cart from './Cart';
 import { parseProductQrValue } from '../utils/productQr';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
@@ -15,6 +15,8 @@ export default function PosPage({ app }) {
     const [scannerOpen, setScannerOpen] = useState(false);
     const scannerInputRef = useRef({ lastKeyAt: 0, buffer: '', idleTimer: null });
     const scanProductRef = useRef(null);
+    const menuTopRef = useRef(null);
+    const productPage = usePaginatedItems(filteredProducts, `${category}|${search}`, PRODUCT_PAGE_SIZE);
 
     useEffect(() => {
         if (cartCount === 0) setCartOpen(false);
@@ -111,7 +113,7 @@ export default function PosPage({ app }) {
     }
 
     return <section className="pos-page">
-        <div className="pos-layout"><div className="menu-panel">
+        <div className="pos-layout"><div className="menu-panel" ref={menuTopRef}>
             <div className="menu-tools"><div className="pos-search-row"><div className="search-wrap"><Search className="search-icon" size={18} strokeWidth={1.85} aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search...')} aria-label={tUI('Search products')} /></div><button type="button" className="button button-utility pos-scan-button" onClick={openQrScanner} title={tUI('Scan product QR or barcode')} aria-label={tUI('Scan product QR or barcode')}><QrCode size={18} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Scan')}</span></button></div>
                 <CategoryFilterBar
                     categories={categories}
@@ -124,9 +126,19 @@ export default function PosPage({ app }) {
                     ariaLabel={tUI('Filter category')}
                 />
             </div>
-            <div className="product-grid">{filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} />)}
+            <div className="product-grid">{productPage.pagedItems.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} />)}
                 {!filteredProducts.length && <div className="empty-state"><span className="empty-state-icon" aria-hidden="true"><Coffee size={32} strokeWidth={1.75} /></span><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
             </div>
+            <ProductPagination
+                page={productPage.page}
+                lastPage={productPage.lastPage}
+                total={productPage.total}
+                from={productPage.from}
+                to={productPage.to}
+                onPageChange={productPage.setPage}
+                tUI={tUI}
+                scrollTargetRef={menuTopRef}
+            />
         </div><aside className="order-panel pos-desktop-cart"><Cart app={app} /></aside></div>
         <button className="pos-cart-trigger" type="button" onClick={() => setCartOpen(true)} aria-label={`${tUI('View cart')}, ${cartCount} ${tUI('items')}`}>
             <ShoppingBag size={18} strokeWidth={1.9} aria-hidden="true" />

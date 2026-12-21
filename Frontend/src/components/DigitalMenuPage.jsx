@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { assetUrl } from '../services/api';
-import { CategoryFilterBar, CurrencySwitch, LanguageSwitch, Logo, ProductCard, ThemeSwitch } from './common';
+import { CategoryFilterBar, CurrencySwitch, LanguageSwitch, Logo, PRODUCT_PAGE_SIZE, ProductCard, ProductPagination, ThemeSwitch, usePaginatedItems } from './common';
 
 export default function DigitalMenuPage({ app }) {
     const {
@@ -13,6 +13,8 @@ export default function DigitalMenuPage({ app }) {
     // Temporary in-memory cart only — never stored in localStorage, database, or history.
     const [viewCart, setViewCart] = useState([]);
     const [cartOpen, setCartOpen] = useState(false);
+    const menuTopRef = useRef(null);
+    const productPage = usePaginatedItems(filteredProducts, `${category}|${search}`, PRODUCT_PAGE_SIZE);
 
     const cartCount = viewCart.reduce((sum, item) => sum + item.quantity, 0);
     const subtotal = Math.round(viewCart.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100;
@@ -86,7 +88,7 @@ export default function DigitalMenuPage({ app }) {
             </div>
         </header>
 
-        <section className="customer-order-content no-print">
+        <section className="customer-order-content no-print" ref={menuTopRef}>
             <div className="menu-tools customer-menu-tools">
                 <div className="search-wrap">
                     <Search className="search-icon" size={18} strokeWidth={1.85} aria-hidden="true" />
@@ -111,7 +113,7 @@ export default function DigitalMenuPage({ app }) {
             </div>
 
             <div className="product-grid customer-product-grid">
-                {filteredProducts.map(product => (
+                {productPage.pagedItems.map(product => (
                     <ProductCard
                         key={product.id}
                         product={product}
@@ -130,6 +132,16 @@ export default function DigitalMenuPage({ app }) {
                     </div>
                 )}
             </div>
+            <ProductPagination
+                page={productPage.page}
+                lastPage={productPage.lastPage}
+                total={productPage.total}
+                from={productPage.from}
+                to={productPage.to}
+                onPageChange={productPage.setPage}
+                tUI={tUI}
+                scrollTargetRef={menuTopRef}
+            />
 
             {cartOpen && (
                 <div className="customer-cart-backdrop" role="dialog" aria-modal="true" aria-label={tUI('Your order')} onClick={() => setCartOpen(false)}>

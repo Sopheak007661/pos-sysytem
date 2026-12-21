@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Clock, ExternalLink, FileText, History, Printer, Search, ShoppingBag, Store, Trash2, X } from 'lucide-react';
-import { CategoryFilterBar, Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
+import { CategoryFilterBar, CurrencySwitch, LanguageSwitch, Logo, PRODUCT_PAGE_SIZE, ProductCard, ProductPagination, ThemeSwitch, usePaginatedItems } from './common';
 import Cart from './Cart';
 
 const ORDER_HISTORY_STORAGE_KEY = 'goodday_online_order_history';
@@ -58,6 +58,8 @@ export default function PublicOrderPage({ app }) {
     const [historyOpen, setHistoryOpen] = useState(false);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
     const [orderHistory, setOrderHistory] = useState(() => loadOrderHistory());
+    const menuTopRef = useRef(null);
+    const productPage = usePaginatedItems(filteredProducts, `${category}|${search}`, PRODUCT_PAGE_SIZE);
     const botUrl = onlineConfirmation ? getTelegramBotUrl(onlineConfirmation) : '';
     const selectedInvoiceBotUrl = selectedInvoice ? getTelegramBotUrl(selectedInvoice) : '';
 
@@ -144,7 +146,7 @@ export default function PublicOrderPage({ app }) {
                 </>}
                 <a className="text-button customer-back-link" href="?order=online">{tUI('New Order')}</a>
             </section>
-            : <section className="customer-order-content no-print">
+            : <section className="customer-order-content no-print" ref={menuTopRef}>
                 <div className="menu-tools customer-menu-tools">
                     <div className="search-wrap">
                         <Search className="search-icon" size={18} strokeWidth={1.85} aria-hidden="true" />
@@ -162,9 +164,19 @@ export default function PublicOrderPage({ app }) {
                     />
                 </div>
                 <div className="product-grid customer-product-grid">
-                    {filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} compact />)}
+                    {productPage.pagedItems.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} compact />)}
                     {!filteredProducts.length && <div className="empty-state"><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
                 </div>
+                <ProductPagination
+                    page={productPage.page}
+                    lastPage={productPage.lastPage}
+                    total={productPage.total}
+                    from={productPage.from}
+                    to={productPage.to}
+                    onPageChange={productPage.setPage}
+                    tUI={tUI}
+                    scrollTargetRef={menuTopRef}
+                />
                 {cartOpen && <div className="customer-cart-backdrop" role="dialog" aria-modal="true" aria-label={tUI('Your order')} onClick={() => setCartOpen(false)}>
                     <aside className="order-panel customer-cart-drawer" onClick={event => event.stopPropagation()}>
                         <button type="button" className="customer-cart-close" onClick={() => setCartOpen(false)} aria-label={tUI('Close')}><X size={18} strokeWidth={2} aria-hidden="true" /></button>
