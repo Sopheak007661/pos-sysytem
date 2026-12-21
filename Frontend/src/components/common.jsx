@@ -1,12 +1,13 @@
 import React from 'react';
+import { LayoutGrid, Moon, Pencil, Plus, Sun, Tag, Trash2 } from 'lucide-react';
 import { assetUrl } from '../services/api';
 
 export function EditIcon() {
-    return <svg className="record-action-icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="m16 5 3 3M4 20l4.2-.8L19 8.4 15.6 5 4.8 15.8 4 20Z" /></svg>;
+    return <Pencil className="ui-icon record-action-icon" size={16} strokeWidth={1.85} aria-hidden="true" />;
 }
 
 export function DeleteIcon() {
-    return <svg className="record-action-icon" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14m-7 4v6m4-6v6" /></svg>;
+    return <Trash2 className="ui-icon record-action-icon" size={16} strokeWidth={1.85} aria-hidden="true" />;
 }
 
 export function Logo({ light = false }) {
@@ -29,14 +30,14 @@ export function CurrencySwitch({ currency, onChange, label }) {
 
 export function ThemeSwitch({ theme, onChange, label }) {
     return <button type="button" className="theme-switch" onClick={() => onChange(theme === 'dark' ? 'light' : 'dark')} aria-label={label} title={label}>
-        <span aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span>
+        {theme === 'dark' ? <Sun className="ui-icon" size={16} strokeWidth={1.85} aria-hidden="true" /> : <Moon className="ui-icon" size={16} strokeWidth={1.85} aria-hidden="true" />}
         <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
     </button>;
 }
 
-function CategoryThumb({ src, fallback }) {
+function CategoryThumb({ src, FallbackIcon }) {
     if (!src) {
-        return <span className="category-chip-thumb category-chip-thumb-empty" aria-hidden="true">{fallback}</span>;
+        return <span className="category-chip-thumb category-chip-thumb-empty" aria-hidden="true"><FallbackIcon size={15} strokeWidth={1.85} /></span>;
     }
     return <img
         className="category-chip-thumb"
@@ -69,8 +70,8 @@ export function CategoryFilterBar({ categories, categoryRecords = [], products =
     return <div className="category-list" aria-label={ariaLabel}>
         <button type="button" className={`category-chip${category === 'All' ? ' selected' : ''}`} onClick={() => onSelect('All')}>
             <span className="category-chip-media">
-                <CategoryThumb src={allImg} fallback="▦" />
-                {allImg && <span className="category-chip-thumb category-chip-thumb-empty category-chip-thumb-fallback" aria-hidden="true">▦</span>}
+                <CategoryThumb src={allImg} FallbackIcon={LayoutGrid} />
+                {allImg && <span className="category-chip-thumb category-chip-thumb-empty category-chip-thumb-fallback" aria-hidden="true"><LayoutGrid size={15} strokeWidth={1.85} /></span>}
             </span>
             <span className="category-chip-label">{allLabel}</span>
         </button>
@@ -78,8 +79,8 @@ export function CategoryFilterBar({ categories, categoryRecords = [], products =
             const img = getCategoryImage(item);
             return <button type="button" key={item} className={`category-chip${category === item ? ' selected' : ''}`} onClick={() => onSelect(item)}>
                 <span className="category-chip-media">
-                    <CategoryThumb src={img} fallback="◇" />
-                    {img && <span className="category-chip-thumb category-chip-thumb-empty category-chip-thumb-fallback" aria-hidden="true">◇</span>}
+                    <CategoryThumb src={img} FallbackIcon={Tag} />
+                    {img && <span className="category-chip-thumb category-chip-thumb-empty category-chip-thumb-fallback" aria-hidden="true"><Tag size={15} strokeWidth={1.85} /></span>}
                 </span>
                 <span className="category-chip-label">{getLabel(item)}</span>
             </button>;
@@ -105,8 +106,8 @@ export function ProductCard({ product, onAdd, unavailableLabel, language, transl
                     {promotion && <del className="product-original-price">{money(product.price)}</del>}
                 </div>
                 {product.available && (compact
-                    ? <button type="button" className="product-add-btn" onClick={event => { event.stopPropagation(); onAdd(product); }} aria-label={`${orderLabel} ${t(product.name)}`}>+</button>
-                    : <button type="button" className="product-order-btn" onClick={event => { event.stopPropagation(); onAdd(product); }}>{orderLabel}</button>)}
+                    ? <button type="button" className="product-add-btn" onClick={event => { event.stopPropagation(); onAdd(product); }} aria-label={`${orderLabel} ${t(product.name)}`}><Plus size={16} strokeWidth={2} aria-hidden="true" /></button>
+                    : <button type="button" className="product-order-btn" onClick={event => { event.stopPropagation(); onAdd(product); }}><Plus size={14} strokeWidth={2} aria-hidden="true" /><span>{orderLabel}</span></button>)}
             </div>
         </div>
     </article>;

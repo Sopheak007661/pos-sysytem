@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, FileText, Printer, Search } from 'lucide-react';
 import { api, setBilingualSearchParams } from '../services/api';
 import Pagination from './Pagination';
 import ShiftHistoryPrintModal from './ShiftHistoryPrintModal';
@@ -58,14 +59,14 @@ export default function ShiftHistoryPage({ app }) {
 
     return <section>
         <div className="page-heading page-heading-row">
-            <div><p>{tUI('Review each opening, closing, cashier, and sale for the day.')}</p></div>
+            <div />
             <div className="shift-history-filters">
                 <label className="date-filter">{tUI('SHIFT DATE')}<input type="date" value={date} onChange={event => { setDate(event.target.value); setPage(1); setDailyPage(1); setExpanded(null); }} /></label>
-                <div className="search-wrap"><span className="search-icon">⌕</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Cashier or invoice...')} /></div>
+                <div className="search-wrap"><Search className="search-icon" size={18} strokeWidth={1.85} /><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Search...')} /></div>
             </div>
         </div>
 
-        <div className="daily-sales-actions no-print"><div><strong>{tUI('Daily sales')} · {dailyReport.date}</strong><span>{dailyReport.invoiceCount} {tUI('invoices for the day')} · {money(dailyReport.salesTotal)}</span></div><button type="button" className="button button-outline" disabled={dailyLoading || dailyReport.invoiceCount === 0} onClick={() => setDailyPrintMode('invoices')}>{tUI('Print daily invoices')}</button><button type="button" className="button button-primary" disabled={dailyLoading} onClick={() => setDailyPrintMode('summary')}>{tUI('Print product summary')}</button></div>
+        <div className="daily-sales-actions no-print"><div><strong>{tUI('Daily sales')} · {dailyReport.date}</strong><span>{dailyReport.invoiceCount} {tUI('invoices')} · {money(dailyReport.salesTotal)}</span></div><button type="button" className="button button-utility" disabled={dailyLoading || dailyReport.invoiceCount === 0} onClick={() => setDailyPrintMode('invoices')}><Printer size={18} strokeWidth={1.85} />{tUI('Invoices')}</button><button type="button" className="button button-primary" disabled={dailyLoading} onClick={() => setDailyPrintMode('summary')}><FileText size={18} strokeWidth={1.85} />{tUI('Summary')}</button></div>
         {error && <div className="notice notice-warm" role="alert">{error}</div>}
         <div className="table-card"><div className="table-scroll"><table className="data-table"><thead><tr>{['OPENED BY', 'OPEN TIME', 'CLOSE TIME', 'ORDERS', 'ITEMS SOLD', 'TOTAL SALES', 'DETAILS'].map(label => <th key={label}>{tUI(label)}</th>)}</tr></thead><tbody>
             {data.data.map(shift => {
@@ -74,12 +75,12 @@ export default function ShiftHistoryPage({ app }) {
                 const visibleOrders = shift.orders.slice((invoicePage - 1) * 5, invoicePage * 5);
 
                 return <React.Fragment key={shift.id}>
-                    <tr><td>{shift.openedBy || tUI('Unknown cashier')}</td><td>{new Date(shift.openedAt).toLocaleTimeString()}</td><td>{shift.closedAt ? new Date(shift.closedAt).toLocaleTimeString() : <span className="soft-tag">{tUI('Open')}</span>}</td><td>{shift.orders.length}</td><td>{shift.orders.reduce((count, order) => count + order.items.reduce((units, item) => units + item.quantity, 0), 0)}</td><td className="table-price">{money(shift.salesTotal)}</td><td><button className="text-button" onClick={() => setExpanded(expanded === shift.id ? null : shift.id)}>{tUI(expanded === shift.id ? 'Hide sales' : 'View sales')}</button></td></tr>
+                    <tr><td>{shift.openedBy || tUI('Unknown cashier')}</td><td>{new Date(shift.openedAt).toLocaleTimeString()}</td><td>{shift.closedAt ? new Date(shift.closedAt).toLocaleTimeString() : <span className="soft-tag">{tUI('Open')}</span>}</td><td>{shift.orders.length}</td><td>{shift.orders.reduce((count, order) => count + order.items.reduce((units, item) => units + item.quantity, 0), 0)}</td><td className="table-price">{money(shift.salesTotal)}</td><td><button className="text-button" onClick={() => setExpanded(expanded === shift.id ? null : shift.id)}>{expanded === shift.id ? <ChevronUp size={16} strokeWidth={1.85} /> : <ChevronDown size={16} strokeWidth={1.85} />}{tUI(expanded === shift.id ? 'Hide' : 'View')}</button></td></tr>
                     {expanded === shift.id && <tr className="shift-detail-row"><td colSpan="7"><div className="shift-detail-panel">
-                        <div className="shift-detail-heading"><div><strong>{tUI('Sales in this shift')} · {shift.openedBy || tUI('Unknown cashier')}</strong><span>{shift.orders.length} {tUI('invoices in shift')} · {tUI('Shift total')}: {money(shift.salesTotal)}</span></div><button type="button" className="button button-outline button-small no-print" disabled={!shift.orders.length} onClick={() => setPrintShift(shift)}>{tUI('Print invoices')}</button></div>
+                        <div className="shift-detail-heading"><div><strong>{tUI('Sales in this shift')} · {shift.openedBy || tUI('Unknown cashier')}</strong><span>{shift.orders.length} {tUI('invoices')} · {money(shift.salesTotal)}</span></div><button type="button" className="button button-utility button-small no-print" disabled={!shift.orders.length} onClick={() => setPrintShift(shift)}><Printer size={16} strokeWidth={1.85} />{tUI('Print')}</button></div>
                         {!shift.orders.length && <p className="shift-detail-empty">{tUI('No sales were recorded in this shift.')}</p>}
                         {visibleOrders.map(order => <article className="shift-sale" key={order.id}>
-                            <div className="shift-sale-heading"><div><strong>{order.invoice}</strong><span>{new Date(order.createdAt).toLocaleTimeString()} · {tUI('Cashier')}: {order.cashierName || tUI('Unknown cashier')}</span></div><strong>{money(order.total)}</strong></div>
+                            <div className="shift-sale-heading"><div><strong>{order.invoice}</strong><span>{new Date(order.createdAt).toLocaleTimeString()} · {order.cashierName || tUI('Unknown cashier')}</span></div><strong>{money(order.total)}</strong></div>
                             <div className="shift-sale-items">{order.items.map((item, index) => <div className="shift-sale-item" key={item.orderItemId || `${item.id}-${index}`}><span>{item.quantity} × {item.name}</span><span>{money(item.price)} × {item.quantity} = <strong>{money(item.price * item.quantity)}</strong></span></div>)}</div>
                             <div className="shift-sale-footer">{tUI('Payment')}: {tUI(order.paymentMethod)} · {tUI('Tax')}: {money(order.tax)}</div>
                         </article>)}

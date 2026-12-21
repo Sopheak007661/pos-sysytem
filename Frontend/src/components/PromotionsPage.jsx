@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Plus, Printer, Search } from 'lucide-react';
 import { api, setBilingualSearchParams } from '../services/api';
 import { DeleteIcon, EditIcon } from './common';
 import Pagination from './Pagination';
@@ -96,11 +97,11 @@ export default function PromotionsPage({ app }) {
 
     return <section>
         <div className="page-heading page-heading-row">
-            <div><p>{tUI('Create product discounts for a special day, season, or event.')}</p></div>
-            <button type="button" className="button button-primary" onClick={openCreate}>＋ {tUI('Create promotion')}</button>
+            <div />
+            <button type="button" className="button button-primary" onClick={openCreate}><Plus size={18} strokeWidth={2} />{tUI('New Promo')}</button>
         </div>
         <div className="admin-toolbar">
-            <div className="search-wrap admin-search"><span className="search-icon">⌕</span><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Search promotions...')} /></div>
+            <div className="search-wrap admin-search"><Search className="search-icon" size={18} strokeWidth={1.85} /><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Search...')} /></div>
             <span className="result-count">{pageData.total} {tUI('promotions')}</span>
         </div>
         <TablePageActions tUI={tUI} total={pageData.total} loading={loading} exportPath="/exports/promotions" filename="promotions.csv" notify={notify} onPrint={() => printRecords('promotion', pageData.data, pageData.current_page, pageData.total)} onPrintSummary={() => printRecords('promotion', pageData.data, pageData.current_page, pageData.total, '', true)} />
@@ -110,7 +111,7 @@ export default function PromotionsPage({ app }) {
                 <td className="table-price">{promotion.discountPercent}%</td>
                 <td><div className="promotion-product-names">{promotion.products.map(product => product.name).join(', ')}</div></td>
                 <td><button className={`availability-toggle${promotion.active ? ' is-available' : ''}`} onClick={() => toggleActive(promotion)} disabled={savingId === promotion.id}>{tUI(promotion.active ? 'Active' : 'Disabled')}</button></td>
-                <td className="no-print"><div className="row-actions"><button className="text-button record-print-action" onClick={() => printRecord('promotion', promotion)} aria-label={`${tUI('Print details')} ${promotion.name}`}>{tUI('Print details')}</button><button type="button" className="icon-button" title={tUI('Edit promotion')} onClick={() => openEdit(promotion)} aria-label={`${tUI('Edit promotion')} ${promotion.name}`}><EditIcon /></button><button type="button" className="icon-button danger-icon" title={tUI('Delete promotion')} onClick={() => removePromotion(promotion)} aria-label={`${tUI('Delete promotion')} ${promotion.name}`}><DeleteIcon /></button></div></td>
+                <td className="no-print"><div className="row-actions"><button className="text-button record-print-action" onClick={() => printRecord('promotion', promotion)} aria-label={`${tUI('Print')} ${promotion.name}`}><Printer size={16} strokeWidth={1.85} />{tUI('Print')}</button><button type="button" className="icon-button" title={tUI('Edit promotion')} onClick={() => openEdit(promotion)} aria-label={`${tUI('Edit promotion')} ${promotion.name}`}><EditIcon /></button><button type="button" className="icon-button danger-icon" title={tUI('Delete promotion')} onClick={() => removePromotion(promotion)} aria-label={`${tUI('Delete promotion')} ${promotion.name}`}><DeleteIcon /></button></div></td>
             </tr>)}
             {loading && <tr className="no-print"><td colSpan="5">{tUI('Loading')}</td></tr>}
         </tbody></table></div>{!loading && !pageData.data.length && <div className="empty-table">{tUI(query ? 'No promotions match this search.' : 'No promotions yet. Create one for your next special event.')}</div>}</div>

@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Coffee, QrCode, Search, ShoppingBag, X } from 'lucide-react';
 import { CategoryFilterBar, ProductCard } from './common';
 import Cart from './Cart';
 import { parseProductQrValue } from '../utils/productQr';
@@ -144,7 +145,7 @@ export default function PosPage({ app }) {
 
     return <section className="pos-page">
         <div className="pos-layout"><div className="menu-panel">
-            <div className="menu-tools"><div className="pos-search-row"><div className="search-wrap"><span className="search-icon">⌕</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find your favorite...')} aria-label={tUI('Search products')} /></div><button type="button" className="button button-outline pos-scan-button" onClick={openQrScanner} title={tUI('Scan product QR or barcode')} aria-label={tUI('Scan product QR or barcode')}>▦ {tUI('Scan QR')}</button></div>
+            <div className="menu-tools"><div className="pos-search-row"><div className="search-wrap"><Search className="search-icon" size={18} strokeWidth={1.85} aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search...')} aria-label={tUI('Search products')} /></div><button type="button" className="button button-utility pos-scan-button" onClick={openQrScanner} title={tUI('Scan product QR or barcode')} aria-label={tUI('Scan product QR or barcode')}><QrCode size={18} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Scan')}</span></button></div>
                 <CategoryFilterBar
                     categories={categories}
                     categoryRecords={categoryRecords}
@@ -157,18 +158,18 @@ export default function PosPage({ app }) {
                 />
             </div>
             <div className="product-grid">{filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} />)}
-                {!filteredProducts.length && <div className="empty-state"><span>☕</span><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
+                {!filteredProducts.length && <div className="empty-state"><span className="empty-state-icon" aria-hidden="true"><Coffee size={32} strokeWidth={1.75} /></span><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
             </div>
         </div><aside className="order-panel pos-desktop-cart"><Cart app={app} /></aside></div>
         <button className="pos-cart-trigger" type="button" onClick={() => setCartOpen(true)} aria-label={`${tUI('View cart')}, ${cartCount} ${tUI('items')}`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6" /><circle cx="10" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></svg>
-            <span>{tUI('View cart')}</span>
+            <ShoppingBag size={18} strokeWidth={1.9} aria-hidden="true" />
+            <span>{tUI('Cart')}</span>
             <span className="pos-cart-count">{cartCount}</span>
             <strong>{money(total)}</strong>
         </button>
         {cartOpen && <div className="pos-cart-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setCartOpen(false); }}>
             <aside className="pos-cart-sheet order-panel" role="dialog" aria-modal="true" aria-label={tUI('Your order')}>
-                <button className="pos-cart-close" type="button" onClick={() => setCartOpen(false)} aria-label={tUI('Close cart')}>×</button>
+                <button className="pos-cart-close" type="button" onClick={() => setCartOpen(false)} aria-label={tUI('Close cart')}><X size={18} strokeWidth={2} aria-hidden="true" /></button>
                 <Cart app={app} />
             </aside>
         </div>}

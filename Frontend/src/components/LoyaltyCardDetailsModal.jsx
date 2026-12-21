@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, QrCode, Send, X, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 
 const rewardStatusLabels = { available: 'Available', used: 'Used', void: 'Cancelled' };
@@ -55,7 +56,7 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
         <section className="modal-card loyalty-details-card" role="dialog" aria-modal="true" aria-labelledby="loyalty-details-title">
             <div className="modal-heading">
                 <div><span className="eyebrow">{tUI('SAVE POINTS CARD')}</span><h2 id="loyalty-details-title">{details ? details.name : tUI('Loading')}</h2></div>
-                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}>×</button>
+                <button type="button" className="icon-button" onClick={onClose} aria-label={tUI('Close')}><X size={18} strokeWidth={1.85} /></button>
             </div>
             {loading && <p className="promotion-product-empty">{tUI('Loading')}</p>}
             {details && <>
@@ -73,14 +74,14 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
                     const next = details.nextReward;
                     const nextComplete = Boolean(next && (next.isComplete ?? (details.cycleVisits >= next.requiredVisits && details.cycleSpend >= next.requiredSpend)));
                     if (!next) {
-                        return <p className="cart-loyalty-expired" role="alert">⚠ {tUI('This save points card is expired.')}</p>;
+                        return <p className="cart-loyalty-expired" role="alert"><AlertTriangle size={15} strokeWidth={2} />{tUI('This save points card is expired.')}</p>;
                     }
                     return <p className="loyalty-next-reward">{nextComplete
                         ? <>{tUI('Next reward')}: <strong>{next.rewardTitle}</strong> · {tUI('after')} {next.requiredVisits} {tUI('visits')} & {money(next.requiredSpend)}</>
                         : <>{tUI('Cycle')}: <strong>{details.cycleVisits}/{next.requiredVisits}</strong> {tUI('visits')} · <strong>{money(details.cycleSpend)}/{money(next.requiredSpend)}</strong></>}</p>;
                 })()}
                 <div className="loyalty-details-actions">
-                    <button type="button" className="button button-outline" onClick={() => onShowQr(details)}>{tUI('Show QR code')}</button>
+                    <button type="button" className="button button-utility" onClick={() => onShowQr(details)}><QrCode size={18} strokeWidth={1.85} />{tUI('QR')}</button>
                 </div>
                 <h3 className="loyalty-section-title">{tUI('Rewards')}</h3>
                 {details.rewards.length > 0 ? <ul className="loyalty-reward-list">
@@ -93,8 +94,8 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
                                 <small>{tUI(reward.source === 'special_offer' ? 'Special offer' : 'Save points rule')} · {new Date(reward.issuedAt).toLocaleDateString()}{expired ? ` · ${tUI('This promotion is expired.')}` : ''}{reward.notifiedAt ? ` · ${tUI('Sent')}` : ''}{reward.notifyError ? ` · ${reward.notifyError}` : ''}</small>
                             </span>
                             {isAdmin && reward.status === 'available' && !expired && <span className="loyalty-reward-actions">
-                                <button type="button" className="text-button" onClick={() => sendReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Send to Telegram')}</button>
-                                <button type="button" className="text-button danger-text" onClick={() => voidReward(reward)} disabled={busyRewardId === reward.id}>{tUI('Cancel')}</button>
+                                <button type="button" className="text-button" onClick={() => sendReward(reward)} disabled={busyRewardId === reward.id}><Send size={15} strokeWidth={1.85} />{tUI('Send')}</button>
+                                <button type="button" className="text-button danger-text" onClick={() => voidReward(reward)} disabled={busyRewardId === reward.id}><XCircle size={15} strokeWidth={1.85} />{tUI('Cancel')}</button>
                             </span>}
                         </li>;
                     })}

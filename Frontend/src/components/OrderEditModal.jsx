@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Plus, Save, Trash2, X } from 'lucide-react';
 import { api } from '../services/api';
 
 export default function OrderEditModal({ order, products, tUI, money, notify, onSaved, onClose, taxRate }) {
@@ -87,7 +88,7 @@ export default function OrderEditModal({ order, products, tUI, money, notify, on
         <section className="modal-card order-edit-modal" role="dialog" aria-modal="true" aria-labelledby="order-edit-title">
             <div className="modal-heading">
                 <div><span className="eyebrow">{order.invoice}</span><h2 id="order-edit-title">{tUI('Edit order')}</h2></div>
-                <button className="icon-button" type="button" onClick={onClose} aria-label={tUI('Close')}>×</button>
+                <button className="icon-button" type="button" onClick={onClose} aria-label={tUI('Close')}><X size={18} strokeWidth={1.85} /></button>
             </div>
             <form onSubmit={saveOrder}>
                 <div className="form-grid">
@@ -105,7 +106,7 @@ export default function OrderEditModal({ order, products, tUI, money, notify, on
                 </div>
                 <div className="order-edit-items-heading">
                     <strong>{tUI('Order items')}</strong>
-                    <button className="text-button" type="button" onClick={addItem}>＋ {tUI('Add item')}</button>
+                    <button className="text-button" type="button" onClick={addItem}><Plus size={16} strokeWidth={2} />{tUI('Add')}</button>
                 </div>
                 <div className="order-edit-items">
                     {items.map(item => {
@@ -125,7 +126,7 @@ export default function OrderEditModal({ order, products, tUI, money, notify, on
                             <label className="field-label">{tUI('Quantity')}
                                 <input className="text-field" type="number" min="1" max="1000" step="1" value={item.quantity} onChange={event => updateItem(item.rowKey, { quantity: event.target.value })} required />
                             </label>
-                            <button className="icon-button danger-icon order-edit-remove" type="button" onClick={() => setItems(previous => previous.filter(line => line.rowKey !== item.rowKey))} disabled={items.length === 1} aria-label={`${tUI('Remove item')} ${item.name}`}>×</button>
+                            <button className="icon-button danger-icon order-edit-remove" type="button" onClick={() => setItems(previous => previous.filter(line => line.rowKey !== item.rowKey))} disabled={items.length === 1} aria-label={`${tUI('Remove item')} ${item.name}`}><Trash2 size={16} strokeWidth={1.85} /></button>
                         </div>;
                     })}
                     {!items.length && <p className="muted-copy">{tUI('Add at least one product to this order.')}</p>}
@@ -135,7 +136,7 @@ export default function OrderEditModal({ order, products, tUI, money, notify, on
                 <div className="order-edit-total order-edit-grand-total"><span>{tUI('Total')}</span><strong>{money(total)}</strong></div>
                 <div className="modal-actions">
                     <button type="button" className="button button-outline" onClick={onClose}>{tUI('Cancel')}</button>
-                    <button className="button button-primary" disabled={saving}>{tUI(saving ? 'Saving...' : 'Save changes')}</button>
+                    <button className="button button-primary" disabled={saving}><Save size={18} strokeWidth={1.85} />{tUI(saving ? 'Saving...' : 'Save')}</button>
                 </div>
             </form>
         </section>

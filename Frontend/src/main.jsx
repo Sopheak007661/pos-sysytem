@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+    BarChart3, Calculator, ChevronDown, ChevronLeft, ChevronRight, Globe, History,
+    LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, ReceiptText,
+    Star, Store, Tags, Unlock, Users
+} from 'lucide-react';
 import AuthPage from './components/AuthPage';
 import CategoriesPage from './components/CategoriesPage';
 import DashboardPage from './components/DashboardPage';
@@ -697,6 +702,35 @@ Object.assign(km, {
     'This promotion is expired.': 'ប្រូម៉ូសិននេះបានផុតកំណត់ហើយ។',
     'This save points card is expired.': 'កាតសន្សំពិន្ទុនេះបានផុតកំណត់ហើយ។',
     'Save points condition is not complete yet.': 'លក្ខខណ្ឌសន្សំពិន្ទុមិនទាន់គ្រប់គ្រាន់នៅឡើយទេ។',
+    'Pay': 'ទូទាត់',
+    'Processing...': 'កំពុងដំណើរការ...',
+    'Print': 'បោះពុម្ព',
+    'Summary': 'សង្ខេប',
+    'Export': 'នាំចេញ',
+    'Scan': 'ស្កេន',
+    'Search...': 'ស្វែងរក...',
+    'Add': 'បន្ថែម',
+    'Save': 'រក្សាទុក',
+    'Clear': 'សម្អាត',
+    'Cart': 'កន្ត្រក',
+    'Empty cart': 'កន្ត្រកទទេ',
+    'Code / phone': 'កូដ / លេខទូរស័ព្ទ',
+    'Invoice': 'វិក្កយបត្រ',
+    'Done': 'រួចរាល់',
+    'New Order': 'បញ្ជាទិញថ្មី',
+    'Open Menu': 'បើកម៉ឺនុយ',
+    'Copy Link': 'ចម្លងតំណ',
+    'Telegram Bot': 'Telegram Bot',
+    'Send Offer': 'ផ្ញើប្រូម៉ូសិន',
+    'New Card': 'កាតថ្មី',
+    'New Rule': 'លក្ខខណ្ឌថ្មី',
+    'New Promo': 'ប្រូម៉ូសិនថ្មី',
+    'New Cashier': 'អ្នកគិតលុយថ្មី',
+    'New Category': 'ប្រភេទថ្មី',
+    'Download': 'ទាញយក',
+    'Sync': 'ធ្វើសមកាលកម្ម',
+    'Check': 'ពិនិត្យ',
+    'POS': 'ចំណុចលក់',
     'Show QR code': 'បង្ហាញ QR កូដ',
     'Print card': 'បោះពុម្ពកាត',
     'Record a visit': 'កត់ត្រាការមកទិញ',
@@ -1737,11 +1771,25 @@ function App() {
 
     if (!currentUser) return <AuthPage app={componentApp} />;
 
-    const navItems = [['dashboard', 'Dashboard', '▥', true], ['pos', 'Point of sale', '▦', false], ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', '◷', false], ['loyalty', 'Save points', '★', false], ['orders', 'Order history', '▤', false], ['shift-history', 'Shift history', '◴', true], ['products', 'Products', '◇', true], ['categories', 'Categories', '▧', true], ['promotions', 'Promotions', '％', true], ['users', 'Cashier accounts', '♙', true], ['tax', 'Manage tax', '∕', true], ['reports', 'Reports', '▥', true], ['online', 'Online orders', '↗', false]];
+    const navItems = [
+        ['dashboard', 'Dashboard', LayoutDashboard, true],
+        ['pos', 'Point of sale', Store, false],
+        ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', shiftIsOpen ? Lock : Unlock, false],
+        ['loyalty', 'Save points', Star, false],
+        ['orders', 'Order history', ReceiptText, false],
+        ['shift-history', 'Shift history', History, true],
+        ['products', 'Products', Package, true],
+        ['categories', 'Categories', Tags, true],
+        ['promotions', 'Promotions', Percent, true],
+        ['users', 'Cashier accounts', Users, true],
+        ['tax', 'Manage tax', Calculator, true],
+        ['reports', 'Reports', BarChart3, true],
+        ['online', 'Online orders', Globe, false]
+    ];
     const adminNavGroups = [
-        { key: 'sales', label: 'Sales & history', icon: '▤', items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'online'] },
-        { key: 'menu', label: 'Menu management', icon: '◇', items: ['products', 'categories', 'promotions'] },
-        { key: 'team', label: 'Team & settings', icon: '♙', items: ['users', 'tax'] }
+        { key: 'sales', label: 'Sales & history', Icon: ReceiptText, items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'online'] },
+        { key: 'menu', label: 'Menu management', Icon: Package, items: ['products', 'categories', 'promotions'] },
+        { key: 'team', label: 'Team & settings', Icon: Users, items: ['users', 'tax'] }
     ];
     const titles = { dashboard: 'Dashboard', pos: 'Point of sale', loyalty: 'Save points', orders: 'Order history', 'shift-history': 'Shift history', products: 'Products', categories: 'Categories', promotions: 'Promotions', users: 'Cashier accounts', tax: 'Manage tax', reports: 'Reports', online: 'Online orders' };
     const pages = {
@@ -1758,25 +1806,28 @@ function App() {
         'shift-history': () => <ShiftHistoryPage app={componentApp} />,
         online: () => <OnlinePage app={componentApp} />
     };
-    function renderNavItem([key, label, icon]) {
-        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : setActiveView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
+    function renderNavItem([key, label, Icon]) {
+        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : setActiveView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
     }
     return <div className="app-shell">
         {notice && <div className="toast-message" role="status">{tUI(notice)}</div>}
         <aside className={`sidebar${sidebarExpanded ? '' : ' sidebar-compact'}${mobileMenuOpen ? ' sidebar-open' : ''}`}>
-            <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}><span aria-hidden="true">{sidebarExpanded ? '‹' : '›'}</span></button></div>
+            <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}>{sidebarExpanded ? <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />}</button></div>
             <div className="sidebar-menu"><div className="sidebar-label">{tUI('WORKSPACE')}</div><nav className="side-nav" aria-label={tUI('Main navigation')}>
                 {isAdmin ? <>
                     {renderNavItem(navItems.find(([key]) => key === 'pos'))}
                     {renderNavItem(navItems.find(([key]) => key === 'shift'))}
-                    {adminNavGroups.map(group => <div className="nav-group" key={group.key}>
-                        <button type="button" className={`nav-group-button${group.items.includes(view) ? ' contains-active' : ''}`} onClick={() => setExpandedAdminGroup(expandedAdminGroup === group.key ? '' : group.key)} title={tUI(group.label)} aria-expanded={expandedAdminGroup === group.key} aria-controls={`nav-group-${group.key}`}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-label">{tUI(group.label)}</span><span className="nav-group-chevron" aria-hidden="true">{expandedAdminGroup === group.key ? '⌄' : '›'}</span></button>
-                        {expandedAdminGroup === group.key && <div className="nav-group-items" id={`nav-group-${group.key}`}>{group.items.map(key => renderNavItem(navItems.find(([itemKey]) => itemKey === key)))}</div>}
-                    </div>)}
+                    {adminNavGroups.map(group => {
+                        const GroupIcon = group.Icon;
+                        return <div className="nav-group" key={group.key}>
+                            <button type="button" className={`nav-group-button${group.items.includes(view) ? ' contains-active' : ''}`} onClick={() => setExpandedAdminGroup(expandedAdminGroup === group.key ? '' : group.key)} title={tUI(group.label)} aria-expanded={expandedAdminGroup === group.key} aria-controls={`nav-group-${group.key}`}><span className="nav-icon" aria-hidden="true"><GroupIcon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(group.label)}</span><span className="nav-group-chevron" aria-hidden="true">{expandedAdminGroup === group.key ? <ChevronDown size={16} strokeWidth={2} /> : <ChevronRight size={16} strokeWidth={2} />}</span></button>
+                            {expandedAdminGroup === group.key && <div className="nav-group-items" id={`nav-group-${group.key}`}>{group.items.map(key => renderNavItem(navItems.find(([itemKey]) => itemKey === key)))}</div>}
+                        </div>;
+                    })}
                 </> : navItems.filter(([, , , admin]) => !admin).map(renderNavItem)}
-            </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button className="icon-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}>✎</button><button className="icon-button logout-button" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}>↪</button></div></div></aside>
+            </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
         {mobileMenuOpen && <div className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} />}
-        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}>☰</button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label">{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>}<div className="topbar-shift-status" title={tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} /><div><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <small>{tUI('Started')} {new Date(openShift.openedAt).toLocaleTimeString()}</small>}</div></div><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label">{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>}<div className="topbar-shift-status" title={tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} /><div><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <small>{tUI('Started')} {new Date(openShift.openedAt).toLocaleTimeString()}</small>}</div></div><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
         <Modals app={componentApp} />
     </div>;
 }

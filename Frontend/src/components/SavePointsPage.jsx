@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Check, Clock, DollarSign, FileText, Gift, Plus, QrCode, RefreshCw, Save, Search, Send, Star, X } from 'lucide-react';
 import { api } from '../services/api';
 import { DeleteIcon, EditIcon } from './common';
 import Pagination from './Pagination';
@@ -41,25 +42,25 @@ function LoyaltyAdminSummary({ summary, tUI, money, onOpenCard, customersPage, v
     return <>
         <div className="metric-grid metric-grid-compact">
             <article className="metric-card">
-                <span className="metric-icon metric-peach">★</span>
+                <span className="metric-icon metric-peach"><Star size={19} strokeWidth={1.85} /></span>
                 <span className="metric-label">{tUI('SAVE POINTS CUSTOMERS')}</span>
                 <strong>{summary.customerCount}</strong>
                 <small>{summary.customersWithVisits} {tUI('with visits')}</small>
             </article>
             <article className="metric-card">
-                <span className="metric-icon metric-green">◷</span>
+                <span className="metric-icon metric-green"><Clock size={19} strokeWidth={1.85} /></span>
                 <span className="metric-label">{tUI('TOTAL VISITS')}</span>
                 <strong>{summary.totalVisits}</strong>
                 <small>{summary.visitsToday} {tUI('visits today')}</small>
             </article>
             <article className="metric-card">
-                <span className="metric-icon metric-blue">＄</span>
+                <span className="metric-icon metric-blue"><DollarSign size={19} strokeWidth={1.85} /></span>
                 <span className="metric-label">{tUI('CUSTOMER SPENDING')}</span>
                 <strong>{money(summary.totalSpent)}</strong>
                 <small>{money(summary.spendToday)} {tUI('today')}</small>
             </article>
             <article className="metric-card">
-                <span className="metric-icon metric-lilac">✦</span>
+                <span className="metric-icon metric-lilac"><Gift size={19} strokeWidth={1.85} /></span>
                 <span className="metric-label">{tUI('REWARDS & DISCOUNTS')}</span>
                 <strong>{summary.rewardsAvailable}</strong>
                 <small>{summary.rewardsUsed} {tUI('used')} · {money(summary.rewardDiscountTotal)} {tUI('saved')}</small>
@@ -110,9 +111,8 @@ function LoyaltyRulesSection({ rules, botConfigured, usingDedicatedBot, botUsern
             <div className="card-heading">
                 <div>
                     <h2>{tUI('Save points reward rules')}</h2>
-                    <p>{tUI('Configure visits and spending needed for a discount or free product.')}</p>
                 </div>
-                <button type="button" className="button button-primary" onClick={onAddRule}>＋ {tUI('Add rule')}</button>
+                <button type="button" className="button button-primary" onClick={onAddRule}><Plus size={18} strokeWidth={2} />{tUI('New Rule')}</button>
             </div>
             <div className="table-scroll">
                 <table className="data-table">
@@ -142,17 +142,15 @@ function LoyaltyRulesSection({ rules, botConfigured, usingDedicatedBot, botUsern
                 </div>
                 <span className={`availability-toggle${botConfigured ? ' is-available' : ''}`}>{tUI(botConfigured ? 'Configured' : 'Not configured')}</span>
             </div>
-            <p>{tUI('Customers receive automatic Telegram messages when they earn a reward or when you send a special offer.')}</p>
-            {botConfigured && !usingDedicatedBot && <p className="promotion-hint">{tUI('Currently using the System Health monitor bot. Paste a dedicated Save Points bot token from @BotFather if you want a separate bot.')}</p>}
-            {botStatus && <p className="promotion-hint">@{botStatus.botUsername || botUsername}{botStatus.webhookActive ? ` · ${tUI('Webhook active on another service — sync is disabled until you use a bot without a webhook.')}` : ` · ${tUI('Ready for auto-messaging and chat sync.')}`}</p>}
+            {botStatus && <p className="promotion-hint">@{botStatus.botUsername || botUsername}{botStatus.webhookActive ? ` · ${tUI('Webhook active on another service — sync is disabled until you use a bot without a webhook.')}` : ` · ${tUI('Ready')}`}</p>}
             <form onSubmit={onSaveBot} className="loyalty-bot-form">
                 <label className="field-label">{tUI('Loyalty bot token')}
                     <input className="text-field" type="password" value={botToken} onChange={event => setBotToken(event.target.value)} placeholder={tUI(botConfigured ? 'Leave blank to keep saved token' : 'Paste Telegram bot token')} autoComplete="off" />
                 </label>
                 <div className="loyalty-bot-actions">
-                    <button className="button button-dark" disabled={savingBot || !botToken.trim()}>{tUI(savingBot ? 'Saving...' : 'Save bot token')}</button>
-                    <button type="button" className="button button-outline" onClick={onTestBot} disabled={testingBot || !botConfigured}>{tUI(testingBot ? 'Checking...' : 'Check bot')}</button>
-                    <button type="button" className="button button-outline" onClick={onSyncBot} disabled={syncingBot || !botConfigured}>{tUI(syncingBot ? 'Syncing...' : 'Sync Telegram chats')}</button>
+                    <button className="button button-primary" disabled={savingBot || !botToken.trim()}><Save size={18} strokeWidth={1.85} />{tUI(savingBot ? 'Saving...' : 'Save')}</button>
+                    <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
+                    <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
                 </div>
             </form>
         </section>
@@ -402,12 +400,10 @@ export default function SavePointsPage({ app }) {
 
     return <section className="loyalty-page">
         <div className="page-heading page-heading-row">
-            <div>
-                <p>{tUI('Create customer QR cards, scan visits and spending, manage discount rules, and send special offers on Telegram.')}</p>
-            </div>
+            <div />
             <div className="dashboard-actions">
-                {isAdmin && <button type="button" className="button button-outline" onClick={() => setCampaignOpen(true)}>✦ {tUI('Send special offer')}</button>}
-                <button type="button" className="button button-primary" onClick={() => setCardModal({})}>＋ {tUI('New save points card')}</button>
+                {isAdmin && <button type="button" className="button button-utility" onClick={() => setCampaignOpen(true)}><Send size={18} strokeWidth={1.85} />{tUI('Send Offer')}</button>}
+                <button type="button" className="button button-primary" onClick={() => setCardModal({})}><Plus size={18} strokeWidth={2} />{tUI('New Card')}</button>
             </div>
         </div>
 
@@ -457,8 +453,8 @@ export default function SavePointsPage({ app }) {
 
         <div className="admin-toolbar loyalty-toolbar">
             <div className="search-wrap admin-search">
-                <span className="search-icon">⌕</span>
-                <input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search customer name, phone or card code...')} aria-label={tUI('Search customer name, phone or card code...')} />
+                <Search className="search-icon" size={18} strokeWidth={1.85} />
+                <input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search...')} aria-label={tUI('Search...')} />
             </div>
             <div className="loyalty-filter-controls">
                 <select className="text-field" value={filterMode} onChange={event => { setFilterMode(event.target.value); setPage(1); }} aria-label={tUI('Filter customers')}>
@@ -480,8 +476,8 @@ export default function SavePointsPage({ app }) {
         {isAdmin && selectedCards.length > 0 && <div className="loyalty-selection-bar">
             <span><strong>{selectedCards.length}</strong> {tUI('customers selected')}</span>
             <div className="row-actions">
-                <button type="button" className="button button-primary" onClick={() => setCampaignOpen(true)}>✦ {tUI('Send offer to selected')}</button>
-                <button type="button" className="button button-outline" onClick={() => setSelectedCards([])}>{tUI('Clear selection')}</button>
+                <button type="button" className="button button-primary" onClick={() => setCampaignOpen(true)}><Send size={18} strokeWidth={1.85} />{tUI('Send Offer')}</button>
+                <button type="button" className="button button-danger-soft" onClick={() => setSelectedCards([])}><X size={18} strokeWidth={1.85} />{tUI('Clear')}</button>
             </div>
         </div>}
 
@@ -540,8 +536,8 @@ export default function SavePointsPage({ app }) {
                             <td>{card.lastVisitAt ? new Date(card.lastVisitAt).toLocaleDateString() : '—'}</td>
                             <td className="no-print">
                                 <div className="row-actions">
-                                    <button type="button" className="text-button" onClick={() => setDetailsCardId(card.id)}>{tUI('Details')}</button>
-                                    <button type="button" className="text-button" onClick={() => setQrCard(card)}>{tUI('QR')}</button>
+                                    <button type="button" className="text-button" onClick={() => setDetailsCardId(card.id)}><FileText size={16} strokeWidth={1.85} />{tUI('Details')}</button>
+                                    <button type="button" className="text-button" onClick={() => setQrCard(card)}><QrCode size={16} strokeWidth={1.85} />{tUI('QR')}</button>
                                     {isAdmin && <>
                                         <button type="button" className="icon-button" title={tUI('Edit card')} aria-label={`${tUI('Edit card')} ${card.name}`} onClick={() => setCardModal(card)}><EditIcon /></button>
                                         <button type="button" className="icon-button danger-icon" title={tUI('Delete card')} aria-label={`${tUI('Delete card')} ${card.name}`} onClick={() => deleteCard(card)}><DeleteIcon /></button>

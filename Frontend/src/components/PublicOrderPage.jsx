@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, Clock, ExternalLink, FileText, History, Printer, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { CategoryFilterBar, Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
 import Cart from './Cart';
 
@@ -109,11 +110,7 @@ export default function PublicOrderPage({ app }) {
                     aria-label={`${tUI('Order history')} (${orderHistory.length})`}
                     title={tUI('Order history')}
                 >
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                        <path d="M3 3v5h5" />
-                        <path d="M12 7v5l3 2" />
-                    </svg>
+                    <History size={19} strokeWidth={1.85} aria-hidden="true" />
                     {orderHistory.length > 0 && <span className="customer-history-badge">{orderHistory.length}</span>}
                 </button>
                 {!onlineConfirmation && <button
@@ -123,40 +120,34 @@ export default function PublicOrderPage({ app }) {
                     aria-label={`${tUI('Your order')} (${cartCount})`}
                     title={tUI('Your order')}
                 >
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.5L21.5 7H6.2" />
-                        <circle cx="10" cy="19.5" r="1.4" />
-                        <circle cx="18" cy="19.5" r="1.4" />
-                    </svg>
+                    <ShoppingBag size={19} strokeWidth={1.85} aria-hidden="true" />
                     {cartCount > 0 && <span className="customer-cart-badge">{cartCount}</span>}
                 </button>}
             </div>
         </header>
         {onlineConfirmation
             ? <section className="customer-order-success no-print">
-                <span className="success-mark">✓</span>
+                <span className="success-mark" aria-hidden="true"><CheckCircle2 size={32} strokeWidth={1.85} /></span>
                 <span className="eyebrow">{tUI('ORDER RECEIVED')}</span>
                 <h1>{language === 'km' ? `សូមអរគុណ, ${onlineConfirmation.customerName}!` : `Thanks, ${onlineConfirmation.customerName}!`}</h1>
-                <p>{onlineConfirmation.invoice ? <><strong>{onlineConfirmation.invoice}</strong> {tUI('has been sent to the cafe.')}</> : tUI('has been sent to the cafe.')}</p>
+                <p>{onlineConfirmation.invoice ? <strong>{onlineConfirmation.invoice}</strong> : null}</p>
                 {botUrl ? <>
-                    <p className="muted-copy">{tUI('Tap below to open our Telegram bot and receive your invoice.')}</p>
                     <div className="customer-success-actions">
-                        <a className="button button-primary" href={botUrl} target="_blank" rel="noreferrer">{tUI('Open our Telegram bot')} ↗</a>
-                        <button type="button" className="button button-outline" onClick={() => setSelectedInvoice(onlineConfirmation)}>{tUI('View invoice')}</button>
+                        <a className="button button-primary" href={botUrl} target="_blank" rel="noreferrer"><ExternalLink size={17} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Telegram Bot')}</span></a>
+                        <button type="button" className="button button-utility" onClick={() => setSelectedInvoice(onlineConfirmation)}><FileText size={17} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Invoice')}</span></button>
                     </div>
                 </> : <>
-                    <p className="muted-copy">{tUI('Telegram bot username is not configured yet.')}</p>
                     <div className="customer-success-actions">
-                        <button type="button" className="button button-primary" onClick={() => setSelectedInvoice(onlineConfirmation)}>{tUI('View invoice')}</button>
+                        <button type="button" className="button button-primary" onClick={() => setSelectedInvoice(onlineConfirmation)}><FileText size={17} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Invoice')}</span></button>
                     </div>
                 </>}
-                <a className="text-button customer-back-link" href="?order=online">{tUI('Place another order')}</a>
+                <a className="text-button customer-back-link" href="?order=online">{tUI('New Order')}</a>
             </section>
             : <section className="customer-order-content no-print">
                 <div className="menu-tools customer-menu-tools">
                     <div className="search-wrap">
-                        <span className="search-icon" aria-hidden="true">⌕</span>
-                        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find your favorite...')} aria-label={tUI('Search products')} />
+                        <Search className="search-icon" size={18} strokeWidth={1.85} aria-hidden="true" />
+                        <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search...')} aria-label={tUI('Search products')} />
                     </div>
                     <CategoryFilterBar
                         categories={categories}
@@ -175,22 +166,19 @@ export default function PublicOrderPage({ app }) {
                 </div>
                 {cartOpen && <div className="customer-cart-backdrop" role="dialog" aria-modal="true" aria-label={tUI('Your order')} onClick={() => setCartOpen(false)}>
                     <aside className="order-panel customer-cart-drawer" onClick={event => event.stopPropagation()}>
-                        <button type="button" className="customer-cart-close" onClick={() => setCartOpen(false)} aria-label={tUI('Close')}>×</button>
+                        <button type="button" className="customer-cart-close" onClick={() => setCartOpen(false)} aria-label={tUI('Close')}><X size={18} strokeWidth={2} aria-hidden="true" /></button>
                         <Cart app={app} customer />
                     </aside>
                 </div>}
             </section>}
         {historyOpen && <div className="customer-cart-backdrop no-print" role="dialog" aria-modal="true" aria-label={tUI('Order history')} onClick={() => setHistoryOpen(false)}>
             <aside className="order-panel customer-cart-drawer customer-history-drawer" onClick={event => event.stopPropagation()}>
-                <button type="button" className="customer-cart-close" onClick={() => setHistoryOpen(false)} aria-label={tUI('Close')}>×</button>
+                <button type="button" className="customer-cart-close" onClick={() => setHistoryOpen(false)} aria-label={tUI('Close')}><X size={18} strokeWidth={2} aria-hidden="true" /></button>
                 <div className="order-panel-head">
-                    <div>
-                        <span className="eyebrow">{tUI('Order history')}</span>
-                        <h2>{tUI('Your past orders')}</h2>
-                    </div>
+                    <h2>{tUI('Order history')}</h2>
                     {orderHistory.length > 0 && <div className="order-panel-head-actions">
-                        <button type="button" className="cart-clear-button" onClick={clearOrderHistory} aria-label={tUI('Clear history')} title={tUI('Clear history')}>
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+                        <button type="button" className="cart-clear-button button-danger-soft" onClick={clearOrderHistory} aria-label={tUI('Clear')} title={tUI('Clear')}>
+                            <Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />
                         </button>
                     </div>}
                 </div>
@@ -205,20 +193,19 @@ export default function PublicOrderPage({ app }) {
                             <small className="customer-history-date">{formatOrderDate(order.createdAt)}</small>
                             <div className="customer-history-summary">
                                 <span>{itemTotal} {tUI('items')} · {order.items.slice(0, 2).map(item => `${item.quantity}× ${translate(item.name)}`).join(', ')}{order.items.length > 2 ? '…' : ''}</span>
-                                <span className="customer-history-view">{tUI('View invoice')} →</span>
+                                <span className="customer-history-view icon-text-inline"><span>{tUI('Invoice')}</span><ArrowRight size={13} strokeWidth={2} aria-hidden="true" /></span>
                             </div>
                         </button>;
                     })}
                 </div> : <div className="cart-empty">
-                    <span className="empty-cup">◷</span>
+                    <span className="empty-cup" aria-hidden="true"><Clock size={26} strokeWidth={1.75} /></span>
                     <strong>{tUI('No orders yet')}</strong>
-                    <p>{tUI('Orders placed on this device will appear here.')}</p>
                 </div>}
             </aside>
         </div>}
         {selectedInvoice && <div className="modal-backdrop receipt-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedInvoice(null); }}>
             <section className="receipt-card" role="dialog" aria-modal="true" aria-label={tUI('Order invoice')}>
-                <div className="receipt-top"><Logo /><button type="button" className="icon-button no-print" onClick={() => setSelectedInvoice(null)} aria-label={tUI('Close')}>×</button></div>
+                <div className="receipt-top"><Logo /><button type="button" className="icon-button no-print" onClick={() => setSelectedInvoice(null)} aria-label={tUI('Close')}><X size={18} strokeWidth={2} aria-hidden="true" /></button></div>
                 <div className="receipt-title">
                     <span className="eyebrow">{tUI('Order invoice')}</span>
                     <h2>{selectedInvoice.invoice}</h2>
@@ -231,7 +218,7 @@ export default function PublicOrderPage({ app }) {
                 </div>
                 <div className="receipt-lines">
                     {selectedInvoice.items.map((item, index) => <div className="receipt-line" key={item.orderItemId ?? `${item.id || item.name}-${index}`}>
-                        <span>{item.quantity} × {translate(item.name)}{item.promotionName && <small className="receipt-promotion-note">{item.promotionName} · {item.discountPercent}% {tUI('OFF')}</small>}</span>
+                        <span>{item.quantity} × {translate(item.name)}{item.promotionName && <small className="receipt-promotion-note">{item.promotionName} · -{item.discountPercent}%</small>}</span>
                         <strong>{money(Number(item.price) * Number(item.quantity))}</strong>
                     </div>)}
                 </div>
@@ -240,10 +227,10 @@ export default function PublicOrderPage({ app }) {
                     <div><span>{tUI('Tax')} ({taxRate}%)</span><span>{money(selectedInvoice.tax)}</span></div>
                     <div className="receipt-total"><strong>{tUI('Total')}</strong><strong>{money(selectedInvoice.total)}</strong></div>
                 </div>
-                <div className="receipt-footer">{tUI(selectedInvoice.paymentMethod || 'Pay at cafe')}<br />{tUI('Made with care')}</div>
+                <div className="receipt-footer">{tUI(selectedInvoice.paymentMethod || 'Pay at cafe')}</div>
                 <div className="customer-invoice-actions no-print">
-                    {selectedInvoiceBotUrl && <a className="button button-primary button-wide" href={selectedInvoiceBotUrl} target="_blank" rel="noreferrer">{tUI('Open our Telegram bot')} ↗</a>}
-                    <button type="button" className="button button-outline button-wide" onClick={() => window.print()}>{tUI('Print receipt')}</button>
+                    {selectedInvoiceBotUrl && <a className="button button-primary button-wide" href={selectedInvoiceBotUrl} target="_blank" rel="noreferrer"><ExternalLink size={17} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Telegram Bot')}</span></a>}
+                    <button type="button" className="button button-utility button-wide" onClick={() => window.print()}><Printer size={17} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Print')}</span></button>
                 </div>
             </section>
         </div>}

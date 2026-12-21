@@ -1,32 +1,35 @@
 import React from 'react';
+import { CheckCircle2, Package, XCircle } from 'lucide-react';
 
 export default function ProductAvailabilityDashboard({ summary, availability, onAvailabilityChange, onCategorySelect, tUI, children }) {
     const availablePercent = summary.total ? Math.round(summary.available / summary.total * 100) : 0;
     const soldOutPercent = summary.total ? Math.round(summary.soldOut / summary.total * 100) : 0;
     const metrics = [
-        { filter: 'all', label: 'TOTAL PRODUCTS', value: summary.total, detail: 'All menu products', icon: '▦', color: 'metric-peach' },
-        { filter: 'available', label: 'AVAILABLE', value: summary.available, detail: 'Can be sold', icon: '✓', color: 'metric-green' },
-        { filter: 'sold-out', label: 'SOLD OUT', value: summary.soldOut, detail: 'Unavailable to order', icon: '×', color: 'metric-lilac' }
+        { filter: 'all', label: 'TOTAL PRODUCTS', value: summary.total, Icon: Package, color: 'metric-blue' },
+        { filter: 'available', label: 'AVAILABLE', value: summary.available, Icon: CheckCircle2, color: 'metric-green' },
+        { filter: 'sold-out', label: 'SOLD OUT', value: summary.soldOut, Icon: XCircle, color: 'metric-amber' }
     ];
 
     return <section className="product-availability-dashboard" aria-label={tUI('Product availability dashboard')}>
         <div className="metric-grid product-metric-grid">
-            {metrics.map(metric => <button
-                type="button"
-                key={metric.filter}
-                className={`metric-card product-metric-card${availability === metric.filter ? ' is-selected' : ''}`}
-                onClick={() => onAvailabilityChange(metric.filter)}
-                aria-pressed={availability === metric.filter}
-            >
-                <span className={`metric-icon ${metric.color}`}>{metric.icon}</span>
-                <span className="metric-label">{tUI(metric.label)}</span>
-                <strong>{metric.value}</strong>
-                <small>{tUI(metric.detail)}</small>
-            </button>)}
+            {metrics.map(metric => {
+                const Icon = metric.Icon;
+                return <button
+                    type="button"
+                    key={metric.filter}
+                    className={`metric-card product-metric-card${availability === metric.filter ? ' is-selected' : ''}`}
+                    onClick={() => onAvailabilityChange(metric.filter)}
+                    aria-pressed={availability === metric.filter}
+                >
+                    <span className={`metric-icon ${metric.color}`}><Icon size={19} strokeWidth={1.85} /></span>
+                    <span className="metric-label">{tUI(metric.label)}</span>
+                    <strong>{metric.value}</strong>
+                </button>;
+            })}
         </div>
         {children}
         <article className="chart-card inventory-chart">
-            <div className="card-heading"><div><h2>{tUI('Availability breakdown')}</h2><p>{tUI('Share of products in the menu')}</p></div></div>
+            <div className="card-heading"><div><h2>{tUI('Availability breakdown')}</h2></div></div>
             <div className="inventory-chart-rows">
                 <div className="inventory-chart-row">
                     <div className="inventory-chart-label"><strong>{tUI('Available')}</strong><span>{summary.available} · {availablePercent}%</span></div>

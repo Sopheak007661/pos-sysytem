@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Save, Search, X } from 'lucide-react';
 import { api, setBilingualSearchParams } from '../services/api';
 import Pagination from './Pagination';
 
@@ -73,7 +74,7 @@ export default function PromotionModal({ promotion, tUI, money, notify, bilingua
         <section className="modal-card promotion-modal" role="dialog" aria-modal="true" aria-labelledby="promotion-modal-title">
             <div className="modal-heading">
                 <div><span className="eyebrow">{tUI('SPECIAL OFFERS')}</span><h2 id="promotion-modal-title">{tUI(promotion ? 'Edit promotion' : 'Create promotion')}</h2></div>
-                <button type="button" className="icon-button" onClick={onClose} disabled={saving} aria-label={tUI('Close')}>×</button>
+                <button type="button" className="icon-button" onClick={onClose} disabled={saving} aria-label={tUI('Close')}><X size={18} strokeWidth={1.85} /></button>
             </div>
             <form onSubmit={savePromotion}>
                 <div className="form-grid">
@@ -81,12 +82,11 @@ export default function PromotionModal({ promotion, tUI, money, notify, bilingua
                     <label className="field-label">{tUI('Discount percentage')}<input className="text-field" type="number" value={discountPercent} onChange={event => setDiscountPercent(event.target.value)} min="0.01" max="100" step="0.01" required /></label>
                     <label className="checkbox-label promotion-active-field"><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} /> {tUI('Promotion is active')}</label>
                 </div>
-                <p className="promotion-hint">{tUI('Active promotions apply immediately and continue until disabled. Each product can have only one active promotion.')}</p>
                 <div className="promotion-product-heading">
                     <strong>{tUI('Choose products')}</strong>
                     <span>{selectedProducts.length} {tUI('selected')}</span>
                 </div>
-                <div className="search-wrap promotion-search"><span className="search-icon">⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search products...')} /></div>
+                <div className="search-wrap promotion-search"><Search className="search-icon" size={18} strokeWidth={1.85} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Search...')} /></div>
                 <div className="promotion-product-list">
                     {productData.data.map(product => <label className="promotion-product-option" key={product.id}>
                         <input type="checkbox" checked={selectedProducts.some(item => item.id === product.id)} onChange={event => selectProduct(product, event.target.checked)} />
@@ -98,12 +98,12 @@ export default function PromotionModal({ promotion, tUI, money, notify, bilingua
                 <Pagination page={productData.current_page} lastPage={productData.last_page} total={productData.total} from={productData.from} to={productData.to} onPageChange={setProductPage} tUI={tUI} />
                 {selectedProducts.length > 0 && <div className="promotion-selected-products">
                     {selectedProducts.map(product => <span className="promotion-selected-product" key={product.id}>
-                        {product.name}<button type="button" onClick={() => selectProduct(product, false)} disabled={saving} aria-label={`${tUI('Remove')} ${product.name}`}>×</button>
+                        {product.name}<button type="button" onClick={() => selectProduct(product, false)} disabled={saving} aria-label={`${tUI('Remove')} ${product.name}`}><X size={14} strokeWidth={2} /></button>
                     </span>)}
                 </div>}
                 <div className="modal-actions">
                     <button type="button" className="button button-outline" onClick={onClose} disabled={saving}>{tUI('Cancel')}</button>
-                    <button className="button button-primary" disabled={saving || loadingProducts}>{tUI(saving ? 'Saving...' : 'Save promotion')}</button>
+                    <button className="button button-primary" disabled={saving || loadingProducts}><Save size={18} strokeWidth={1.85} />{tUI(saving ? 'Saving...' : 'Save')}</button>
                 </div>
             </form>
         </section>

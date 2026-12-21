@@ -1,14 +1,13 @@
 import React from 'react';
+import { Coins, Percent, Save } from 'lucide-react';
 
 export default function TaxPage({ app }) {
     const { tUI, settings, updateTaxRate, updateExchangeRate } = app;
 
     return <section>
-        <div className="page-heading">
-            <p>{tUI('Manage sales tax and the USD to KHR display rate.')}</p>
-        </div>
         <div className="online-grid">
             <div className="online-card tax-settings-card">
+                <span className="online-icon"><Percent size={20} strokeWidth={1.85} /></span>
                 <span className="eyebrow">{tUI('TAX RATE')}</span>
                 <h2>{tUI('Sales tax')}</h2>
                 <form onSubmit={updateTaxRate}>
@@ -19,13 +18,13 @@ export default function TaxPage({ app }) {
                             <span>%</span>
                         </div>
                     </label>
-                    <button className="button button-dark">{tUI('Save tax rate')}</button>
+                    <button className="button button-primary"><Save size={18} strokeWidth={1.85} />{tUI('Save')}</button>
                 </form>
             </div>
             <div className="online-card tax-settings-card">
+                <span className="online-icon"><Coins size={20} strokeWidth={1.85} /></span>
                 <span className="eyebrow">{tUI('CURRENCY')}</span>
-                <h2>{tUI('USD to KHR exchange rate')}</h2>
-                <p>{tUI('Set how many Khmer riel equal one US dollar. This rate controls KHR price displays.')}</p>
+                <h2>{tUI('USD / KHR')}</h2>
                 <form onSubmit={updateExchangeRate}>
                     <label className="field-label">
                         {tUI('KHR per 1 USD')}
@@ -34,7 +33,7 @@ export default function TaxPage({ app }) {
                             <span>៛</span>
                         </div>
                     </label>
-                    <button className="button button-dark">{tUI('Save exchange rate')}</button>
+                    <button className="button button-primary"><Save size={18} strokeWidth={1.85} />{tUI('Save')}</button>
                 </form>
             </div>
         </div>

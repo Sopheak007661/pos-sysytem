@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AlertTriangle, CheckCircle2, Gift, Minus, Plus, QrCode, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { assetUrl } from '../services/api';
 import LoyaltyCardModal from './LoyaltyCardModal';
 import LoyaltyCardQrModal from './LoyaltyCardQrModal';
@@ -52,11 +53,11 @@ export default function Cart({ app, customer = false }) {
     }
 
     return <>
-        <div className="order-panel-head"><h2>{tUI('YOUR ORDER')}</h2><div className="order-panel-head-actions">{cart.length > 0 && <button type="button" className="cart-clear-button" onClick={clearCart} disabled={orderPending} aria-label={tUI('Clear all')} title={tUI('Clear all')}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>}<span className="item-count">{cartCount}</span></div></div>
+        <div className="order-panel-head"><h2>{tUI('YOUR ORDER')}</h2><div className="order-panel-head-actions">{cart.length > 0 && <button type="button" className="cart-clear-button button-danger-soft" onClick={clearCart} disabled={orderPending} aria-label={tUI('Clear')} title={tUI('Clear')}><Trash2 size={16} strokeWidth={1.85} aria-hidden="true" /></button>}<span className="item-count">{cartCount}</span></div></div>
         {!customer && <div className="cart-loyalty-box">
             <div className="cart-loyalty-head">
                 <span>{tUI('Save points card')}</span>
-                {!loyaltyCard && <button type="button" className="text-button" onClick={() => setCardModalOpen(true)} disabled={orderPending}>＋ {tUI('New card')}</button>}
+                {!loyaltyCard && <button type="button" className="text-button icon-text-inline" onClick={() => setCardModalOpen(true)} disabled={orderPending}><Plus size={14} strokeWidth={2} aria-hidden="true" /><span>{tUI('New card')}</span></button>}
             </div>
             {loyaltyCard ? (() => {
                 const next = loyaltyCard.nextReward;
@@ -73,18 +74,18 @@ export default function Cart({ app, customer = false }) {
                             <strong>{loyaltyCard.name}</strong>
                             <span>{loyaltyCard.code} · {loyaltyCard.phone}</span>
                             <small>{loyaltyCard.totalVisits} {tUI('visits')} · {money(loyaltyCard.totalSpent)}</small>
-                            {next && <small>{tUI('Cycle')}: {loyaltyCard.cycleVisits}/{next.requiredVisits} · {money(loyaltyCard.cycleSpend)}/{money(next.requiredSpend)}{nextComplete ? ` → ${next.rewardTitle}` : ''}</small>}
+                            {next && <small>{tUI('Cycle')}: {loyaltyCard.cycleVisits}/{next.requiredVisits} · {money(loyaltyCard.cycleSpend)}/{money(next.requiredSpend)}{nextComplete ? ` / ${next.rewardTitle}` : ''}</small>}
                         </div>
                         <div className="cart-loyalty-card-actions">
-                            <button type="button" className="text-button" onClick={() => setQrCard(loyaltyCard)} disabled={orderPending}>{tUI('QR')}</button>
-                            <button type="button" className="icon-button" onClick={clearLoyaltyCard} disabled={orderPending} aria-label={tUI('Remove save points card')} title={tUI('Remove save points card')}>×</button>
+                            <button type="button" className="icon-button" onClick={() => setQrCard(loyaltyCard)} disabled={orderPending} title={tUI('QR')} aria-label={tUI('QR')}><QrCode size={16} strokeWidth={1.85} aria-hidden="true" /></button>
+                            <button type="button" className="icon-button danger-icon" onClick={clearLoyaltyCard} disabled={orderPending} aria-label={tUI('Remove save points card')} title={tUI('Remove save points card')}><X size={16} strokeWidth={2} aria-hidden="true" /></button>
                         </div>
                     </div>
                     {isExpiredCard && <div className="cart-loyalty-expired" role="alert">
-                        ⚠ {tUI('This save points card is expired.')}
+                        <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" /><span>{tUI('This save points card is expired.')}</span>
                     </div>}
                     {!isExpiredCard && hasExpiredPromo && <div className="cart-loyalty-expired" role="alert">
-                        ⚠ {tUI('This promotion is expired.')}{expiredRewards.length > 0 ? ` (${expiredRewards.map(reward => reward.title).join(', ')})` : ''}
+                        <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" /><span>{tUI('This promotion is expired.')}{expiredRewards.length > 0 ? ` (${expiredRewards.map(reward => reward.title).join(', ')})` : ''}</span>
                     </div>}
                     {eligibleRewards.length > 0 && <label className="payment-select cart-loyalty-reward-select">
                         <span>{tUI('Use available reward')}</span>
@@ -93,7 +94,7 @@ export default function Cart({ app, customer = false }) {
                             {eligibleRewards.map(reward => <option key={reward.id} value={reward.id}>{reward.title}</option>)}
                         </select>
                     </label>}
-                    {selectedLoyaltyReward?.type === 'free_product' && <div className="cart-loyalty-free-note">✦ {tUI('Free item included')}: <strong>{tUI(selectedLoyaltyReward.rewardProduct?.name || selectedLoyaltyReward.title)}</strong></div>}
+                    {selectedLoyaltyReward?.type === 'free_product' && <div className="cart-loyalty-free-note"><Gift size={14} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Free item included')}: <strong>{tUI(selectedLoyaltyReward.rewardProduct?.name || selectedLoyaltyReward.title)}</strong></span></div>}
                 </div>;
             })() : <div className="cart-loyalty-lookup">
                 <input
@@ -106,12 +107,12 @@ export default function Cart({ app, customer = false }) {
                             void findLoyaltyCard();
                         }
                     }}
-                    placeholder={tUI('Code, phone or QR')}
+                    placeholder={tUI('Code / phone')}
                     aria-label={tUI('Save points card code or phone')}
                     disabled={orderPending}
                 />
-                <button type="button" className="button button-outline" onClick={() => void findLoyaltyCard()} disabled={orderPending || findingCard}>{tUI(findingCard ? '...' : 'Find')}</button>
-                <button type="button" className="button button-outline cart-loyalty-scan-btn" onClick={() => setScannerOpen(true)} disabled={orderPending} title={tUI('Scan save points QR')} aria-label={tUI('Scan save points QR')}>▦</button>
+                <button type="button" className="button button-utility" onClick={() => void findLoyaltyCard()} disabled={orderPending || findingCard} title={tUI('Find')} aria-label={tUI('Find')}><Search size={15} strokeWidth={2} aria-hidden="true" /></button>
+                <button type="button" className="button button-utility cart-loyalty-scan-btn" onClick={() => setScannerOpen(true)} disabled={orderPending} title={tUI('Scan save points QR')} aria-label={tUI('Scan save points QR')}><QrCode size={16} strokeWidth={1.85} aria-hidden="true" /></button>
             </div>}
         </div>}
         {customer
@@ -120,11 +121,11 @@ export default function Cart({ app, customer = false }) {
         {cart.length ? <div className="cart-items">{cart.map(item => <div className="cart-item" key={item.id} onClick={() => setRemovalItemId(item.id)}>
             <img src={assetUrl(item.image)} alt="" />
             <div className="cart-item-copy"><strong>{tUI(item.name)}</strong>{item.promotionName
-                ? <><del className="cart-original-price">{money(item.originalPrice)}</del><span className="cart-sale-price">{money(item.price)}</span><small className="cart-promotion-label">{item.promotionName} · {item.discountPercent}% {tUI('OFF')}</small></>
+                ? <><del className="cart-original-price">{money(item.originalPrice)}</del><span className="cart-sale-price">{money(item.price)}</span><small className="cart-promotion-label">{item.promotionName} · -{item.discountPercent}%</small></>
                 : <span>{money(item.price)}</span>}</div>
-            <div className="quantity-control" onClick={event => event.stopPropagation()}><button aria-label={tUI('Remove one')} disabled={orderPending} onClick={() => changeQuantity(item, -1)}>−</button><span>{item.quantity}</span><button aria-label={tUI('Add one')} disabled={orderPending} onClick={() => changeQuantity(item, 1)}>+</button></div>
-            {removalItemId === item.id && <button type="button" className="cart-item-remove-button" disabled={orderPending} aria-label={tUI('Remove item')} title={tUI('Remove item')} onClick={event => { event.stopPropagation(); removeCartItem(item); setRemovalItemId(null); }}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>}
-        </div>)}</div> : <div className="cart-empty"><span className="empty-cup">◡</span><strong>{tUI('Choose something from the menu')}</strong><p>{tUI('Your order will show up here.')}</p></div>}
+            <div className="quantity-control" onClick={event => event.stopPropagation()}><button type="button" aria-label={tUI('Remove one')} disabled={orderPending} onClick={() => changeQuantity(item, -1)}><Minus size={14} strokeWidth={2.2} aria-hidden="true" /></button><span>{item.quantity}</span><button type="button" aria-label={tUI('Add one')} disabled={orderPending} onClick={() => changeQuantity(item, 1)}><Plus size={14} strokeWidth={2.2} aria-hidden="true" /></button></div>
+            {removalItemId === item.id && <button type="button" className="cart-item-remove-button" disabled={orderPending} aria-label={tUI('Remove item')} title={tUI('Remove item')} onClick={event => { event.stopPropagation(); removeCartItem(item); setRemovalItemId(null); }}><Trash2 size={15} strokeWidth={1.85} aria-hidden="true" /></button>}
+        </div>)}</div> : <div className="cart-empty"><span className="empty-cup" aria-hidden="true"><ShoppingBag size={26} strokeWidth={1.75} /></span><strong>{tUI('Empty cart')}</strong></div>}
         {customer ? <div className="summary-total"><strong>{tUI('Total')} ({taxRate}%)</strong><strong>{money(total)}</strong></div> : <>
             <div className="order-summary">
                 <div className="summary-row"><span>{tUI('Subtotal')}</span><span>{money(subtotal)}</span></div>
@@ -134,8 +135,7 @@ export default function Cart({ app, customer = false }) {
             </div>
             <label className="payment-select"><span>{tUI('Payment method')}</span><select value={paymentMethod} disabled={orderPending} onChange={event => setPaymentMethod(event.target.value)}><option value="Cash">{tUI('Cash')}</option><option value="Card">{tUI('Card')}</option><option value="QR payment">{tUI('QR payment')}</option></select></label>
         </>}
-        <button className="button button-primary button-wide checkout-button" onClick={() => submitOrder(customer)} disabled={!cart.length || orderPending}>{tUI(orderPending ? 'Processing order...' : customer ? 'Place online order' : 'Complete order')} <span>{money(total)} →</span></button>
-        {customer && <p className="checkout-hint">{tUI('Pay at the cafe when you pick up your order.')}</p>}
+        <button className="button button-pay button-wide checkout-button" onClick={() => submitOrder(customer)} disabled={!cart.length || orderPending}><CheckCircle2 size={19} strokeWidth={2} aria-hidden="true" /><span>{tUI(orderPending ? 'Processing...' : customer ? 'Order' : 'Pay')}</span><strong>{money(total)}</strong></button>
         {!customer && !shiftIsOpen && <p className="checkout-hint">{tUI('Open a shift before completing orders.')}</p>}
         {scannerOpen && createPortal(<Suspense fallback={<div className="modal-backdrop qr-modal-backdrop"><section className="modal-card qr-scanner-modal">{tUI('Loading')}</section></div>}>
             <ProductQrScanner

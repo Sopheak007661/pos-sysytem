@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
+import { AlertTriangle, Check, FileText, QrCode, Search } from 'lucide-react';
 import { api } from '../services/api';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
 
@@ -82,16 +83,15 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
         <div className="card-heading">
             <div>
                 <h2>{tUI('Record a visit')}</h2>
-                <p>{tUI('Scan the customer QR card or type the card code / phone number, then enter what they spent.')}</p>
             </div>
         </div>
         <form onSubmit={recordVisit} className="loyalty-recorder-form">
             <div className="loyalty-code-row">
-                <label className="field-label loyalty-code-field">{tUI('Card code, phone or QR')}
+                <label className="field-label loyalty-code-field">{tUI('Code / phone')}
                     <input className="text-field" value={code} onChange={event => { setCode(event.target.value); setCard(null); }} placeholder="GD-XXXXXX" autoComplete="off" />
                 </label>
-                <button type="button" className="button button-outline loyalty-scan-button" onClick={() => setScannerOpen(true)}>▦ {tUI('Scan QR')}</button>
-                <button type="button" className="button button-outline" onClick={() => lookup()} disabled={looking}>{tUI(looking ? 'Looking...' : 'Find card')}</button>
+                <button type="button" className="button button-utility loyalty-scan-button" onClick={() => setScannerOpen(true)}><QrCode size={18} strokeWidth={1.85} />{tUI('Scan')}</button>
+                <button type="button" className="button button-outline" onClick={() => lookup()} disabled={looking}><Search size={18} strokeWidth={1.85} />{tUI(looking ? 'Looking...' : 'Find')}</button>
             </div>
             {card && <>
                 <div className="loyalty-found-card">
@@ -100,11 +100,11 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
                         <span>{card.code} · {card.phone}</span>
                         <span>{card.totalVisits} {tUI('visits')} · {money(card.totalSpent)} {tUI('total spending')}</span>
                         {card.availableRewards.length > 0 && <span className="loyalty-found-rewards">{tUI('Rewards ready')}: {card.availableRewards.map(reward => reward.title).join(', ')}</span>}
-                        {(card.hasExpiredPromotion || card.expiredRewards?.length > 0) && <span className="cart-loyalty-expired" role="alert">⚠ {tUI('This promotion is expired.')}{card.expiredRewards?.length > 0 ? ` (${card.expiredRewards.map(reward => reward.title).join(', ')})` : ''}</span>}
+                        {(card.hasExpiredPromotion || card.expiredRewards?.length > 0) && <span className="cart-loyalty-expired" role="alert"><AlertTriangle size={15} strokeWidth={2} />{tUI('This promotion is expired.')}{card.expiredRewards?.length > 0 ? ` (${card.expiredRewards.map(reward => reward.title).join(', ')})` : ''}</span>}
                     </div>
                     <div className="row-actions">
-                        <button type="button" className="text-button" onClick={() => onOpenCard(card.id)}>{tUI('Details')}</button>
-                        <button type="button" className="text-button" onClick={() => onShowQr(card)}>{tUI('QR')}</button>
+                        <button type="button" className="text-button" onClick={() => onOpenCard(card.id)}><FileText size={16} strokeWidth={1.85} />{tUI('Details')}</button>
+                        <button type="button" className="text-button" onClick={() => onShowQr(card)}><QrCode size={16} strokeWidth={1.85} />{tUI('QR')}</button>
                     </div>
                 </div>
                 <div className="loyalty-amount-row">
@@ -114,7 +114,7 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
                     <label className="field-label">{tUI('Note')}
                         <input className="text-field" value={note} onChange={event => setNote(event.target.value)} maxLength="255" placeholder={tUI('Optional note')} />
                     </label>
-                    <button className="button button-primary" disabled={saving}>{tUI(saving ? 'Saving...' : 'Record visit')}</button>
+                    <button className="button button-pay" disabled={saving}><Check size={18} strokeWidth={2} />{tUI(saving ? 'Saving...' : 'Save')}</button>
                 </div>
             </>}
         </form>
