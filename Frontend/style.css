@@ -2553,5 +2553,160 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     }
 }
 
+/* Unified topbar right pill styling so date & shift status align seamlessly with icon controls */
+.topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.topbar-right .today-label {
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.topbar-right .today-label svg {
+    color: var(--text-secondary);
+    flex: 0 0 auto;
+}
+
+.topbar-right .topbar-shift-status {
+    height: 34px;
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.topbar-right .topbar-shift-status.is-open {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.topbar-right .topbar-shift-status.is-open strong {
+    color: #166534;
+}
+
+.topbar-right .topbar-shift-status.is-open .status-dot-open {
+    background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.topbar-right .topbar-shift-status.is-closed {
+    border-color: var(--line);
+    background: var(--surface);
+}
+
+.topbar-right .topbar-shift-status strong {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ink);
+}
+
+.topbar-right .topbar-shift-status .shift-status-sep {
+    opacity: 0.45;
+    font-size: 12px;
+    line-height: 1;
+}
+
+.topbar-right .topbar-shift-status small {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    color: inherit;
+    opacity: 0.85;
+}
+
+.topbar-right .topbar-sound-button {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+}
+
+.topbar-right .top-avatar {
+    width: 34px;
+    height: 34px;
+}
+
+:root[data-theme="dark"] .topbar-right .today-label {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .topbar-right .topbar-shift-status.is-open {
+    border-color: rgba(52, 211, 153, 0.38);
+    background: rgba(16, 185, 129, 0.14);
+    color: #a7f3d0;
+}
+
+:root[data-theme="dark"] .topbar-right .topbar-shift-status.is-open strong {
+    color: #a7f3d0;
+}
+
+:root[data-theme="dark"] .topbar-right .topbar-shift-status.is-closed {
+    background: var(--surface);
+    border-color: var(--line);
+}
+
+:root[data-theme="dark"] .topbar-right .topbar-shift-status.is-closed strong {
+    color: var(--muted);
+}
+
+@media (max-width: 900px) {
+    .topbar-right .today-label {
+        display: none;
+    }
+    .topbar-right .topbar-shift-status .shift-status-sep,
+    .topbar-right .topbar-shift-status small {
+        display: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .topbar-right {
+        gap: 6px;
+    }
+    .topbar-right .topbar-shift-status {
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
+        min-height: 32px;
+        padding: 0;
+        justify-content: center;
+    }
+    .topbar-right .topbar-shift-status strong {
+        display: none;
+    }
+    .topbar-right .topbar-sound-button {
+        width: 32px;
+        height: 32px;
+    }
+    .topbar-right .top-avatar {
+        width: 30px;
+        height: 30px;
+    }
+}
+
+
 
 
