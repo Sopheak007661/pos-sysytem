@@ -1,6 +1,13 @@
 import React from 'react';
-import { LayoutGrid, Moon, Pencil, Plus, Sun, Tag, Trash2 } from 'lucide-react';
+import { LayoutGrid, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
 import { assetUrl } from '../services/api';
+
+const HEADER_ASSETS = {
+    khmerFlag: './assets/aistudio/image_4700f4e3.png',
+    englishFlag: './assets/aistudio/image_6a0e6896.png',
+    rielCoin: './assets/aistudio/image_424206d6.png',
+    dollarCoin: './assets/aistudio/image_33e2bb52.png'
+};
 
 export function EditIcon() {
     return <Pencil className="ui-icon record-action-icon" size={16} strokeWidth={1.85} aria-hidden="true" />;
@@ -15,23 +22,90 @@ export function Logo({ light = false }) {
 }
 
 export function LanguageSwitch({ language, onChange, label }) {
-    return <div className="language-switch" role="group" aria-label={label}>
-        <button type="button" className={language === 'km' ? 'active' : ''} onClick={() => onChange('km')}>ខ្មែរ</button>
-        <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => onChange('en')}>English</button>
+    return <div className="language-switch language-switch-flags" role="group" aria-label={label}>
+        <button
+            type="button"
+            className={`flag-switch-btn${language === 'km' ? ' active' : ''}`}
+            onClick={() => onChange('km')}
+            aria-label="ខ្មែរ (Khmer)"
+            title="ខ្មែរ (Khmer)"
+            aria-pressed={language === 'km'}
+        >
+            <img src={HEADER_ASSETS.khmerFlag} alt="Khmer" />
+        </button>
+        <button
+            type="button"
+            className={`flag-switch-btn${language === 'en' ? ' active' : ''}`}
+            onClick={() => onChange('en')}
+            aria-label="English"
+            title="English"
+            aria-pressed={language === 'en'}
+        >
+            <img src={HEADER_ASSETS.englishFlag} alt="English" />
+        </button>
     </div>;
 }
 
 export function CurrencySwitch({ currency, onChange, label }) {
-    return <div className="language-switch currency-switch" role="group" aria-label={label}>
-        <button type="button" className={currency === 'USD' ? 'active' : ''} onClick={() => onChange('USD')} aria-pressed={currency === 'USD'}>$</button>
-        <button type="button" className={currency === 'KHR' ? 'active' : ''} onClick={() => onChange('KHR')} aria-pressed={currency === 'KHR'}>៛</button>
+    return <div className="language-switch currency-switch currency-switch-icons" role="group" aria-label={label}>
+        <button
+            type="button"
+            className={`coin-switch-btn${currency === 'USD' ? ' active' : ''}`}
+            onClick={() => onChange('USD')}
+            aria-label="USD ($)"
+            title="USD ($)"
+            aria-pressed={currency === 'USD'}
+        >
+            <img src={HEADER_ASSETS.dollarCoin} alt="USD" />
+        </button>
+        <button
+            type="button"
+            className={`coin-switch-btn coin-switch-btn-riel${currency === 'KHR' ? ' active' : ''}`}
+            onClick={() => onChange('KHR')}
+            aria-label="KHR (៛)"
+            title="KHR (៛)"
+            aria-pressed={currency === 'KHR'}
+        >
+            <img src={HEADER_ASSETS.rielCoin} alt="KHR" />
+        </button>
     </div>;
 }
 
 export function ThemeSwitch({ theme, onChange, label }) {
-    return <button type="button" className="theme-switch" onClick={() => onChange(theme === 'dark' ? 'light' : 'dark')} aria-label={label} title={label}>
-        {theme === 'dark' ? <Sun className="ui-icon" size={16} strokeWidth={1.85} aria-hidden="true" /> : <Moon className="ui-icon" size={16} strokeWidth={1.85} aria-hidden="true" />}
-        <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+    const isDark = theme === 'dark';
+    return <button
+        type="button"
+        className={`theme-switch theme-sky-toggle${isDark ? ' is-dark' : ' is-light'}`}
+        onClick={() => onChange(isDark ? 'light' : 'dark')}
+        aria-label={label}
+        title={label}
+        aria-pressed={isDark}
+    >
+        <span className="sky-scene sky-scene-day" aria-hidden="true">
+            <svg className="sky-clouds" viewBox="0 0 72 32" fill="none">
+                <path d="M27 13.5c0-1.66 1.34-3 3-3 .41 0 .8.08 1.16.23A3.5 3.5 0 0 1 37.5 11.5c1.52 0 2.75 1.12 2.95 2.58H27v-.58Z" fill="#CFE7EE" opacity="0.92" />
+                <path d="M51 15.6c0-1.22.99-2.2 2.2-2.2.28 0 .54.05.79.15a2.7 2.7 0 0 1 4.95.62c1.14 0 2.06.92 2.06 2.06H51v-.63Z" fill="#E6F4F7" opacity="0.95" />
+                <path d="M30 24.8c0-2.05 1.66-3.7 3.7-3.7.46 0 .9.08 1.31.24a4.5 4.5 0 0 1 8.33.92c1.69.12 3.02 1.52 3.02 3.24H30v-.7Z" fill="#FFFFFF" />
+                <path d="M33 25.5h12.5" stroke="#DDECEF" strokeWidth="1.2" strokeLinecap="round" />
+            </svg>
+        </span>
+        <span className="sky-scene sky-scene-night" aria-hidden="true">
+            <svg className="sky-stars" viewBox="0 0 72 32" fill="none">
+                <path d="M0 24.5C9 21 18 23.5 28 32H0v-7.5Z" fill="#123047" />
+                <circle cx="13" cy="11" r="1.15" fill="#F1F5F9" opacity="0.9" />
+                <circle cx="24" cy="7.5" r="0.9" fill="#CBD5E1" opacity="0.85" />
+                <circle cx="31" cy="15.5" r="1.05" fill="#E2E8F0" opacity="0.8" />
+                <circle cx="21" cy="20" r="0.8" fill="#94A3B8" opacity="0.8" />
+                <circle cx="37" cy="9" r="0.75" fill="#F8FAFC" opacity="0.75" />
+                <circle cx="40" cy="22" r="0.85" fill="#CBD5E1" opacity="0.7" />
+                <circle cx="9" cy="22.5" r="0.7" fill="#E2E8F0" opacity="0.7" />
+            </svg>
+        </span>
+        <span className="sky-thumb" aria-hidden="true">
+            <span className="sky-crater sky-crater-1" />
+            <span className="sky-crater sky-crater-2" />
+            <span className="sky-crater sky-crater-3" />
+        </span>
     </button>;
 }
 

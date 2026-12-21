@@ -1946,3 +1946,251 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     .no-print { display: none !important; }
     @page { margin: 12mm; }
 }
+
+/* Picture-based header controls: Day/Night sky toggle, USD/KHR coin icons, Cambodia/UK flags */
+.theme-switch.theme-sky-toggle,
+:root[data-theme="dark"] .theme-switch.theme-sky-toggle {
+    position: relative;
+    width: 72px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    transition: background 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease, transform 0.12s ease;
+}
+
+.theme-switch.theme-sky-toggle.is-light,
+:root[data-theme="dark"] .theme-switch.theme-sky-toggle.is-light {
+    background: linear-gradient(135deg, #4b9db3 0%, #5db5c8 100%);
+    border: 1.5px solid #418ea3;
+    box-shadow: inset 0 2px 5px rgba(8, 49, 64, 0.32), 0 1px 2px rgba(255, 255, 255, 0.6);
+}
+
+.theme-switch.theme-sky-toggle.is-dark,
+:root[data-theme="dark"] .theme-switch.theme-sky-toggle.is-dark {
+    background: linear-gradient(135deg, #061828 0%, #0d2b44 100%);
+    border: 1.5px solid #163752;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65), 0 1px 2px rgba(148, 163, 184, 0.18);
+}
+
+.theme-switch.theme-sky-toggle:hover,
+:root[data-theme="dark"] .theme-switch.theme-sky-toggle:hover {
+    transform: translateY(-0.5px);
+}
+
+.theme-switch.theme-sky-toggle:active,
+:root[data-theme="dark"] .theme-switch.theme-sky-toggle:active {
+    transform: scale(0.96);
+}
+
+.theme-sky-toggle .sky-scene {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.32s ease, transform 0.35s ease;
+}
+
+.theme-sky-toggle .sky-clouds,
+.theme-sky-toggle .sky-stars {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.theme-sky-toggle.is-light .sky-scene-day { opacity: 1; transform: translateY(0); }
+.theme-sky-toggle.is-light .sky-scene-night { opacity: 0; transform: translateY(-6px); }
+.theme-sky-toggle.is-dark .sky-scene-day { opacity: 0; transform: translateY(6px); }
+.theme-sky-toggle.is-dark .sky-scene-night { opacity: 1; transform: translateY(0); }
+
+.theme-sky-toggle .sky-thumb {
+    position: absolute;
+    top: 2.5px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    pointer-events: none;
+    transition: transform 0.36s cubic-bezier(0.34, 1.4, 0.64, 1), background 0.32s ease, box-shadow 0.32s ease;
+}
+
+.theme-sky-toggle.is-light .sky-thumb {
+    transform: translateX(0);
+    background: radial-gradient(circle at 35% 35%, #fff380 0%, #ffd600 58%, #f5b400 100%);
+    box-shadow: 0 0 10px 2px rgba(255, 214, 0, 0.72), 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+.theme-sky-toggle.is-dark .sky-thumb {
+    transform: translateX(39px);
+    background: radial-gradient(circle at 35% 30%, #faf8ef 0%, #e7e2d1 70%, #cbc4ae 100%);
+    box-shadow: 0 0 11px 2px rgba(241, 236, 214, 0.65), inset -2px -2px 4px rgba(120, 113, 98, 0.25);
+}
+
+.theme-sky-toggle .sky-crater {
+    position: absolute;
+    border-radius: 999px;
+    background: rgba(139, 134, 118, 0.36);
+    opacity: 0;
+    transition: opacity 0.28s ease;
+}
+
+.theme-sky-toggle.is-dark .sky-crater {
+    opacity: 1;
+}
+
+.theme-sky-toggle .sky-crater-1 { width: 5px; height: 5px; top: 6px; left: 6px; }
+.theme-sky-toggle .sky-crater-2 { width: 4px; height: 4px; top: 14px; left: 12px; }
+.theme-sky-toggle .sky-crater-3 { width: 3px; height: 3px; top: 7px; left: 15px; }
+
+.language-switch.currency-switch-icons,
+.language-switch.language-switch-flags {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 4px;
+    border-radius: 999px;
+}
+
+.language-switch.currency-switch-icons button.coin-switch-btn,
+.language-switch.currency-switch-icons button.coin-switch-btn.active,
+:root[data-theme="dark"] .language-switch.currency-switch-icons button.coin-switch-btn.active {
+    width: 26px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    cursor: pointer;
+    transition: opacity 0.16s ease, filter 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.language-switch.currency-switch-icons button.coin-switch-btn {
+    opacity: 0.4;
+    filter: grayscale(0.45);
+}
+
+.language-switch.currency-switch-icons button.coin-switch-btn:hover {
+    opacity: 0.85;
+    filter: none;
+    transform: scale(1.06);
+}
+
+.language-switch.currency-switch-icons button.coin-switch-btn.active,
+:root[data-theme="dark"] .language-switch.currency-switch-icons button.coin-switch-btn.active {
+    opacity: 1;
+    filter: none;
+    transform: scale(1.04);
+    box-shadow: 0 0 0 2px #1d4ed8, 0 2px 6px rgba(29, 78, 216, 0.32);
+}
+
+:root[data-theme="dark"] .language-switch.currency-switch-icons button.coin-switch-btn.active {
+    box-shadow: 0 0 0 2px #60a5fa, 0 2px 8px rgba(96, 165, 250, 0.38);
+}
+
+.language-switch.currency-switch-icons button.coin-switch-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 999px;
+}
+
+/* Zoom into the centered blue circle inside the Riel icon asset so it matches the USD circle. */
+.language-switch.currency-switch-icons button.coin-switch-btn-riel img {
+    transform: scale(1.45);
+}
+
+.language-switch.language-switch-flags button.flag-switch-btn,
+.language-switch.language-switch-flags button.flag-switch-btn.active,
+:root[data-theme="dark"] .language-switch.language-switch-flags button.flag-switch-btn.active {
+    width: 34px;
+    height: 23px;
+    min-height: 23px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    cursor: pointer;
+    transition: opacity 0.16s ease, filter 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.language-switch.language-switch-flags button.flag-switch-btn {
+    opacity: 0.4;
+    filter: grayscale(0.35);
+}
+
+.language-switch.language-switch-flags button.flag-switch-btn:hover {
+    opacity: 0.88;
+    filter: none;
+    transform: scale(1.05);
+}
+
+.language-switch.language-switch-flags button.flag-switch-btn.active,
+:root[data-theme="dark"] .language-switch.language-switch-flags button.flag-switch-btn.active {
+    opacity: 1;
+    filter: none;
+    transform: scale(1.03);
+    box-shadow: 0 0 0 2px #1d4ed8, 0 2px 6px rgba(29, 78, 216, 0.28);
+}
+
+:root[data-theme="dark"] .language-switch.language-switch-flags button.flag-switch-btn.active {
+    box-shadow: 0 0 0 2px #60a5fa, 0 2px 8px rgba(96, 165, 250, 0.35);
+}
+
+.language-switch.language-switch-flags button.flag-switch-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.language-switch.currency-switch-icons button.coin-switch-btn:active,
+.language-switch.language-switch-flags button.flag-switch-btn:active {
+    transform: scale(0.95);
+}
+
+@media (max-width: 600px) {
+    .theme-switch.theme-sky-toggle,
+    :root[data-theme="dark"] .theme-switch.theme-sky-toggle {
+        width: 60px;
+        height: 28px;
+        min-height: 28px;
+    }
+    .theme-sky-toggle .sky-thumb {
+        width: 21px;
+        height: 21px;
+        top: 2px;
+        left: 2.5px;
+    }
+    .theme-sky-toggle.is-dark .sky-thumb {
+        transform: translateX(31px);
+    }
+    .language-switch.currency-switch-icons button.coin-switch-btn,
+    .language-switch.currency-switch-icons button.coin-switch-btn.active,
+    :root[data-theme="dark"] .language-switch.currency-switch-icons button.coin-switch-btn.active {
+        width: 23px;
+        height: 23px;
+        min-height: 23px;
+    }
+    .language-switch.language-switch-flags button.flag-switch-btn,
+    .language-switch.language-switch-flags button.flag-switch-btn.active,
+    :root[data-theme="dark"] .language-switch.language-switch-flags button.flag-switch-btn.active {
+        width: 29px;
+        height: 20px;
+        min-height: 20px;
+    }
+}
+
