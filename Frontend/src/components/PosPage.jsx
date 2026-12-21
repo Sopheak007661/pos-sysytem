@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { ProductCard } from './common';
+import { CategoryFilterBar, ProductCard } from './common';
 import Cart from './Cart';
 import { parseProductQrValue } from '../utils/productQr';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
@@ -7,7 +7,7 @@ import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
 const ProductQrScanner = lazy(() => import('./ProductQrScanner'));
 
 export default function PosPage({ app }) {
-    const { tUI, language, khmerWeekdays, search, setSearch, categories, category, setCategory, products, categoriesLabel,
+    const { tUI, language, search, setSearch, categories, categoryRecords, category, setCategory, products, categoriesLabel,
         filteredProducts, addToCart, translate, money, cartCount, total, notify, lookupLoyaltyCard } = app;
     const [cartOpen, setCartOpen] = useState(false);
     const [scannerOpen, setScannerOpen] = useState(false);
@@ -143,10 +143,18 @@ export default function PosPage({ app }) {
     }
 
     return <section className="pos-page">
-        <div className="page-heading pos-heading"><div><p>{tUI('Choose a little something lovely from the menu.')}</p></div><div className="date-chip"><span className="date-chip-icon">☀</span><span><strong>{language === 'km' ? khmerWeekdays[new Date().getDay()] : new Date().toLocaleDateString('en-US', { weekday: 'long' })}</strong><br />{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span></div></div>
         <div className="pos-layout"><div className="menu-panel">
-            <div className="menu-tools"><div className="pos-search-row"><div className="search-wrap"><span className="search-icon">⌕</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find your favorite...')} aria-label={tUI('Search products')} /></div><button type="button" className="button button-outline pos-scan-button" onClick={openQrScanner}>▦ {tUI('Scan product QR or barcode')}</button></div>
-                <div className="category-list"><button className={`category-chip${category === 'All' ? ' selected' : ''}`} onClick={() => setCategory('All')}>{tUI('Everything')} <span>{products.length}</span></button>{categories.map(item => <button key={item} className={`category-chip${category === item ? ' selected' : ''}`} onClick={() => setCategory(item)}>{categoriesLabel(item)} <span>{products.filter(product => product.category === item).length}</span></button>)}</div>
+            <div className="menu-tools"><div className="pos-search-row"><div className="search-wrap"><span className="search-icon">⌕</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find your favorite...')} aria-label={tUI('Search products')} /></div><button type="button" className="button button-outline pos-scan-button" onClick={openQrScanner} title={tUI('Scan product QR or barcode')} aria-label={tUI('Scan product QR or barcode')}>▦ {tUI('Scan QR')}</button></div>
+                <CategoryFilterBar
+                    categories={categories}
+                    categoryRecords={categoryRecords}
+                    products={products}
+                    category={category}
+                    onSelect={setCategory}
+                    allLabel={tUI('Everything')}
+                    getLabel={categoriesLabel}
+                    ariaLabel={tUI('Filter category')}
+                />
             </div>
             <div className="product-grid">{filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} />)}
                 {!filteredProducts.length && <div className="empty-state"><span>☕</span><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}

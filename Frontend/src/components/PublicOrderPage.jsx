@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
+import { CategoryFilterBar, Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
 import Cart from './Cart';
 
 const ORDER_HISTORY_STORAGE_KEY = 'goodday_online_order_history';
@@ -51,7 +51,7 @@ export default function PublicOrderPage({ app }) {
     const {
         onlineConfirmation, language, currency, changeCurrency, tUI, changeLanguage,
         getTelegramBotUrl, notify, filteredProducts, addToCart, translate, money,
-        search, setSearch, category, setCategory, categories, categoriesLabel, products, cartCount, taxRate
+        search, setSearch, category, setCategory, categories, categoryRecords, categoriesLabel, products, cartCount, taxRate
     } = app;
     const [cartOpen, setCartOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -153,25 +153,24 @@ export default function PublicOrderPage({ app }) {
                 <a className="text-button customer-back-link" href="?order=online">{tUI('Place another order')}</a>
             </section>
             : <section className="customer-order-content no-print">
-                <div className="page-heading">
-                    <p>{tUI("Choose your treats and leave your name. We'll confirm the order with you.")}</p>
-                </div>
                 <div className="menu-tools customer-menu-tools">
                     <div className="search-wrap">
                         <span className="search-icon" aria-hidden="true">⌕</span>
                         <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={tUI('Find your favorite...')} aria-label={tUI('Search products')} />
                     </div>
-                    <div className="category-list" aria-label={tUI('Filter category')}>
-                        <button type="button" className={`category-chip${category === 'All' ? ' selected' : ''}`} onClick={() => setCategory('All')}>
-                            {tUI('Everything')} <span>{products.length}</span>
-                        </button>
-                        {categories.map(item => <button type="button" key={item} className={`category-chip${category === item ? ' selected' : ''}`} onClick={() => setCategory(item)}>
-                            {categoriesLabel(item)} <span>{products.filter(product => product.category === item).length}</span>
-                        </button>)}
-                    </div>
+                    <CategoryFilterBar
+                        categories={categories}
+                        categoryRecords={categoryRecords}
+                        products={products}
+                        category={category}
+                        onSelect={setCategory}
+                        allLabel={tUI('Everything')}
+                        getLabel={categoriesLabel}
+                        ariaLabel={tUI('Filter category')}
+                    />
                 </div>
                 <div className="product-grid customer-product-grid">
-                    {filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} />)}
+                    {filteredProducts.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} compact />)}
                     {!filteredProducts.length && <div className="empty-state"><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
                 </div>
                 {cartOpen && <div className="customer-cart-backdrop" role="dialog" aria-modal="true" aria-label={tUI('Your order')} onClick={() => setCartOpen(false)}>

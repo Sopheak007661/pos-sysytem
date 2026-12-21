@@ -52,7 +52,7 @@ export default function Cart({ app, customer = false }) {
     }
 
     return <>
-        <div className="order-panel-head"><div><span className="eyebrow">{tUI('YOUR ORDER')}</span><h2>{customer ? 'A lovely choice' : 'Today, made yours'}</h2></div><div className="order-panel-head-actions">{cart.length > 0 && <button type="button" className="cart-clear-button" onClick={clearCart} disabled={orderPending} aria-label={tUI('Clear all')} title={tUI('Clear all')}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>}<span className="item-count">{cartCount} {tUI('items')}</span></div></div>
+        <div className="order-panel-head"><h2>{tUI('YOUR ORDER')}</h2><div className="order-panel-head-actions">{cart.length > 0 && <button type="button" className="cart-clear-button" onClick={clearCart} disabled={orderPending} aria-label={tUI('Clear all')} title={tUI('Clear all')}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>}<span className="item-count">{cartCount}</span></div></div>
         {!customer && <div className="cart-loyalty-box">
             <div className="cart-loyalty-head">
                 <span>{tUI('Save points card')}</span>
@@ -116,7 +116,7 @@ export default function Cart({ app, customer = false }) {
         </div>}
         {customer
             ? <><label className="field-label">{tUI('Your name')}<input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Name for the order')} required disabled={orderPending} /></label><label className="field-label">{tUI('Phone or contact')}<input className="text-field" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder={tUI('How can we reach you?')} disabled={orderPending} /></label></>
-            : <label className="customer-field"><span>{tUI('Customer name')} <small>{tUI('OPTIONAL')}</small></span><input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Walk-in customer')} disabled={orderPending} /></label>}
+            : <label className="customer-field"><input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Customer name')} aria-label={tUI('Customer name')} disabled={orderPending} /></label>}
         {cart.length ? <div className="cart-items">{cart.map(item => <div className="cart-item" key={item.id} onClick={() => setRemovalItemId(item.id)}>
             <img src={assetUrl(item.image)} alt="" />
             <div className="cart-item-copy"><strong>{tUI(item.name)}</strong>{item.promotionName

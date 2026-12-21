@@ -14,7 +14,6 @@ import SavePointsPage from './components/SavePointsPage';
 import TaxPage from './components/TaxPage';
 import UsersPage from './components/UsersPage';
 import ShiftHistoryPage from './components/ShiftHistoryPage';
-import SystemHealthPage from './components/SystemHealthPage';
 import UserAvatar from './components/UserAvatar';
 import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/common';
 import Modals from './components/Modals';
@@ -1133,7 +1132,7 @@ function App() {
     const categoriesLabel = value => tUI(value);
 
     function setActiveView(next) {
-        if (['dashboard', 'products', 'categories', 'users', 'reports', 'promotions', 'tax', 'shift-history', 'system-health'].includes(next) && !isAdmin) {
+        if (['dashboard', 'products', 'categories', 'users', 'reports', 'promotions', 'tax', 'shift-history'].includes(next) && !isAdmin) {
             notify('Only a manager can access that page.');
             return;
         }
@@ -1738,13 +1737,13 @@ function App() {
 
     if (!currentUser) return <AuthPage app={componentApp} />;
 
-    const navItems = [['dashboard', 'Dashboard', '▥', true], ['pos', 'Point of sale', '▦', false], ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', '◷', false], ['loyalty', 'Save points', '★', false], ['orders', 'Order history', '▤', false], ['shift-history', 'Shift history', '◴', true], ['products', 'Products', '◇', true], ['categories', 'Categories', '▧', true], ['promotions', 'Promotions', '％', true], ['users', 'Cashier accounts', '♙', true], ['tax', 'Manage tax', '∕', true], ['reports', 'Reports', '▥', true], ['online', 'Online orders', '↗', false], ['system-health', 'System health', '◉', true]];
+    const navItems = [['dashboard', 'Dashboard', '▥', true], ['pos', 'Point of sale', '▦', false], ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', '◷', false], ['loyalty', 'Save points', '★', false], ['orders', 'Order history', '▤', false], ['shift-history', 'Shift history', '◴', true], ['products', 'Products', '◇', true], ['categories', 'Categories', '▧', true], ['promotions', 'Promotions', '％', true], ['users', 'Cashier accounts', '♙', true], ['tax', 'Manage tax', '∕', true], ['reports', 'Reports', '▥', true], ['online', 'Online orders', '↗', false]];
     const adminNavGroups = [
         { key: 'sales', label: 'Sales & history', icon: '▤', items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'online'] },
         { key: 'menu', label: 'Menu management', icon: '◇', items: ['products', 'categories', 'promotions'] },
-        { key: 'team', label: 'Team & settings', icon: '♙', items: ['users', 'tax', 'system-health'] }
+        { key: 'team', label: 'Team & settings', icon: '♙', items: ['users', 'tax'] }
     ];
-    const titles = { dashboard: 'Dashboard', pos: 'Point of sale', loyalty: 'Save points', orders: 'Order history', 'shift-history': 'Shift history', products: 'Products', categories: 'Categories', promotions: 'Promotions', users: 'Cashier accounts', tax: 'Manage tax', reports: 'Reports', online: 'Online orders', 'system-health': 'System health' };
+    const titles = { dashboard: 'Dashboard', pos: 'Point of sale', loyalty: 'Save points', orders: 'Order history', 'shift-history': 'Shift history', products: 'Products', categories: 'Categories', promotions: 'Promotions', users: 'Cashier accounts', tax: 'Manage tax', reports: 'Reports', online: 'Online orders' };
     const pages = {
         dashboard: () => <DashboardPage app={componentApp} />,
         pos: () => <PosPage app={componentApp} />,
@@ -1757,8 +1756,7 @@ function App() {
         reports: () => <ReportsPage app={componentApp} />,
         orders: () => <OrdersPage app={componentApp} />,
         'shift-history': () => <ShiftHistoryPage app={componentApp} />,
-        online: () => <OnlinePage app={componentApp} />,
-        'system-health': () => <SystemHealthPage app={componentApp} />
+        online: () => <OnlinePage app={componentApp} />
     };
     function renderNavItem([key, label, icon]) {
         return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : setActiveView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;

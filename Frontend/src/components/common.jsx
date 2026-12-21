@@ -34,18 +34,80 @@ export function ThemeSwitch({ theme, onChange, label }) {
     </button>;
 }
 
-export function ProductCard({ product, onAdd, unavailableLabel, language, translate, money }) {
+function CategoryThumb({ src, fallback }) {
+    if (!src) {
+        return <span className="category-chip-thumb category-chip-thumb-empty" aria-hidden="true">{fallback}</span>;
+    }
+    return <img
+        className="category-chip-thumb"
+        src={assetUrl(src)}
+        alt=""
+        loading="lazy"
+        onError={event => {
+            event.currentTarget.style.display = 'none';
+            const fallbackNode = event.currentTarget.nextElementSibling;
+            if (fallbackNode) fallbackNode.style.display = 'inline-flex';
+        }}
+    />;
+}
+
+export function CategoryFilterBar({ categories, categoryRecords = [], products = [], category, onSelect, allLabel, getLabel, ariaLabel }) {
+    const getCategoryImage = name => {
+        if (name === 'All') {
+            return products.find(product => product.available && product.image)?.image
+                || products.find(product => product.image)?.image
+                || categoryRecords.find(record => record.image)?.image
+                || '';
+        }
+        const record = categoryRecords.find(item => item.name === name);
+        if (record?.image) return record.image;
+        return products.find(product => product.category === name && product.image)?.image || '';
+    };
+
+    const allImg = getCategoryImage('All');
+
+    return <div className="category-list" aria-label={ariaLabel}>
+        <button type="button" className={`category-chip${category === 'All' ? ' selected' : ''}`} onClick={() => onSelect('All')}>
+            <span className="category-chip-media">
+                <CategoryThumb src={allImg} fallback="▦" />
+                {allImg && <span className="category-chip-thumb category-chip-thumb-empty category-chip-thumb-fallback" aria-hidden="true">▦</span>}
+            </span>
+            <span className="category-chip-label">{allLabel}</span>
+        </button>
+        {categories.map(item => {
+            const img = getCategoryImage(item);
+            return <button type="button" key={item} className={`category-chip${category === item ? ' selected' : ''}`} onClick={() => onSelect(item)}>
+                <span className="category-chip-media">
+                    <CategoryThumb src={img} fallback="◇" />
+                    {img && <span className="category-chip-thumb category-chip-thumb-empty category-chip-thumb-fallback" aria-hidden="true">◇</span>}
+                </span>
+                <span className="category-chip-label">{getLabel(item)}</span>
+            </button>;
+        })}
+    </div>;
+}
+
+export function ProductCard({ product, onAdd, unavailableLabel, language, translate, money, compact = false }) {
     const t = (text) => translate(text, language);
     const promotion = product.promotion;
-    return <article className={`product-card${product.available ? '' : ' product-unavailable'}`} onClick={() => onAdd(product)}>
+    const orderLabel = language === 'km' ? 'កម្ម៉ង់' : 'Order';
+    return <article className={`product-card${compact ? ' product-card-compact' : ''}${product.available ? '' : ' product-unavailable'}`} onClick={() => onAdd(product)}>
         <div className="product-photo-wrap">
             <img className="product-photo" src={assetUrl(product.image)} alt={t(product.name)} loading="lazy" onError={event => { event.currentTarget.src = 'https://placehold.co/600x420/f2eee6/7d7568?text=Goodday+Cafe'; }} />
-            <span className="product-category-tag">{t(product.category)}</span>
-            {product.available ? <span className="product-add">+</span> : <span className="sold-out-tag">{unavailableLabel}</span>}
+            {promotion && <span className="product-promo-badge">-{promotion.discountPercent}%</span>}
+            {!product.available && <span className="sold-out-tag">{unavailableLabel}</span>}
         </div>
         <div className="product-info">
-            <div><h3>{t(product.name)}</h3><p>{t(product.description)}</p>{promotion && <span className="product-promotion-label">{promotion.name} · {promotion.discountPercent}% {t('OFF')}</span>}</div>
-            <span className="product-price-wrap">{promotion && <del className="product-original-price">{money(product.price)}</del>}<strong className={`product-price${promotion ? ' product-sale-price' : ''}`}>{money(product.salePrice ?? product.price)}</strong></span>
+            <h3 className="product-title">{t(product.name)}</h3>
+            <div className="product-card-footer">
+                <div className="product-price-wrap">
+                    <strong className={`product-price${promotion ? ' product-sale-price' : ''}`}>{money(product.salePrice ?? product.price)}</strong>
+                    {promotion && <del className="product-original-price">{money(product.price)}</del>}
+                </div>
+                {product.available && (compact
+                    ? <button type="button" className="product-add-btn" onClick={event => { event.stopPropagation(); onAdd(product); }} aria-label={`${orderLabel} ${t(product.name)}`}>+</button>
+                    : <button type="button" className="product-order-btn" onClick={event => { event.stopPropagation(); onAdd(product); }}>{orderLabel}</button>)}
+            </div>
         </div>
     </article>;
 }
