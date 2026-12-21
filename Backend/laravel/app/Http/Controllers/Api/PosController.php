@@ -34,6 +34,14 @@ class PosController extends Controller
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Product $product) => $this->productData($product)),
+            'categories' => Category::query()->withCount('products')->orderBy('name')->get()->map(
+                fn (Category $category): array => [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'image' => $category->image && ! str_starts_with($category->image, 'http') ? '/storage/'.ltrim($category->image, '/') : $category->image,
+                    'productCount' => $category->products_count,
+                ]
+            ),
             'settings' => $this->settingsData(),
         ]);
     }
@@ -166,11 +174,14 @@ class PosController extends Controller
         ]);
 
         $user = auth('sanctum')->user();
-        if ($user && ! $user->active) {
+        if (! $user) {
+            abort(401, 'Sign in is required to place orders.');
+        }
+        if (! $user->active) {
             abort(403, 'This account has been disabled. Please contact your cafe manager.');
         }
-        if ($data['orderType'] === 'counter' && ! $user) {
-            abort(401, 'Sign in is required for counter sales.');
+        if (! in_array($user->role, ['admin', 'cashier'], true)) {
+            abort(403, 'Only admin or cashier accounts can place orders.');
         }
         if ($data['orderType'] === 'online' && blank($data['customerName'] ?? null)) {
             abort(422, 'Please enter your name so the cafe knows who to prepare the order for.');

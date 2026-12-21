@@ -14,6 +14,7 @@ import OnlinePage from './components/OnlinePage';
 import PosPage from './components/PosPage';
 import ProductsPage from './components/ProductsPage';
 import PromotionsPage from './components/PromotionsPage';
+import DigitalMenuPage from './components/DigitalMenuPage';
 import PublicOrderPage from './components/PublicOrderPage';
 import ReportsPage from './components/ReportsPage';
 import SavePointsPage from './components/SavePointsPage';
@@ -567,6 +568,12 @@ const km = {
     'Verified': 'បានផ្ទៀងផ្ទាត់',
     'Save points card verified': 'បានផ្ទៀងផ្ទាត់កាតសន្សំពិន្ទុ',
     'Verifying save points card...': 'កំពុងផ្ទៀងផ្ទាត់កាតសន្សំពិន្ទុ...',
+    'Digital Menu': 'ម៉ឺនុយឌីជីថល',
+    'Digital menu link copied.': 'បានចម្លងតំណម៉ឺនុយឌីជីថល។',
+    'Show to cashier to order': 'បង្ហាញទៅអ្នកគិតលុយដើម្បីបញ្ជាទិញ',
+    'Sign in required for online menu.': 'ត្រូវចូលគណនីអ្នកគ្រប់គ្រង ឬអ្នកគិតលុយដើម្បីមើលម៉ឺនុយអនឡាញ។',
+    'Staff Login Required': 'តម្រូវឱ្យចូលគណនី',
+    'Customer View Only': 'សម្រាប់អតិថិជនមើលប៉ុណ្ណោះ',
     'Made with care': 'ធ្វើឡើងដោយយកចិត្តទុកដាក់',
     'Thank you!': 'សូមអរគុណ!',
     'Paid by': 'បង់ដោយ',
@@ -991,6 +998,7 @@ function App() {
     const [view, setView] = useState(() => currentUser?.role === 'admin' ? 'dashboard' : 'pos');
     const [expandedAdminGroup, setExpandedAdminGroup] = useState('sales');
     const [publicOrderMode] = useState(() => new URLSearchParams(window.location.search).get('order') === 'online');
+    const [digitalMenuMode] = useState(() => new URLSearchParams(window.location.search).get('menu') === 'digital');
     const [cart, setCart] = useState([]);
     const [notice, setNotice] = useState('');
     const [auth, setAuth] = useState({ email: '', password: '' });
@@ -1041,7 +1049,7 @@ function App() {
         saveStorage(STORAGE.onlineSound, onlineSoundEnabled);
     }, [onlineSoundEnabled]);
     useEffect(() => {
-        if (publicOrderMode) return undefined;
+        if (digitalMenuMode) return undefined;
         const unlockOnce = () => {
             unlockAudio();
         };
@@ -1053,15 +1061,16 @@ function App() {
             window.removeEventListener('keydown', unlockOnce);
             window.removeEventListener('touchstart', unlockOnce);
         };
-    }, [publicOrderMode]);
+    }, [digitalMenuMode]);
     useEffect(() => {
         let active = true;
         const loadServerData = async () => {
             try {
-                if (publicOrderMode) {
+                if (digitalMenuMode) {
                     const menu = await api.get('/menu');
                     if (active) {
-                        setProducts(menu.products);
+                        setProducts(menu.products || []);
+                        if (Array.isArray(menu.categories)) setCategoryRecords(menu.categories);
                         setSettings(menu.settings);
                     }
                     return;
@@ -1086,16 +1095,19 @@ function App() {
             }
         };
         loadServerData();
-        const currencyRefresh = publicOrderMode ? window.setInterval(() => {
+        const menuRefresh = digitalMenuMode ? window.setInterval(() => {
             api.get('/menu').then(menu => {
-                if (active) setSettings(menu.settings);
+                if (!active) return;
+                setProducts(menu.products || []);
+                if (Array.isArray(menu.categories)) setCategoryRecords(menu.categories);
+                setSettings(menu.settings);
             }).catch(() => {});
         }, 30000) : null;
         return () => {
             active = false;
-            if (currencyRefresh) window.clearInterval(currencyRefresh);
+            if (menuRefresh) window.clearInterval(menuRefresh);
         };
-    }, [publicOrderMode]);
+    }, [digitalMenuMode]);
     useEffect(() => {
         if (!currentUser) return undefined;
         const refreshServerData = async () => {
@@ -1830,12 +1842,17 @@ function App() {
         shareOrder, getTelegramBotUrl, buildTelegramOrderText, notify, onlineConfirmation, notice, productDraft, saveProduct,
         userDraft, setUserDraft, saveUser, receipt,
         loyaltyCard, attachLoyaltyCard, lookupLoyaltyCard, clearLoyaltyCard,
-        loyaltyRewardId, setLoyaltyRewardId, selectedLoyaltyReward, loyaltyDiscount
+        loyaltyRewardId, setLoyaltyRewardId, selectedLoyaltyReward, loyaltyDiscount,
+        publicOrderMode, digitalMenuMode
     };
 
-    if (publicOrderMode) return <PublicOrderPage app={componentApp} />;
+    if (digitalMenuMode) return <DigitalMenuPage app={componentApp} />;
 
     if (!currentUser) return <AuthPage app={componentApp} />;
+
+    if (publicOrderMode && (currentUser.role === 'admin' || currentUser.role === 'cashier')) {
+        return <PublicOrderPage app={componentApp} />;
+    }
 
     const navItems = [
         ['dashboard', 'Dashboard', LayoutDashboard, true],

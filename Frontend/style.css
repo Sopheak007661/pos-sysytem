@@ -1743,6 +1743,57 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     color: #fef3c7;
 }
 
+.auth-access-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid #93c5fd;
+    background: #eff6ff;
+    color: #1e40af;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.auth-access-notice svg {
+    flex: 0 0 auto;
+}
+
+.auth-digital-menu-link {
+    margin-top: 12px;
+    text-decoration: none;
+}
+
+.digital-menu-summary {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--line, #e2e8f0);
+}
+
+.digital-menu-note {
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 10px;
+    text-align: center;
+    font-size: 13px;
+    border: 1px solid #93c5fd;
+    background: #eff6ff;
+    color: #1e40af;
+}
+
+[data-theme="dark"] .auth-access-notice,
+[data-theme="dark"] .digital-menu-note {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: rgba(96, 165, 250, 0.45);
+    color: #dbeafe;
+}
+
+[data-theme="dark"] .digital-menu-summary {
+    border-top-color: rgba(148, 163, 184, 0.25);
+}
+
 @media print {
     body * { visibility: hidden !important; }
     .system-health-report, .system-health-report * { visibility: visible !important; }

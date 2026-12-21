@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Clock, ExternalLink, FileText, History, Printer, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, ExternalLink, FileText, History, Printer, Search, ShoppingBag, Store, Trash2, X } from 'lucide-react';
 import { CategoryFilterBar, Logo, LanguageSwitch, CurrencySwitch, ProductCard, ThemeSwitch } from './common';
 import Cart from './Cart';
 
@@ -100,6 +100,7 @@ export default function PublicOrderPage({ app }) {
             <a href="?order=online"><Logo /></a>
             <span>{tUI('Order a little happiness')}</span>
             <div className="customer-header-controls">
+                <a className="button button-utility button-small" href={app.windowPath || '/'} title={tUI('POS')} aria-label={tUI('POS')}><Store size={15} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('POS')}</span></a>
                 <CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} />
                 <LanguageSwitch language={language} onChange={changeLanguage} />
                 <ThemeSwitch theme={app.theme} onChange={app.changeTheme} label={tUI(app.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} />

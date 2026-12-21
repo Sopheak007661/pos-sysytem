@@ -40,7 +40,6 @@ Route::get('/health', function () {
     }
 });
 Route::get('/menu', [PosController::class, 'menu']);
-Route::post('/orders', [PosController::class, 'storeOrder'])->middleware('throttle:10,1');
 
 Route::middleware(['auth:sanctum', EnsureAccountIsActive::class])->group(function () {
     Route::get('/admin/system-health', [SystemHealthController::class, 'snapshot']);
@@ -95,6 +94,7 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class])->group(functio
     Route::post('/loyalty/telegram/sync', [LoyaltyRuleController::class, 'syncTelegram']);
 
     Route::get('/orders', [PosController::class, 'orders']);
+    Route::post('/orders', [PosController::class, 'storeOrder'])->middleware('throttle:30,1');
     Route::get('/admin/online-orders/dashboard', [PosController::class, 'onlineOrderDashboard']);
     Route::get('/shifts', [PosController::class, 'shifts']);
     Route::get('/shifts/daily-sales', [PosController::class, 'dailyShiftSales']);
