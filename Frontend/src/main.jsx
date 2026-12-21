@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-    BarChart3, BellRing, Calculator, ChevronDown, ChevronLeft, ChevronRight, Globe, History,
-    LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, ReceiptText,
-    Star, Store, Tags, Unlock, Users, Volume2, VolumeX, X
+    BarChart3, BellRing, Calculator, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Globe, History,
+    LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, Phone, ReceiptText,
+    ShoppingBag, Star, Store, Tags, Unlock, User, Users, Volume2, VolumeX, X
 } from 'lucide-react';
-import { playAlertTestSound, playOnlineOrderAlertSound, unlockAudio } from './utils/sound';
+import { playAlertTestSound, playOnlineOrderAlertSound, stopOnlineOrderAlertSound, unlockAudio } from './utils/sound';
 import AuthPage from './components/AuthPage';
 import CategoriesPage from './components/CategoriesPage';
 import DashboardPage from './components/DashboardPage';
@@ -561,6 +561,9 @@ const km = {
     'Online alerts ready': 'ការជូនដំណឹងអនឡាញរួចរាល់',
     'Enable browser sound': 'បើកសំឡេងកម្មវិធីរុករក',
     'New online order': 'មានការបញ្ជាទិញអនឡាញថ្មី',
+    'Confirm': 'បញ្ជាក់',
+    'Order confirmed.': 'បានបញ្ជាក់ការបញ្ជាទិញ។',
+    'Please review and confirm': 'សូមពិនិត្យ និងចុចបញ្ជាក់ដើម្បីបិទសំឡេង',
     'Sound on': 'បើកសំឡេង',
     'Sound off': 'បិទសំឡេង',
     'View': 'មើល',
@@ -1027,6 +1030,7 @@ function App() {
     const [onlineSoundEnabled, setOnlineSoundEnabled] = useState(() => readStorage(STORAGE.onlineSound, true) !== false);
     const [onlineOrderAlert, setOnlineOrderAlert] = useState(null);
     const lastOnlineCountRef = useRef(null);
+    const lastOnlineOrderIdRef = useRef(null);
     const onlineSoundEnabledRef = useRef(onlineSoundEnabled);
 
     useEffect(() => {
@@ -1118,14 +1122,30 @@ function App() {
                 setSettings(data.settings);
                 setDashboard(data.dashboard);
                 const incomingOnlineCount = Number(data.dashboard?.newOnlineCount || 0);
-                if (lastOnlineCountRef.current !== null && incomingOnlineCount > lastOnlineCountRef.current) {
-                    const added = incomingOnlineCount - lastOnlineCountRef.current;
-                    setOnlineOrderAlert({ count: incomingOnlineCount, added, triggeredAt: Date.now() });
+                const latestOnlineOrders = Array.isArray(data.dashboard?.latestOnlineOrders)
+                    ? data.dashboard.latestOnlineOrders
+                    : null;
+                const newestOrderId = latestOnlineOrders?.[0]?.id ?? latestOnlineOrders?.[0]?.invoice ?? null;
+                const hasNewByCount = lastOnlineCountRef.current !== null && incomingOnlineCount > lastOnlineCountRef.current;
+                const hasNewById = lastOnlineOrderIdRef.current !== null && newestOrderId !== null && newestOrderId !== lastOnlineOrderIdRef.current;
+                if (hasNewByCount || hasNewById) {
+                    const added = Math.max(1, incomingOnlineCount - (lastOnlineCountRef.current ?? 0));
+                    let alertOrders = latestOnlineOrders || [];
+                    if (!latestOnlineOrders) {
+                        try {
+                            const fallback = await api.get('/orders?search=New');
+                            alertOrders = (fallback?.data || []).filter(entry => entry.orderType === 'online' && entry.status === 'New').slice(0, 5);
+                        } catch {
+                            alertOrders = [];
+                        }
+                    }
+                    setOnlineOrderAlert({ count: incomingOnlineCount, added, orders: alertOrders, triggeredAt: Date.now() });
                     if (onlineSoundEnabledRef.current) {
                         playOnlineOrderAlertSound();
                     }
                 }
                 lastOnlineCountRef.current = incomingOnlineCount;
+                if (newestOrderId !== null) lastOnlineOrderIdRef.current = newestOrderId;
                 setCategoryRecords(data.categories);
                 setProductRevision(previous => previous + 1);
                 setUserRevision(previous => previous + 1);
@@ -1145,24 +1165,13 @@ function App() {
     }, [currentUser?.id]);
     useEffect(() => {
         if (!onlineOrderAlert || !onlineSoundEnabled) return undefined;
-        let repeats = 0;
         const repeatTimer = window.setInterval(() => {
-            repeats += 1;
-            if (repeats > 3) {
-                window.clearInterval(repeatTimer);
-                return;
-            }
             if (onlineSoundEnabledRef.current) {
                 playOnlineOrderAlertSound();
             }
-        }, 10000);
+        }, 8000);
         return () => window.clearInterval(repeatTimer);
     }, [onlineOrderAlert?.triggeredAt, onlineSoundEnabled]);
-    useEffect(() => {
-        if (view === 'online' && onlineOrderAlert) {
-            setOnlineOrderAlert(null);
-        }
-    }, [view, onlineOrderAlert]);
     useEffect(() => {
         if (!notice) return undefined;
         const timer = window.setTimeout(() => setNotice(''), 3500);
@@ -1313,6 +1322,8 @@ function App() {
             setSettings(data.settings);
             setDashboard(data.dashboard);
             lastOnlineCountRef.current = Number(data.dashboard?.newOnlineCount || 0);
+            lastOnlineOrderIdRef.current = data.dashboard?.latestOnlineOrders?.[0]?.id ?? data.dashboard?.latestOnlineOrders?.[0]?.invoice ?? null;
+            stopOnlineOrderAlertSound();
             setOnlineOrderAlert(null);
             setCategoryRecords(data.categories);
             setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
@@ -1366,6 +1377,8 @@ function App() {
         setLoyaltyCard(null);
         setLoyaltyRewardId(null);
         lastOnlineCountRef.current = null;
+        lastOnlineOrderIdRef.current = null;
+        stopOnlineOrderAlertSound();
         setOnlineOrderAlert(null);
         setView('pos');
     }
@@ -1897,21 +1910,75 @@ function App() {
         setOnlineSoundEnabled(previous => {
             const next = !previous;
             if (next) playAlertTestSound();
+            else stopOnlineOrderAlertSound();
             return next;
         });
     }
+    function confirmOnlineOrderAlert() {
+        stopOnlineOrderAlertSound();
+        setOnlineOrderAlert(null);
+        notify(tUI('Order confirmed.'));
+    }
+    function viewOnlineOrdersFromAlert() {
+        stopOnlineOrderAlertSound();
+        setOnlineOrderAlert(null);
+        setActiveView('online');
+    }
+    const alertOrders = Array.isArray(onlineOrderAlert?.orders) ? onlineOrderAlert.orders : [];
     return <div className="app-shell">
         {notice && <div className="toast-message" role="status">{tUI(notice)}</div>}
-        {onlineOrderAlert && <div className="online-order-alert-banner" role="alert" aria-live="assertive">
-            <span className="online-order-alert-icon" aria-hidden="true"><BellRing size={22} strokeWidth={2.2} /></span>
-            <div className="online-order-alert-copy">
-                <strong>{tUI('New online order')} ({onlineOrderAlert.count})</strong>
-            </div>
-            <div className="online-order-alert-actions">
-                <button type="button" className="button button-utility button-small" onClick={() => { unlockAudio(); playOnlineOrderAlertSound(); }} title={tUI('Ring')} aria-label={tUI('Ring')}><Volume2 size={16} strokeWidth={2} /></button>
-                <button type="button" className="button button-pay button-small" onClick={() => { setOnlineOrderAlert(null); setActiveView('online'); }}>{tUI('View')}</button>
-                <button type="button" className="icon-button" onClick={() => setOnlineOrderAlert(null)} aria-label={tUI('Close')}><X size={16} strokeWidth={2} /></button>
-            </div>
+        {onlineOrderAlert && <div className="modal-backdrop online-alert-modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="online-alert-modal-title">
+            <section className="online-alert-modal-card">
+                <header className="online-alert-modal-head">
+                    <span className="online-order-alert-icon" aria-hidden="true"><BellRing size={22} strokeWidth={2.2} /></span>
+                    <div className="online-alert-modal-heading">
+                        <h2 id="online-alert-modal-title">{tUI('New online order')} <span className="online-alert-count-badge">{onlineOrderAlert.count}</span></h2>
+                        <p>{tUI('Please review and confirm')}</p>
+                    </div>
+                    <button type="button" className="button button-utility button-small" onClick={() => { unlockAudio(); playOnlineOrderAlertSound(); }} title={tUI('Ring')} aria-label={tUI('Ring')}><Volume2 size={16} strokeWidth={2} /></button>
+                </header>
+                {alertOrders.length > 0 && <div className="online-alert-order-list">
+                    {alertOrders.map(order => {
+                        const orderItems = Array.isArray(order.items) ? order.items : [];
+                        const itemCount = orderItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
+                        return <article className="online-alert-order-card" key={order.id || order.invoice}>
+                            <div className="online-alert-order-head">
+                                <strong className="invoice-number">{order.invoice}</strong>
+                                <span className="online-alert-order-time">
+                                    <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                                    {order.createdAt ? new Date(order.createdAt).toLocaleTimeString(language === 'km' ? 'km-KH' : 'en-US', { hour: '2-digit', minute: '2-digit' }) : ''}
+                                </span>
+                            </div>
+                            <div className="online-alert-order-meta">
+                                <span className="icon-text-inline"><User size={14} strokeWidth={1.9} aria-hidden="true" /><strong>{order.customerName || tUI('Online customer')}</strong></span>
+                                {order.customerPhone && <span className="icon-text-inline"><Phone size={13} strokeWidth={1.9} aria-hidden="true" />{order.customerPhone}</span>}
+                            </div>
+                            {orderItems.length > 0 && <ul className="online-alert-order-items">
+                                {orderItems.map((item, idx) => <li key={item.orderItemId ?? `${item.id || item.name}-${idx}`}>
+                                    <span>{item.quantity} × {t(item.name, language)}</span>
+                                    <strong>{money(Number(item.price || 0) * Number(item.quantity || 1))}</strong>
+                                </li>)}
+                            </ul>}
+                            <div className="online-alert-order-foot">
+                                <span className="online-alert-order-pay icon-text-inline">
+                                    <ShoppingBag size={13} strokeWidth={1.9} aria-hidden="true" />
+                                    {itemCount} {tUI('items')} · {tUI(order.paymentMethod || 'Pay at cafe')}
+                                </span>
+                                <strong className="online-alert-order-total">{money(order.total || 0)}</strong>
+                            </div>
+                        </article>;
+                    })}
+                </div>}
+                <footer className="online-alert-modal-actions">
+                    <button type="button" className="button button-utility" onClick={viewOnlineOrdersFromAlert}>
+                        <span>{tUI('View')}</span>
+                    </button>
+                    <button type="button" className="button button-pay online-alert-confirm-btn" onClick={confirmOnlineOrderAlert} autoFocus>
+                        <CheckCircle2 size={18} strokeWidth={2.2} aria-hidden="true" />
+                        <span>{tUI('Confirm')}</span>
+                    </button>
+                </footer>
+            </section>
         </div>}
         <aside className={`sidebar${sidebarExpanded ? '' : ' sidebar-compact'}${mobileMenuOpen ? ' sidebar-open' : ''}`}>
             <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}>{sidebarExpanded ? <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />}</button></div>

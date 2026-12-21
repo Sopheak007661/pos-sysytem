@@ -1103,6 +1103,16 @@ class PosController extends Controller
             'totalSales' => (float) $allOrders->sales_total,
             'totalOrderCount' => (int) $allOrders->order_count,
             'newOnlineCount' => CafeOrder::query()->where('order_type', 'online')->where('status', 'New')->count(),
+            'latestOnlineOrders' => CafeOrder::query()
+                ->where('order_type', 'online')
+                ->where('status', 'New')
+                ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get()
+                ->map(fn (CafeOrder $order) => $this->orderData($order))
+                ->values(),
             'lastSevenDays' => $lastSevenDays,
             'bestSellers' => $bestSellers,
             'salesByCategory' => $salesByCategory,

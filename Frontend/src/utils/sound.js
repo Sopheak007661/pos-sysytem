@@ -4,6 +4,7 @@
 
 let sharedContext = null;
 let sharedOutput = null;
+let activeOnlineAlertNodes = [];
 
 function getAudioContext() {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -73,7 +74,7 @@ function withAudio(callback) {
     }
 }
 
-function scheduleTone(ctx, output, { type = 'triangle', frequency, startOffset = 0, duration = 0.16, gain = 0.85, endFrequency = null }) {
+function scheduleTone(ctx, output, { type = 'triangle', frequency, startOffset = 0, duration = 0.16, gain = 0.85, endFrequency = null, trackOnlineAlert = false }) {
     const startAt = ctx.currentTime + startOffset;
     const oscillator = ctx.createOscillator();
     const volume = ctx.createGain();
@@ -91,6 +92,13 @@ function scheduleTone(ctx, output, { type = 'triangle', frequency, startOffset =
 
     oscillator.connect(volume);
     volume.connect(output);
+    if (trackOnlineAlert) {
+        const entry = { oscillator, volume };
+        activeOnlineAlertNodes.push(entry);
+        oscillator.onended = () => {
+            activeOnlineAlertNodes = activeOnlineAlertNodes.filter(item => item !== entry);
+        };
+    }
     oscillator.start(startAt);
     oscillator.stop(startAt + duration + 0.02);
 }
@@ -137,6 +145,7 @@ export function playScanErrorSound() {
 
 /** Loud repeating shop-bell ringtone for incoming online menu orders. */
 export function playOnlineOrderAlertSound() {
+    stopOnlineOrderAlertSound();
     window.navigator.vibrate?.([220, 80, 220, 80, 320]);
     withAudio((ctx, output) => {
         // Two bright multi-harmonic bell arpeggios so cashiers & admins hear it across the shop.
@@ -153,17 +162,42 @@ export function playOnlineOrderAlertSound() {
                     frequency: note.freq,
                     startOffset: ringOffset + note.offset,
                     duration: note.dur,
-                    gain: 0.9
+                    gain: 0.9,
+                    trackOnlineAlert: true
                 });
                 scheduleTone(ctx, output, {
                     type: 'sine',
                     frequency: note.freq * 2,
                     startOffset: ringOffset + note.offset,
                     duration: note.dur * 0.75,
-                    gain: 0.32
+                    gain: 0.32,
+                    trackOnlineAlert: true
                 });
             });
         });
+    });
+}
+
+/** Immediately stop any currently ringing online order alert sound and vibration. */
+export function stopOnlineOrderAlertSound() {
+    try {
+        window.navigator.vibrate?.(0);
+    } catch {
+        // Ignore vibrate cancellation errors
+    }
+    const nodes = activeOnlineAlertNodes;
+    activeOnlineAlertNodes = [];
+    if (!sharedContext || !nodes.length) return;
+    const now = sharedContext.currentTime;
+    nodes.forEach(({ oscillator, volume }) => {
+        try {
+            volume.gain.cancelScheduledValues(now);
+            volume.gain.setValueAtTime(Math.max(0.0001, volume.gain.value), now);
+            volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+            oscillator.stop(now + 0.03);
+        } catch {
+            // Oscillator may have already stopped
+        }
     });
 }
 
