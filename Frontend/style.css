@@ -621,8 +621,8 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .receipt-line strong { color: #555950; }
 .receipt-promotion-note { display: block; margin-top: 3px; color: #a44f3d; font-size: 8px; }
 .receipt-totals { padding: 10px 0; }
-.receipt-total { margin-top: 5px; padding-top: 10px !important; border-top: 1px solid #eeede8; color: #363b34 !important; font-size: 13px !important; }
-.receipt-total strong:last-child { color: #4f6e53; }
+.receipt-total { margin-top: 5px; padding-top: 10px !important; border-top: 1px solid #eeede8; color: var(--ink); font-size: 13px !important; }
+.receipt-total strong:last-child { color: var(--ink); }
 .receipt-footer { padding: 12px 0 16px; color: #92948a; font-size: 10px; line-height: 1.8; text-align: center; }
 .receipt-card > .button { min-height: 39px; }
 .mobile-backdrop { display: none; }
@@ -1794,15 +1794,136 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     border-top-color: rgba(148, 163, 184, 0.25);
 }
 
+/* High-contrast invoice/receipt typography on screen */
+.receipt-card { color: #111827; }
+.receipt-card .brand { color: #0f172a; }
+.receipt-card .brand-muted,
+.receipt-card .receipt-brand .brand-muted { color: #334155; }
+.receipt-card .receipt-title .eyebrow { color: #334155; }
+.receipt-card .receipt-title h2 { color: #0f172a; font-weight: 800; }
+.receipt-card .receipt-title p { color: #334155; font-size: 11px; font-weight: 500; }
+.receipt-card .receipt-meta { border-top-color: #94a3b8; color: #334155; font-size: 11px; }
+.receipt-card .receipt-meta strong { color: #0f172a; font-weight: 700; }
+.receipt-card .receipt-lines { border-top-color: #94a3b8; border-bottom-color: #94a3b8; }
+.receipt-card .receipt-line,
+.receipt-card .receipt-totals > div { color: #1e293b; font-size: 11px; font-weight: 500; }
+.receipt-card .receipt-line strong { color: #0f172a; font-weight: 700; }
+.receipt-card .receipt-promotion-note { color: #991b1b; font-size: 9px; font-weight: 600; }
+.receipt-card .receipt-total { border-top: 1.5px solid #0f172a; color: #0f172a; font-size: 15px !important; font-weight: 800; }
+.receipt-card .receipt-total strong { color: #0f172a; }
+.receipt-card .receipt-footer { color: #1e293b; font-size: 11px; font-weight: 500; }
+
+:root[data-theme="dark"] .receipt-card { color: #f8fafc; }
+:root[data-theme="dark"] .receipt-card .brand,
+:root[data-theme="dark"] .receipt-card .receipt-title h2,
+:root[data-theme="dark"] .receipt-card .receipt-meta strong,
+:root[data-theme="dark"] .receipt-card .receipt-line strong,
+:root[data-theme="dark"] .receipt-card .receipt-total,
+:root[data-theme="dark"] .receipt-card .receipt-total strong { color: #f8fafc; }
+:root[data-theme="dark"] .receipt-card .brand-muted,
+:root[data-theme="dark"] .receipt-card .receipt-brand .brand-muted,
+:root[data-theme="dark"] .receipt-card .receipt-title .eyebrow,
+:root[data-theme="dark"] .receipt-card .receipt-title p,
+:root[data-theme="dark"] .receipt-card .receipt-meta,
+:root[data-theme="dark"] .receipt-card .receipt-line,
+:root[data-theme="dark"] .receipt-card .receipt-totals > div,
+:root[data-theme="dark"] .receipt-card .receipt-footer { color: #cbd5e1; }
+:root[data-theme="dark"] .receipt-card .receipt-meta,
+:root[data-theme="dark"] .receipt-card .receipt-lines { border-color: #475569; }
+:root[data-theme="dark"] .receipt-card .receipt-total { border-top-color: #cbd5e1; }
+:root[data-theme="dark"] .receipt-card .receipt-promotion-note { color: #fca5a5; }
+
 @media print {
+    :root,
+    :root[data-theme="dark"] {
+        color-scheme: light !important;
+        --ink: #000000 !important;
+        --muted: #111827 !important;
+        --text-secondary: #111827 !important;
+        --line: #374151 !important;
+        --paper: #ffffff !important;
+        --workspace: #ffffff !important;
+        --surface: #ffffff !important;
+        --surface-muted: #f3f4f6 !important;
+    }
+    html, body { background: #fff !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body * { visibility: hidden !important; }
     .system-health-report, .system-health-report * { visibility: visible !important; }
     .system-health-report { position: absolute; inset: 0; width: 100%; border: 0; box-shadow: none; }
     .receipt-backdrop, .receipt-backdrop *, .record-print-backdrop, .record-print-backdrop *, .shift-print-backdrop, .shift-print-backdrop *, .qr-print-backdrop, .qr-print-backdrop * { visibility: visible !important; }
-    .receipt-backdrop { position: absolute; inset: 0; display: block; padding: 0; background: #fff; }
-    .receipt-card { width: 100%; max-width: 360px; margin: 0 auto; padding: 10px 15px; border-radius: 0; box-shadow: none; }
-    .record-print-backdrop { position: absolute; inset: 0; display: block; overflow: visible; padding: 0; background: #fff; backdrop-filter: none; }
-    .record-print-card { width: 100%; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 0; border-radius: 0; box-shadow: none; }
+    .receipt-backdrop { position: absolute; inset: 0; display: block; padding: 0; background: #fff !important; }
+    .receipt-card,
+    :root[data-theme="dark"] .receipt-card {
+        width: 100%;
+        max-width: 360px;
+        margin: 0 auto;
+        padding: 12px 16px;
+        border: 0 !important;
+        border-radius: 0;
+        background: #fff !important;
+        color: #000 !important;
+        box-shadow: none;
+    }
+    .receipt-card *,
+    :root[data-theme="dark"] .receipt-card * {
+        color: #000 !important;
+    }
+    .receipt-card .brand,
+    :root[data-theme="dark"] .receipt-card .brand { color: #000 !important; }
+    .receipt-card .brand-mark,
+    :root[data-theme="dark"] .receipt-card .brand-mark {
+        background: #fff !important;
+        border: 1.5px solid #000 !important;
+        color: #000 !important;
+    }
+    .receipt-card .brand-muted,
+    .receipt-card .receipt-brand .brand-muted,
+    :root[data-theme="dark"] .receipt-card .brand-muted { color: #111827 !important; font-weight: 600 !important; }
+    .receipt-card .receipt-title .eyebrow,
+    :root[data-theme="dark"] .receipt-card .receipt-title .eyebrow { color: #111827 !important; font-size: 11px !important; font-weight: 700 !important; }
+    .receipt-card .receipt-title h2,
+    :root[data-theme="dark"] .receipt-card .receipt-title h2 { color: #000 !important; font-weight: 800 !important; }
+    .receipt-card .receipt-title p,
+    :root[data-theme="dark"] .receipt-card .receipt-title p { color: #111827 !important; font-size: 11px !important; font-weight: 600 !important; }
+    .receipt-card .receipt-meta,
+    :root[data-theme="dark"] .receipt-card .receipt-meta {
+        border-top: 1px dashed #374151 !important;
+        color: #111827 !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+    }
+    .receipt-card .receipt-meta strong,
+    :root[data-theme="dark"] .receipt-card .receipt-meta strong { color: #000 !important; font-weight: 700 !important; }
+    .receipt-card .receipt-lines,
+    :root[data-theme="dark"] .receipt-card .receipt-lines {
+        border-top: 1px dashed #374151 !important;
+        border-bottom: 1px dashed #374151 !important;
+    }
+    .receipt-card .receipt-line,
+    .receipt-card .receipt-totals > div,
+    :root[data-theme="dark"] .receipt-card .receipt-line,
+    :root[data-theme="dark"] .receipt-card .receipt-totals > div {
+        color: #111827 !important;
+        font-size: 11.5px !important;
+        font-weight: 500 !important;
+    }
+    .receipt-card .receipt-line strong,
+    :root[data-theme="dark"] .receipt-card .receipt-line strong { color: #000 !important; font-weight: 700 !important; }
+    .receipt-card .receipt-promotion-note,
+    :root[data-theme="dark"] .receipt-card .receipt-promotion-note { color: #111827 !important; font-weight: 600 !important; }
+    .receipt-card .receipt-total,
+    :root[data-theme="dark"] .receipt-card .receipt-total {
+        border-top: 1.5px solid #000 !important;
+        color: #000 !important;
+        font-size: 15px !important;
+        font-weight: 800 !important;
+    }
+    .receipt-card .receipt-total strong,
+    :root[data-theme="dark"] .receipt-card .receipt-total strong { color: #000 !important; font-weight: 800 !important; }
+    .receipt-card .receipt-footer,
+    :root[data-theme="dark"] .receipt-card .receipt-footer { color: #111827 !important; font-size: 11px !important; font-weight: 600 !important; }
+    .record-print-backdrop { position: absolute; inset: 0; display: block; overflow: visible; padding: 0; background: #fff !important; backdrop-filter: none; }
+    .record-print-card, :root[data-theme="dark"] .record-print-card { width: 100%; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 0; border-radius: 0; background: #fff !important; color: #000 !important; box-shadow: none; }
     .record-order-summary-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 9px; }
     .record-order-summary-table th, .record-order-summary-table td { padding: 5px 4px; overflow-wrap: anywhere; }
     .record-order-summary-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
