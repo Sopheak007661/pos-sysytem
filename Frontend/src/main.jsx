@@ -1035,7 +1035,7 @@ function App() {
 
     useEffect(() => {
         document.documentElement.lang = language;
-        document.title = language === 'km' ? 'ហាង Goodday Cafe | ចំណុចលក់' : 'Goodday Cafe | Point of sale';
+        document.title = language === 'km' ? 'ហាងហ្គោដដេកាហ្វេ' : 'Goodday Cafe';
         saveStorage(STORAGE.language, language);
     }, [language]);
     useEffect(() => {
