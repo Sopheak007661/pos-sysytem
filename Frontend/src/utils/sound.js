@@ -1,10 +1,93 @@
 // Shared Web Audio utility for loud, crisp POS scan beeps, loyalty verify chimes,
 // warning tones, and unmistakable online-order alert bells.
-// Uses a DynamicsCompressorNode so tones sound loud and clear without clipping.
+// Uses a gentle peak limiter (threshold -2 dB) instead of heavy compression so
+// scan beeps remain genuinely loud, clear, and distortion-free on small speakers.
+
+const SCAN_SOUND_STORAGE_KEY = 'goodday.scanSoundSettings';
+const SCAN_SOUND_EVENT = 'goodday:scan-sound-change';
+
+export const SCAN_SOUND_LEVELS = ['normal', 'loud', 'max'];
+
+const DEFAULT_SCAN_SOUND_SETTINGS = {
+    enabled: true,
+    level: 'loud',
+    orderScan: true,
+    productBarcode: true,
+    loyaltyScan: true
+};
+
+const LEVEL_MULTIPLIER = {
+    normal: 0.48,
+    loud: 1.05,
+    max: 1.65
+};
 
 let sharedContext = null;
 let sharedOutput = null;
 let activeOnlineAlertNodes = [];
+let cachedSettings = null;
+
+function sanitizeSettings(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const level = SCAN_SOUND_LEVELS.includes(source.level) ? source.level : DEFAULT_SCAN_SOUND_SETTINGS.level;
+    return {
+        enabled: source.enabled !== false,
+        level,
+        orderScan: source.orderScan !== false,
+        productBarcode: source.productBarcode !== false,
+        loyaltyScan: source.loyaltyScan !== false
+    };
+}
+
+export function getScanSoundSettings() {
+    if (cachedSettings) return cachedSettings;
+    try {
+        const stored = window.localStorage.getItem(SCAN_SOUND_STORAGE_KEY);
+        cachedSettings = sanitizeSettings(stored ? JSON.parse(stored) : DEFAULT_SCAN_SOUND_SETTINGS);
+    } catch {
+        cachedSettings = { ...DEFAULT_SCAN_SOUND_SETTINGS };
+    }
+    return cachedSettings;
+}
+
+export function saveScanSoundSettings(patch) {
+    const current = getScanSoundSettings();
+    const next = sanitizeSettings({ ...current, ...(patch || {}) });
+    cachedSettings = next;
+    try {
+        window.localStorage.setItem(SCAN_SOUND_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+        // Ignore storage write errors (e.g. private mode)
+    }
+    try {
+        window.dispatchEvent(new CustomEvent(SCAN_SOUND_EVENT, { detail: next }));
+    } catch {
+        // Ignore CustomEvent issues
+    }
+    return next;
+}
+
+export function subscribeScanSoundSettings(listener) {
+    if (typeof listener !== 'function') return () => {};
+    const handleCustom = event => {
+        listener(sanitizeSettings(event?.detail || getScanSoundSettings()));
+    };
+    const handleStorage = event => {
+        if (event.key !== SCAN_SOUND_STORAGE_KEY) return;
+        cachedSettings = null;
+        listener(getScanSoundSettings());
+    };
+    window.addEventListener(SCAN_SOUND_EVENT, handleCustom);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+        window.removeEventListener(SCAN_SOUND_EVENT, handleCustom);
+        window.removeEventListener('storage', handleStorage);
+    };
+}
+
+function getScanGainMultiplier(settings = getScanSoundSettings()) {
+    return LEVEL_MULTIPLIER[settings.level] ?? LEVEL_MULTIPLIER.loud;
+}
 
 function getAudioContext() {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -12,19 +95,21 @@ function getAudioContext() {
 
     if (!sharedContext || sharedContext.state === 'closed') {
         sharedContext = new AudioContextConstructor();
-        const compressor = sharedContext.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-24, sharedContext.currentTime);
-        compressor.knee.setValueAtTime(12, sharedContext.currentTime);
-        compressor.ratio.setValueAtTime(12, sharedContext.currentTime);
-        compressor.attack.setValueAtTime(0.003, sharedContext.currentTime);
-        compressor.release.setValueAtTime(0.15, sharedContext.currentTime);
+
+        // Brickwall peak limiter prevents clipping while keeping full loudness.
+        const limiter = sharedContext.createDynamicsCompressor();
+        limiter.threshold.setValueAtTime(-2, sharedContext.currentTime);
+        limiter.knee.setValueAtTime(3, sharedContext.currentTime);
+        limiter.ratio.setValueAtTime(20, sharedContext.currentTime);
+        limiter.attack.setValueAtTime(0.002, sharedContext.currentTime);
+        limiter.release.setValueAtTime(0.08, sharedContext.currentTime);
 
         const masterGain = sharedContext.createGain();
         masterGain.gain.setValueAtTime(1.0, sharedContext.currentTime);
 
-        compressor.connect(masterGain);
+        limiter.connect(masterGain);
         masterGain.connect(sharedContext.destination);
-        sharedOutput = compressor;
+        sharedOutput = limiter;
     }
 
     return sharedContext;
@@ -78,6 +163,7 @@ function scheduleTone(ctx, output, { type = 'triangle', frequency, startOffset =
     const startAt = ctx.currentTime + startOffset;
     const oscillator = ctx.createOscillator();
     const volume = ctx.createGain();
+    const peak = Math.max(0.001, Math.min(2.2, gain));
 
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, startAt);
@@ -86,8 +172,8 @@ function scheduleTone(ctx, output, { type = 'triangle', frequency, startOffset =
     }
 
     volume.gain.setValueAtTime(0.0001, startAt);
-    volume.gain.exponentialRampToValueAtTime(Math.min(1, gain), startAt + 0.01);
-    volume.gain.setValueAtTime(Math.min(1, gain), Math.max(startAt + 0.012, startAt + duration * 0.65));
+    volume.gain.exponentialRampToValueAtTime(peak, startAt + 0.008);
+    volume.gain.setValueAtTime(peak, Math.max(startAt + 0.01, startAt + duration * 0.72));
     volume.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
 
     oscillator.connect(volume);
@@ -104,42 +190,80 @@ function scheduleTone(ctx, output, { type = 'triangle', frequency, startOffset =
 }
 
 /** Loud double-beep for scanning a new product's barcode when adding/editing a product. */
-export function playBarcodeScanSound() {
-    window.navigator.vibrate?.([120, 45, 120]);
+export function playBarcodeScanSound(force = false) {
+    const settings = getScanSoundSettings();
+    if (!force && (!settings.enabled || !settings.productBarcode)) return;
+    const mult = getScanGainMultiplier(settings);
+    const isMax = settings.level === 'max';
+
+    window.navigator.vibrate?.(isMax ? [140, 40, 160] : [110, 40, 120]);
     withAudio((ctx, output) => {
-        scheduleTone(ctx, output, { type: 'square', frequency: 1320, startOffset: 0, duration: 0.11, gain: 0.55 });
-        scheduleTone(ctx, output, { type: 'sine', frequency: 1320, startOffset: 0, duration: 0.12, gain: 0.9 });
-        scheduleTone(ctx, output, { type: 'square', frequency: 1760, startOffset: 0.14, duration: 0.15, gain: 0.55 });
-        scheduleTone(ctx, output, { type: 'sine', frequency: 1760, startOffset: 0.14, duration: 0.17, gain: 0.95 });
+        scheduleTone(ctx, output, { type: 'square', frequency: 1480, startOffset: 0, duration: 0.11, gain: 0.42 * mult });
+        scheduleTone(ctx, output, { type: 'sine', frequency: 1480, startOffset: 0, duration: 0.12, gain: 0.85 * mult });
+        scheduleTone(ctx, output, { type: 'square', frequency: 1975.53, startOffset: 0.13, duration: 0.16, gain: 0.46 * mult });
+        scheduleTone(ctx, output, { type: 'sine', frequency: 1975.53, startOffset: 0.13, duration: 0.19, gain: 0.92 * mult });
+        if (isMax) {
+            scheduleTone(ctx, output, { type: 'triangle', frequency: 2489.02, startOffset: 0.15, duration: 0.18, gain: 0.55 * mult });
+        }
     });
 }
 
-/** Loud crisp single/high beep for scanning a product into the POS cart. */
-export function playProductScanSound() {
-    window.navigator.vibrate?.([80]);
+/** Loud crisp retail-scanner beep for scanning a product barcode into a POS order. */
+export function playProductScanSound(force = false) {
+    const settings = getScanSoundSettings();
+    if (!force && (!settings.enabled || !settings.orderScan)) return;
+    const mult = getScanGainMultiplier(settings);
+    const isMax = settings.level === 'max';
+
+    window.navigator.vibrate?.(isMax ? [110, 30, 70] : [85]);
     withAudio((ctx, output) => {
-        scheduleTone(ctx, output, { type: 'triangle', frequency: 1046.5, startOffset: 0, duration: 0.12, gain: 0.85 });
-        scheduleTone(ctx, output, { type: 'sine', frequency: 1567.98, startOffset: 0.08, duration: 0.14, gain: 0.95 });
+        // High-projection frequencies (~1.76–2.35 kHz) cut through cafe noise like a supermarket scanner.
+        scheduleTone(ctx, output, { type: 'square', frequency: 1760, startOffset: 0, duration: 0.085, gain: 0.42 * mult });
+        scheduleTone(ctx, output, { type: 'sine', frequency: 1760, startOffset: 0, duration: 0.10, gain: 0.88 * mult });
+        scheduleTone(ctx, output, { type: 'triangle', frequency: 2349.32, startOffset: 0.075, duration: 0.15, gain: 0.92 * mult });
+        if (isMax) {
+            scheduleTone(ctx, output, { type: 'square', frequency: 2349.32, startOffset: 0.075, duration: 0.13, gain: 0.40 * mult });
+        }
     });
 }
 
 /** Loud ascending 3-note chime verifying a customer's Save Points QR card scan. */
-export function playLoyaltyVerifySound() {
-    window.navigator.vibrate?.([70, 40, 70, 40, 140]);
+export function playLoyaltyVerifySound(force = false) {
+    const settings = getScanSoundSettings();
+    if (!force && (!settings.enabled || !settings.loyaltyScan)) return;
+    const mult = getScanGainMultiplier(settings);
+    const isMax = settings.level === 'max';
+
+    window.navigator.vibrate?.(isMax ? [90, 35, 90, 35, 180] : [70, 40, 70, 40, 140]);
     withAudio((ctx, output) => {
-        scheduleTone(ctx, output, { type: 'triangle', frequency: 880, startOffset: 0, duration: 0.14, gain: 0.85 });
-        scheduleTone(ctx, output, { type: 'sine', frequency: 1174.66, startOffset: 0.12, duration: 0.15, gain: 0.9 });
-        scheduleTone(ctx, output, { type: 'triangle', frequency: 1567.98, startOffset: 0.24, duration: 0.26, gain: 0.95 });
-        scheduleTone(ctx, output, { type: 'sine', frequency: 2349.32, startOffset: 0.24, duration: 0.24, gain: 0.4 });
+        scheduleTone(ctx, output, { type: 'triangle', frequency: 1046.5, startOffset: 0, duration: 0.13, gain: 0.78 * mult });
+        scheduleTone(ctx, output, { type: 'sine', frequency: 1318.51, startOffset: 0.11, duration: 0.15, gain: 0.85 * mult });
+        scheduleTone(ctx, output, { type: 'triangle', frequency: 1760, startOffset: 0.22, duration: 0.26, gain: 0.94 * mult });
+        scheduleTone(ctx, output, { type: 'sine', frequency: 2637.02, startOffset: 0.22, duration: 0.24, gain: 0.48 * mult });
+        if (isMax) {
+            scheduleTone(ctx, output, { type: 'square', frequency: 1760, startOffset: 0.22, duration: 0.20, gain: 0.34 * mult });
+        }
     });
 }
 
+/** Play the test beep matching the active scanner context. */
+export function playScanTestSound(context = 'order') {
+    unlockAudio();
+    if (context === 'product') playBarcodeScanSound(true);
+    else if (context === 'loyalty') playLoyaltyVerifySound(true);
+    else playProductScanSound(true);
+}
+
 /** Loud low double-buzz warning for invalid barcode, missing product, or expired card/promotion. */
-export function playScanErrorSound() {
+export function playScanErrorSound(force = false) {
+    const settings = getScanSoundSettings();
+    if (!force && !settings.enabled) return;
+    const mult = getScanGainMultiplier(settings);
+
     window.navigator.vibrate?.([180, 60, 220]);
     withAudio((ctx, output) => {
-        scheduleTone(ctx, output, { type: 'sawtooth', frequency: 280, endFrequency: 210, startOffset: 0, duration: 0.18, gain: 0.7 });
-        scheduleTone(ctx, output, { type: 'sawtooth', frequency: 220, endFrequency: 155, startOffset: 0.21, duration: 0.24, gain: 0.75 });
+        scheduleTone(ctx, output, { type: 'sawtooth', frequency: 280, endFrequency: 205, startOffset: 0, duration: 0.18, gain: 0.65 * mult });
+        scheduleTone(ctx, output, { type: 'sawtooth', frequency: 220, endFrequency: 150, startOffset: 0.21, duration: 0.24, gain: 0.72 * mult });
     });
 }
 
@@ -162,7 +286,7 @@ export function playOnlineOrderAlertSound() {
                     frequency: note.freq,
                     startOffset: ringOffset + note.offset,
                     duration: note.dur,
-                    gain: 0.9,
+                    gain: 1.05,
                     trackOnlineAlert: true
                 });
                 scheduleTone(ctx, output, {
@@ -170,7 +294,7 @@ export function playOnlineOrderAlertSound() {
                     frequency: note.freq * 2,
                     startOffset: ringOffset + note.offset,
                     duration: note.dur * 0.75,
-                    gain: 0.32,
+                    gain: 0.42,
                     trackOnlineAlert: true
                 });
             });
@@ -204,7 +328,7 @@ export function stopOnlineOrderAlertSound() {
 /** Short friendly confirmation chime when enabling online order sound alerts. */
 export function playAlertTestSound() {
     withAudio((ctx, output) => {
-        scheduleTone(ctx, output, { type: 'triangle', frequency: 987.77, startOffset: 0, duration: 0.13, gain: 0.85 });
-        scheduleTone(ctx, output, { type: 'sine', frequency: 1318.51, startOffset: 0.11, duration: 0.22, gain: 0.9 });
+        scheduleTone(ctx, output, { type: 'triangle', frequency: 987.77, startOffset: 0, duration: 0.13, gain: 0.95 });
+        scheduleTone(ctx, output, { type: 'sine', frequency: 1318.51, startOffset: 0.11, duration: 0.22, gain: 1.05 });
     });
 }

@@ -102,7 +102,19 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
         <form onSubmit={recordVisit} className="loyalty-recorder-form">
             <div className="loyalty-code-row">
                 <label className="field-label loyalty-code-field">{tUI('Code / phone')}
-                    <input className="text-field" value={code} onChange={event => { setCode(event.target.value); setCard(null); }} placeholder="GD-XXXXXX" autoComplete="off" />
+                    <input
+                        className="text-field"
+                        value={code}
+                        onChange={event => { setCode(event.target.value); setCard(null); }}
+                        onKeyDown={event => {
+                            if (event.key === 'Enter') {
+                                event.preventDefault();
+                                void lookup(event.currentTarget.value);
+                            }
+                        }}
+                        placeholder="GD-XXXXXX"
+                        autoComplete="off"
+                    />
                 </label>
                 <button type="button" className="button button-utility loyalty-scan-button" onClick={() => { unlockAudio(); setScannerOpen(true); }}><QrCode size={18} strokeWidth={1.85} />{tUI('Scan')}</button>
                 <button type="button" className="button button-outline" onClick={() => lookup()} disabled={looking}><Search size={18} strokeWidth={1.85} />{tUI(looking ? 'Looking...' : 'Find')}</button>
@@ -135,6 +147,7 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
         {scannerOpen && <Suspense fallback={<div className="modal-backdrop qr-modal-backdrop"><section className="modal-card qr-scanner-modal">{tUI('Loading')}</section></div>}>
             <ProductQrScanner
                 tUI={tUI}
+                soundContext="loyalty"
                 eyebrow="SAVE POINTS"
                 title="Scan save points card QR"
                 help="Place the customer save points QR card in the camera view. It will fill the card code automatically."

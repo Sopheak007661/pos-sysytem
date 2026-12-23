@@ -38,7 +38,29 @@ function ProductBarcodeField({ productDraft, tUI }) {
         <div className="field-label field-full">
             <label htmlFor="product-barcode-input">{tUI('Barcode')}</label>
             <div className="barcode-entry-row">
-                <input ref={inputRef} className="text-field" id="product-barcode-input" name="barcode" defaultValue={productDraft.barcode || ''} inputMode="numeric" pattern="[0-9]{13}" maxLength="13" placeholder={tUI('Generated automatically if left blank')} />
+                <input
+                    ref={inputRef}
+                    className="text-field"
+                    id="product-barcode-input"
+                    name="barcode"
+                    defaultValue={productDraft.barcode || ''}
+                    inputMode="numeric"
+                    pattern="[0-9]{13}"
+                    maxLength="13"
+                    placeholder={tUI('Generated automatically if left blank')}
+                    onKeyDown={event => {
+                        if (event.key !== 'Enter') return;
+                        event.preventDefault();
+                        const digits = String(event.currentTarget.value || '').replace(/\D/g, '');
+                        if (digits.length === 12 || digits.length === 13) {
+                            const normalized = digits.length === 12 ? `0${digits}` : digits;
+                            event.currentTarget.value = normalized;
+                            unlockAudio();
+                            playBarcodeScanSound();
+                            setCapturedCode(normalized);
+                        }
+                    }}
+                />
                 <button type="button" className="button button-utility barcode-scan-button" onClick={openScanner}><QrCode size={18} strokeWidth={1.85} />{tUI('Scan')}</button>
             </div>
         </div>
