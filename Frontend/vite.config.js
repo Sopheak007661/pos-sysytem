@@ -3,14 +3,13 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
-    const target = env.VITE_API_TARGET || 'https://pos-sysytem-production.up.railway.app';
+    const target = env.VITE_API_TARGET || 'https://kind-courage-production-6ad9ecc7.up.railway.app';
 
     return {
         base: './',
         plugins: [react()],
         server: {
             host: true,
-            allowedHosts: ['pos-sysytem-production.up.railway.app'],
             proxy: {
                 '/api': {
                     target,
@@ -25,8 +24,7 @@ export default defineConfig(({ mode }) => {
             }
         },
         preview: {
-            host: true,
-            allowedHosts: ['pos-sysytem-production.up.railway.app']
+            host: true
         },
         build: {
             outDir: 'dist',
