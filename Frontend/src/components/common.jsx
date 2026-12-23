@@ -18,7 +18,7 @@ export function DeleteIcon() {
 }
 
 export function Logo({ light = false }) {
-    return <div className={`brand${light ? ' brand-light' : ''}`}><span className="brand-mark">g</span><span>goodday<span className="brand-muted"> cafe</span></span></div>;
+    return <div className={`brand${light ? ' brand-light' : ''}`}><span className="brand-mark">C</span><span>goodday<span className="brand-muted"> cafe</span></span></div>;
 }
 
 export function LanguageSwitch({ language, onChange, label }) {
