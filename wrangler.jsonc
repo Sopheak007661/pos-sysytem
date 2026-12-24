@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pos-system-web",
   "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "sopheak.spstech.space", "custom_domain": true }
+  ],
   "observability": {
     "enabled": true
   },
