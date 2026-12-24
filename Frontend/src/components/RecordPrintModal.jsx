@@ -189,7 +189,10 @@ export default function RecordPrintModal({ recordToPrint, tUI, money, language, 
             : type === 'promotion'
                 ? tUI('Promotions')
                 : tUI('Order history');
-    const title = isPagePrint ? tUI(summary && type === 'order' ? 'Daily sales summary' : summary ? 'Summary for records on this page' : 'Records on this page') : entries[0].title;
+    const isInlineOrderHeader = Boolean(summary && type === 'order' && summaryHeader?.inlineHeader);
+    const title = isPagePrint
+        ? tUI(isInlineOrderHeader ? 'Order history' : summary && type === 'order' ? 'Daily sales summary' : summary ? 'Summary for records on this page' : 'Records on this page')
+        : entries[0].title;
     const contextLabel = type === 'product' ? tUI('CATEGORY') : type === 'order' ? tUI('REPORT DATE') : null;
     const pageSummary = isPagePrint
         ? [collectionTitle, currentPage !== 'all' && `${tUI('Page')} ${currentPage}`, currentPage === 'all' ? `${records.length} ${tUI('records')}` : `${records.length} ${tUI('records')} ${tUI('of')} ${total}`, context && contextLabel && `${contextLabel}: ${tUI(context)}`].filter(Boolean).join(' · ')
@@ -198,10 +201,25 @@ export default function RecordPrintModal({ recordToPrint, tUI, money, language, 
     return <div className="modal-backdrop record-print-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
         <section className="record-print-card" role="dialog" aria-modal="true" aria-labelledby="record-print-title">
             <div className="record-print-heading">
-                <div><span className="eyebrow">{tUI(isPagePrint ? 'Page records' : 'Record details')}</span><h2 id="record-print-title">{title}</h2>{pageSummary && <p className="record-print-page-meta">{pageSummary}</p>}</div>
+                <div className="record-print-heading-content">
+                    <span className="eyebrow">{tUI(isPagePrint ? 'Page records' : 'Record details')}</span>
+                    <h2 id="record-print-title">{title}</h2>
+                    {pageSummary && <p className="record-print-page-meta">{pageSummary}</p>}
+                    {isInlineOrderHeader && <div className="record-order-header-totals">
+                        <span>{tUI('ORDERS')}: <strong>{orderSummary.orderCount ?? total ?? 0}</strong></span>
+                        <span>{tUI('Products sold')}: <strong>{orderSummary.productsSold ?? 0}</strong></span>
+                        <span>{tUI('Subtotal')}: <strong>{money(orderSummary.productSubtotal ?? 0)}</strong></span>
+                        <span>{tUI('Tax')}: <strong>{money(orderSummary.tax ?? 0)}</strong></span>
+                        <span>{tUI('Total')}: <strong>{money(orderSummary.totalSales ?? 0)}</strong></span>
+                        <span>{tUI('Cash')}: <strong>{money(orderSummary.cashSales ?? 0)}</strong></span>
+                        <span>{tUI('QR payment')}: <strong>{money(orderSummary.qrSales ?? 0)}</strong></span>
+                        <span>{tUI('Card')}: <strong>{money(orderSummary.cardSales ?? 0)}</strong></span>
+                        <span>{tUI('Discount')}: <strong>{money(orderSummary.discounts ?? 0)}</strong></span>
+                    </div>}
+                </div>
                 <button className="icon-button no-print" onClick={onClose} aria-label={tUI('Close')}>×</button>
             </div>
-            {summary && type === 'order' && <div className="record-order-summary-totals">{summaryHeader?.date && <p className="record-print-page-meta">{tUI('REPORT DATE')}: {new Date(summaryHeader.date + 'T12:00:00').toLocaleDateString(locale)}</p>}<div><span>{tUI('Products sold')}</span><strong>{orderSummary.productsSold ?? 0}</strong></div><div><span>{tUI('Subtotal')}</span><strong>{money(orderSummary.productSubtotal ?? 0)}</strong></div><div><span>{tUI('Tax')}</span><strong>{money(orderSummary.tax ?? 0)}</strong></div><div><span>{tUI('Total')}</span><strong>{money(orderSummary.totalSales ?? 0)}</strong></div><div><span>{tUI('Cash')}</span><strong>{money(orderSummary.cashSales ?? 0)}</strong></div><div><span>{tUI('QR payment')}</span><strong>{money(orderSummary.qrSales ?? 0)}</strong></div><div><span>{tUI('Card')}</span><strong>{money(orderSummary.cardSales ?? 0)}</strong></div><div><span>{tUI('Discount')}</span><strong>{money(orderSummary.discounts ?? 0)}</strong></div></div>}
+            {summary && type === 'order' && !isInlineOrderHeader && <div className="record-order-summary-totals">{summaryHeader?.date && <p className="record-print-page-meta">{tUI('REPORT DATE')}: {new Date(summaryHeader.date + 'T12:00:00').toLocaleDateString(locale)}</p>}<div><span>{tUI('Products sold')}</span><strong>{orderSummary.productsSold ?? 0}</strong></div><div><span>{tUI('Subtotal')}</span><strong>{money(orderSummary.productSubtotal ?? 0)}</strong></div><div><span>{tUI('Tax')}</span><strong>{money(orderSummary.tax ?? 0)}</strong></div><div><span>{tUI('Total')}</span><strong>{money(orderSummary.totalSales ?? 0)}</strong></div><div><span>{tUI('Cash')}</span><strong>{money(orderSummary.cashSales ?? 0)}</strong></div><div><span>{tUI('QR payment')}</span><strong>{money(orderSummary.qrSales ?? 0)}</strong></div><div><span>{tUI('Card')}</span><strong>{money(orderSummary.cardSales ?? 0)}</strong></div><div><span>{tUI('Discount')}</span><strong>{money(orderSummary.discounts ?? 0)}</strong></div></div>}
             {summary && type === 'order' ? <section className="record-order-summary-table-section"><h3>{tUI('Order items')}</h3><OrderSummaryTable orders={records} tUI={tUI} money={money} /></section> : entries.map((entry, index) => <article className="record-print-entry" key={entry.record.id ?? index}>
                 {isPagePrint && <h3 className="record-print-entry-title">{entry.recordTitle}</h3>}
                 {summary ? <dl className="record-print-fields record-summary-fields">

@@ -590,6 +590,10 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .record-print-image { display: block; width: min(100%, 240px); max-height: 180px; margin-bottom: 16px; border-radius: 8px; object-fit: cover; }
 .record-print-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 15px; margin: 0; }
 .record-print-field { min-width: 0; padding: 9px 0; border-bottom: 1px solid #eeede8; break-inside: avoid; }
+.record-print-heading-content { min-width: 0; flex: 1; }
+.record-order-header-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+.record-order-header-totals > span { white-space: nowrap; }
+.record-order-header-totals strong { color: var(--ink); font-weight: 700; }
 .record-order-summary-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; }
 .record-order-summary-totals > div { min-width: 0; display: grid; gap: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-muted); }
 .record-order-summary-totals > div span { color: var(--muted); font-size: 9px; }
@@ -1943,6 +1947,8 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     .record-print-card, :root[data-theme="dark"] .record-print-card { width: 100%; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 0; border-radius: 0; background: #fff !important; color: #000 !important; box-shadow: none; }
     .record-order-summary-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 9px; }
     .record-order-summary-table th, .record-order-summary-table td { padding: 5px 4px; overflow-wrap: anywhere; }
+    .record-order-header-totals { border-top-color: #cbd5e1; color: #334155 !important; font-size: 9px; gap: 3px 12px; }
+    .record-order-header-totals strong { color: #000 !important; }
     .record-order-summary-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .record-order-summary-totals > div { padding: 6px; }
     .shift-print-backdrop { position: absolute; inset: 0; display: block; overflow: visible; padding: 0; background: #fff; backdrop-filter: none; }
