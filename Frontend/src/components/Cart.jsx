@@ -157,6 +157,7 @@ export default function Cart({ app, customer = false }) {
         {scannerOpen && createPortal(<Suspense fallback={<div className="modal-backdrop qr-modal-backdrop"><section className="modal-card qr-scanner-modal">{tUI('Loading')}</section></div>}>
             <ProductQrScanner
                 tUI={tUI}
+                soundContext="loyalty"
                 eyebrow="SAVE POINTS"
                 title="Scan save points card QR"
                 help="Place the customer save points QR card in the camera view to attach it to this order."

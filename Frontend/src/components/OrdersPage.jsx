@@ -14,6 +14,7 @@ export default function OrdersPage({ app }) {
     const [query, setQuery] = useState(search);
     const [pageData, setPageData] = useState({ data: [], current_page: 1, last_page: 1, total: 0, from: 0, to: 0 });
     const [loading, setLoading] = useState(true);
+    const [summarizing, setSummarizing] = useState(false);
 
     useEffect(() => {
         const timer = window.setTimeout(() => setQuery(search.trim()), 250);
@@ -40,12 +41,93 @@ export default function OrdersPage({ app }) {
         return () => { active = false; };
     }, [page, query, orderRevision]);
 
+    async function handlePrintSummary() {
+        if (!isAdmin) {
+            printRecords('order', pageData.data, pageData.current_page, pageData.total, '', true, {
+                date: dashboard.todayDate,
+                productsSold: dashboard.todayProductsSold,
+                productSubtotal: dashboard.todayProductSubtotal,
+                tax: dashboard.todayTax,
+                totalSales: dashboard.todaySales,
+                cashSales: dashboard.todayCashSales,
+                qrSales: dashboard.todayQrSales,
+                cardSales: dashboard.todayCardSales,
+                discounts: dashboard.todayDiscounts
+            });
+            return;
+        }
+
+        if (summarizing) return;
+        setSummarizing(true);
+        try {
+            const firstPage = (!query && page === 1 && pageData.data.length > 0)
+                ? pageData
+                : await api.get('/orders?page=1');
+            const allOrders = [...(firstPage.data || [])];
+            const lastPage = Number(firstPage.last_page || 1);
+
+            for (let start = 2; start <= lastPage; start += 5) {
+                const batch = [];
+                for (let p = start; p <= Math.min(lastPage, start + 4); p += 1) {
+                    batch.push(api.get(`/orders?page=${p}`));
+                }
+                const results = await Promise.all(batch);
+                for (const result of results) {
+                    if (Array.isArray(result?.data)) allOrders.push(...result.data);
+                }
+            }
+
+            const totals = allOrders.reduce((acc, order) => {
+                const items = order.items || [];
+                const orderSubtotal = Number(order.subtotal ?? items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0));
+                const orderTotal = Number(order.total || 0);
+                acc.productsSold += items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+                acc.productSubtotal += orderSubtotal;
+                acc.tax += Number(order.tax || 0);
+                acc.totalSales += orderTotal;
+                acc.discounts += items.reduce((sum, item) => sum + Math.max(0, Number(item.originalPrice ?? item.price ?? 0) - Number(item.price || 0)) * Number(item.quantity || 0), 0);
+                if (order.paymentMethod === 'Cash') acc.cashSales += orderTotal;
+                if (order.paymentMethod === 'QR payment') acc.qrSales += orderTotal;
+                if (order.paymentMethod === 'Card') acc.cardSales += orderTotal;
+                return acc;
+            }, {
+                orderCount: allOrders.length,
+                productsSold: 0,
+                productSubtotal: 0,
+                tax: 0,
+                totalSales: 0,
+                cashSales: 0,
+                qrSales: 0,
+                cardSales: 0,
+                discounts: 0
+            });
+
+            printRecords('order', pageData.data, pageData.current_page, pageData.total, '', true, {
+                inlineHeader: true,
+                ...totals
+            });
+        } catch (error) {
+            notify(error.message);
+        } finally {
+            setSummarizing(false);
+        }
+    }
+
     return <section><div className="page-heading page-heading-row"><div /><div className="search-wrap admin-search"><Search className="search-icon" size={18} strokeWidth={1.85} /><input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={tUI('Search...')} /></div></div>
         <div className="order-history-analytics">
             <SalesMetrics dashboard={dashboard} tUI={tUI} money={money} allTime={isAdmin} showAllTimeCount={isAdmin} />
             <div className="order-history-chart"><SalesChart dashboard={dashboard} language={language} khmerShortWeekdays={khmerShortWeekdays} tUI={tUI} money={money} /></div>
         </div>
-        <TablePageActions tUI={tUI} total={pageData.total} loading={loading} exportPath="/exports/orders" filename="orders.csv" notify={notify} onPrint={() => printRecords('order', pageData.data, pageData.current_page, pageData.total)} onPrintSummary={() => printRecords('order', pageData.data, pageData.current_page, pageData.total, '', true, { date: dashboard.todayDate, productsSold: dashboard.todayProductsSold, productSubtotal: dashboard.todayProductSubtotal, tax: dashboard.todayTax, totalSales: dashboard.todaySales, cashSales: dashboard.todayCashSales, qrSales: dashboard.todayQrSales, cardSales: dashboard.todayCardSales, discounts: dashboard.todayDiscounts })} />
+        <TablePageActions
+            tUI={tUI}
+            total={pageData.total}
+            loading={loading || summarizing}
+            exportPath="/exports/orders"
+            filename="orders.csv"
+            notify={notify}
+            onPrint={() => printRecords('order', pageData.data, pageData.current_page, pageData.total)}
+            onPrintSummary={handlePrintSummary}
+        />
         <div className="table-card"><div className="table-scroll"><table className="data-table"><thead><tr>{['INVOICE', 'DATE & TIME', 'CUSTOMER', 'ITEMS', 'CHANNEL', 'STATUS', 'PAYMENT', 'TOTAL'].map(head => <th key={head}>{tUI(head)}</th>)}<th className="no-print">{tUI('ACTIONS')}</th></tr></thead><tbody>
             {pageData.data.map(order => <tr key={order.id}><td className="invoice-number">{order.invoice}</td><td>{new Date(order.createdAt).toLocaleString()}</td><td>{order.customerName || tUI('Walk-in')}</td><td>{order.items.length} {tUI('items')}</td><td><span className="soft-tag">{tUI(order.orderType === 'online' ? 'Online' : 'Counter')}</span></td><td><span className="soft-tag">{tUI(order.status || 'Complete')}</span></td><td><span className="soft-tag">{tUI(order.paymentMethod)}</span></td><td className="table-price">{money(order.total)}</td><td className="no-print"><div className="order-actions">
                 <button className="text-button" onClick={() => printRecord('order', order)} aria-label={`${tUI('Print')} ${order.invoice}`}><Printer size={16} strokeWidth={1.85} />{tUI('Print')}</button>

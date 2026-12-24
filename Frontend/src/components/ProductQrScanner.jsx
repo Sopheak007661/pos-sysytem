@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { unlockAudio } from '../utils/sound';
+import ScanSoundControl from './ScanSoundControl';
 
 const SCANNER_ID = 'goodday-product-qr-scanner';
 
-export default function ProductQrScanner({ tUI, onScan, onClose, onError, eyebrow = 'POINT OF SALE', title = 'Scan product QR or barcode', help = 'Place a product QR code or barcode in the camera view. The scanner stays open for the next scan.', successFeedback = 'Product added to cart.' }) {
+export default function ProductQrScanner({ tUI, onScan, onClose, onError, soundContext = 'order', eyebrow = 'POINT OF SALE', title = 'Scan product QR or barcode', help = 'Place a product QR code or barcode in the camera view. The scanner stays open for the next scan.', successFeedback = 'Product added to cart.' }) {
     const [error, setError] = useState('');
     const [scanFeedback, setScanFeedback] = useState(null);
     const callbacksRef = useRef({ onScan, onError });
@@ -92,6 +93,7 @@ export default function ProductQrScanner({ tUI, onScan, onClose, onError, eyebro
             </div>
             <p className="qr-scanner-help">{tUI(help)}</p>
             <p className="qr-scanner-camera-note">{tUI('Camera access requires HTTPS or localhost.')}</p>
+            <ScanSoundControl context={soundContext} tUI={tUI} />
             {error && <p className="qr-scanner-error" role="alert">{error}</p>}
             {scanFeedback?.message && <p className={`qr-scan-feedback${scanFeedback.tone === 'success' ? ' is-success' : ' is-error'}`} role="status">{tUI(scanFeedback.message)}</p>}
             <div id={SCANNER_ID} className="qr-scanner-view" />

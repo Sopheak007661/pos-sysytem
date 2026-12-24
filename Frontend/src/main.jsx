@@ -21,6 +21,7 @@ import SavePointsPage from './components/SavePointsPage';
 import TaxPage from './components/TaxPage';
 import UsersPage from './components/UsersPage';
 import ShiftHistoryPage from './components/ShiftHistoryPage';
+import SoundSettingsPopover from './components/SoundSettingsPopover';
 import UserAvatar from './components/UserAvatar';
 import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/common';
 import Modals from './components/Modals';
@@ -566,6 +567,18 @@ const km = {
     'Please review and confirm': 'សូមពិនិត្យ និងចុចបញ្ជាក់ដើម្បីបិទសំឡេង',
     'Sound on': 'បើកសំឡេង',
     'Sound off': 'បិទសំឡេង',
+    'Sound settings': 'ការកំណត់សំឡេង',
+    'Online order alert': 'ការជូនដំណឹងអនឡាញ',
+    'Scan sound': 'សំឡេងស្កេន',
+    'Volume': 'កម្រិតសំឡេង',
+    'Normal': 'ធម្មតា',
+    'Loud': 'ខ្លាំង',
+    'Max': 'ខ្លាំងបំផុត',
+    'Order barcode scan': 'ស្កេនបាកូដកម្ម៉ង់',
+    'Product barcode scan': 'ស្កេនបាកូដផលិតផល',
+    'Save points scan': 'ស្កេនសន្សំពិន្ទុ',
+    'Test sound': 'សាកល្បងសំឡេង',
+    'Test': 'សាកល្បង',
     'View': 'មើល',
     'Ring': 'បន្លឺសំឡេង',
     'Verified': 'បានផ្ទៀងផ្ទាត់',
@@ -1996,7 +2009,7 @@ function App() {
                 </> : navItems.filter(([, , , admin]) => !admin).map(renderNavItem)}
             </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
         {mobileMenuOpen && <div className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} />}
-        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}<div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div><button type="button" className={`topbar-sound-button${onlineSoundEnabled ? ' is-on' : ' is-off'}`} onClick={toggleOnlineSound} title={tUI(onlineSoundEnabled ? 'Sound on' : 'Sound off')} aria-label={tUI(onlineSoundEnabled ? 'Sound on' : 'Sound off')} aria-pressed={onlineSoundEnabled}>{onlineSoundEnabled ? <Volume2 size={16} strokeWidth={2} aria-hidden="true" /> : <VolumeX size={16} strokeWidth={2} aria-hidden="true" />}</button><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}<div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div><SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
         <Modals app={componentApp} />
     </div>;
 }

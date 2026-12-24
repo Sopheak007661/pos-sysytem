@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { playScanErrorSound, unlockAudio } from '../utils/sound';
+import ScanSoundControl from './ScanSoundControl';
 
 const SCANNER_ID = 'goodday-product-barcode-capture';
 
@@ -68,6 +69,7 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
             <p className="qr-scanner-help">{tUI('Point the camera at the product barcode. It will fill the barcode field automatically.')}</p>
             <p className="qr-scanner-help">{tUI('Keep the barcode flat, in focus, and inside the scan box.')}</p>
             <p className="qr-scanner-camera-note">{tUI('Camera access requires HTTPS or localhost.')}</p>
+            <ScanSoundControl context="product" tUI={tUI} />
             {error && <p className="qr-scanner-error" role="alert">{tUI(error)}</p>}
             <div id={SCANNER_ID} className="qr-scanner-view" />
             <div className="modal-actions no-print"><button type="button" className="button button-outline" onClick={onClose}>{tUI('Cancel')}</button></div>
