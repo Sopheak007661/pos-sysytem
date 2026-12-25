@@ -1094,7 +1094,7 @@ function App() {
                 }
 
                 if (getToken()) {
-                    const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/menu')]);
+                    const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
                     if (active) {
                         setCurrentUser(data.user);
                         setProducts(menu.products);
@@ -1129,7 +1129,7 @@ function App() {
         if (!currentUser) return undefined;
         const refreshServerData = async () => {
             try {
-                const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/menu')]);
+                const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
                 syncMenuProducts(menu.products);
                 setOpenShift(data.openShift);
                 setSettings(data.settings);
@@ -1247,7 +1247,7 @@ function App() {
     }
     async function refreshMenuPricing() {
         try {
-            const menu = await api.get('/menu');
+            const menu = await api.get(digitalMenuMode ? '/menu' : '/pos/menu');
             syncMenuProducts(menu.products);
         } catch (error) {
             notify(error.message);
@@ -1328,7 +1328,7 @@ function App() {
         try {
             const result = await api.post('/login', { email: auth.email.trim().toLowerCase(), password: auth.password });
             setToken(result.token);
-            const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/menu')]);
+            const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
             setCurrentUser(data.user);
             setProducts(menu.products);
             setOpenShift(data.openShift);
@@ -1399,7 +1399,21 @@ function App() {
     async function toggleShift() {
         try {
             if (shiftIsOpen) {
-                const closed = await api.post('/shifts/close');
+                let closed;
+                try {
+                    closed = await api.post('/shifts/close');
+                } catch (error) {
+                    if (error.status === 409 && error.data?.requiresConfirmation) {
+                        const pending = Number(error.data?.unsettledOnlineCount || 0);
+                        const promptMessage = pending > 0
+                            ? `${error.message} (${pending})`
+                            : error.message;
+                        if (!window.confirm(promptMessage)) return;
+                        closed = await api.post('/shifts/close', { force: true });
+                    } else {
+                        throw error;
+                    }
+                }
                 if (closed.recorded) setShifts(previous => [closed, ...previous]);
                 setOpenShift(null);
                 notify(closed.recorded ? 'Shift closed.' : 'Empty shift closed. No history was saved.');

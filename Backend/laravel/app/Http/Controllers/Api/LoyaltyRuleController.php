@@ -128,8 +128,9 @@ class LoyaltyRuleController extends Controller
     /**
      * Match recent Telegram /start <cardCode> or shared contact phone updates to save points cards.
      */
-    public function syncTelegram(TelegramMessenger $telegram): JsonResponse
+    public function syncTelegram(Request $request, TelegramMessenger $telegram): JsonResponse
     {
+        $this->managerOnly($request);
         $token = $telegram->botToken();
         if (! $token) {
             return response()->json(['message' => 'No Telegram bot token is configured.'], 422);

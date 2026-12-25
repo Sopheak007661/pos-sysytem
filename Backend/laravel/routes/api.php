@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\LoyaltyCampaignController;
@@ -47,11 +48,13 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class])->group(functio
     Route::put('/admin/system-health/bot', [SystemHealthController::class, 'saveBot']);
     Route::post('/admin/system-health/bot/test', [SystemHealthController::class, 'testBot']);
     Route::post('/admin/system-health/test-alert', [SystemHealthController::class, 'testAlert']);
+    Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::post('/profile/photo', [AuthController::class, 'uploadProfilePhoto']);
     Route::delete('/profile/photo', [AuthController::class, 'deleteProfilePhoto']);
     Route::get('/bootstrap', [PosController::class, 'bootstrap']);
+    Route::get('/pos/menu', [PosController::class, 'posMenu']);
     Route::get('/categories', [CategoryController::class, 'index']);
     Route::post('/categories', [CategoryController::class, 'store']);
     Route::put('/categories/{categoryId}', [CategoryController::class, 'update']);

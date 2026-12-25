@@ -18,17 +18,38 @@ class LoyaltyService
     /**
      * Record a visit (and how much the customer spent) then evaluate the reward rules.
      *
-     * @return array{visit: LoyaltyVisit, rewards: Collection<int, LoyaltyReward>}
+     * @return array{visit: LoyaltyVisit, rewards: Collection<int, LoyaltyReward>, duplicate: bool}
      */
-    public function recordVisit(LoyaltyCard $card, float $amount, ?User $recordedBy, ?CafeOrder $order = null, ?string $note = null, bool $resetCycleAfter = false): array
-    {
+    public function recordVisit(
+        LoyaltyCard $card,
+        float $amount,
+        ?User $recordedBy,
+        ?CafeOrder $order = null,
+        ?string $note = null,
+        bool $resetCycleAfter = false,
+        ?string $clientRequestId = null,
+    ): array {
         $safeAmount = round(max(0, min($amount, 9_999_999.99)), 2);
+        $requestKey = filled($clientRequestId) ? trim($clientRequestId) : null;
 
-        return DB::transaction(function () use ($card, $safeAmount, $recordedBy, $order, $note, $resetCycleAfter): array {
+        return DB::transaction(function () use ($card, $safeAmount, $recordedBy, $order, $note, $resetCycleAfter, $requestKey): array {
             $lockedCard = LoyaltyCard::query()->lockForUpdate()->findOrFail($card->id);
+
+            if ($requestKey !== null) {
+                $existingVisit = LoyaltyVisit::query()
+                    ->where('client_request_id', $requestKey)
+                    ->first();
+                if ($existingVisit) {
+                    abort_unless($existingVisit->loyalty_card_id === $lockedCard->id, 409, 'This visit request was already used.');
+
+                    return ['visit' => $existingVisit, 'rewards' => collect(), 'duplicate' => true];
+                }
+            }
+
             $visit = LoyaltyVisit::query()->create([
                 'loyalty_card_id' => $lockedCard->id,
                 'order_id' => $order?->id,
+                'client_request_id' => $requestKey,
                 'amount' => $safeAmount,
                 'note' => $note,
                 'recorded_by' => $recordedBy?->id,
@@ -43,7 +64,15 @@ class LoyaltyService
                     'cycle_spend' => 0,
                 ])->save();
 
-                return ['visit' => $visit, 'rewards' => collect()];
+                ActivityLogger::record('award_points', $recordedBy, 'loyalty_card', $lockedCard->id, [
+                    'visitId' => $visit->id,
+                    'amount' => $safeAmount,
+                    'orderId' => $order?->id,
+                    'rewardsIssued' => 0,
+                    'cycleReset' => true,
+                ]);
+
+                return ['visit' => $visit, 'rewards' => collect(), 'duplicate' => false];
             }
 
             $lockedCard->forceFill([
@@ -53,7 +82,16 @@ class LoyaltyService
                 'cycle_spend' => round($lockedCard->cycle_spend + $safeAmount, 2),
             ])->save();
 
-            return ['visit' => $visit, 'rewards' => $this->evaluateRules($lockedCard)];
+            $rewards = $this->evaluateRules($lockedCard);
+
+            ActivityLogger::record('award_points', $recordedBy, 'loyalty_card', $lockedCard->id, [
+                'visitId' => $visit->id,
+                'amount' => $safeAmount,
+                'orderId' => $order?->id,
+                'rewardsIssued' => $rewards->count(),
+            ]);
+
+            return ['visit' => $visit, 'rewards' => $rewards, 'duplicate' => false];
         });
     }
 

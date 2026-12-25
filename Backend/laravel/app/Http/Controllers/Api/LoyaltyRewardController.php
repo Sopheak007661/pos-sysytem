@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\LoyaltyReward;
+use App\Services\ActivityLogger;
 use App\Services\LoyaltyService;
 use App\Support\LoyaltyPresenter;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,10 @@ class LoyaltyRewardController extends Controller
         $this->managerOnly($request);
         abort_unless($reward->status === LoyaltyReward::STATUS_AVAILABLE, 422, 'Only an unused reward can be cancelled.');
         $reward->update(['status' => LoyaltyReward::STATUS_VOID]);
+        ActivityLogger::record('void_reward', $request->user(), 'loyalty_reward', $reward->id, [
+            'cardId' => $reward->loyalty_card_id,
+            'title' => $reward->title,
+        ], $request);
 
         return response()->json($presenter->reward($reward->refresh()->load('rewardProduct')));
     }

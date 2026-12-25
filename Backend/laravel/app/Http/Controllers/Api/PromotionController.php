@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,13 @@ class PromotionController extends Controller
             return $promotion->load('products:id,name,price,available');
         });
 
+        ActivityLogger::record('create_promotion', $request->user(), 'promotion', $promotion->id, [
+            'name' => $promotion->name,
+            'discountPercent' => (float) $promotion->discount_percent,
+            'active' => (bool) $promotion->active,
+            'productCount' => count($data['productIds']),
+        ], $request);
+
         return response()->json($this->promotionData($promotion), 201);
     }
 
@@ -75,13 +83,26 @@ class PromotionController extends Controller
             return $promotion->refresh()->load('products:id,name,price,available');
         });
 
+        ActivityLogger::record('update_promotion', $request->user(), 'promotion', $promotion->id, [
+            'name' => $promotion->name,
+            'discountPercent' => (float) $promotion->discount_percent,
+            'active' => (bool) $promotion->active,
+            'productCount' => count($data['productIds']),
+        ], $request);
+
         return response()->json($this->promotionData($promotion));
     }
 
     public function destroy(Request $request, int $promotionId): JsonResponse
     {
         $this->managerOnly($request);
-        Promotion::query()->findOrFail($promotionId)->delete();
+        $promotion = Promotion::query()->findOrFail($promotionId);
+        $name = $promotion->name;
+        $promotion->delete();
+
+        ActivityLogger::record('delete_promotion', $request->user(), 'promotion', $promotionId, [
+            'name' => $name,
+        ], $request);
 
         return response()->json(['message' => 'Promotion removed.']);
     }

@@ -78,7 +78,7 @@ class CategoryController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:40', Rule::unique('categories', 'name')->ignore($category?->id)],
-            'imageUrl' => ['nullable', 'url', 'max:2048'],
+            'imageUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
         ]);
 

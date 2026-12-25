@@ -1,4 +1,11 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+function normalizeApiBaseUrl(rawUrl) {
+    const trimmed = String(rawUrl || '/api').trim().replace(/\/+$/, '');
+    if (!trimmed) return '/api';
+    if (trimmed === '/api' || /\/api$/i.test(trimmed)) return trimmed;
+    return `${trimmed}/api`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
 const TOKEN_KEY = 'goodday.apiToken';
 
 async function fetchApiResponse(url, options) {
@@ -33,6 +40,19 @@ export function assetUrl(path) {
     return new URL(path, `${apiOrigin}/`).href;
 }
 
+function buildApiError(response, data) {
+    if (response.status >= 500) {
+        const error = new Error('The cafe server ran into an error. Please try again in a moment.');
+        error.status = response.status;
+        return error;
+    }
+    const validationMessage = data?.errors && Object.values(data.errors).flat()[0];
+    const error = new Error(validationMessage || data?.message || `API request failed (${response.status}).`);
+    error.status = response.status;
+    error.data = data;
+    return error;
+}
+
 export async function apiRequest(path, { method = 'GET', body } = {}) {
     const headers = { Accept: 'application/json' };
     const token = getToken();
@@ -48,10 +68,7 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-        const validationMessage = data?.errors && Object.values(data.errors).flat()[0];
-        const error = new Error(validationMessage || data?.message || `API request failed (${response.status}).`);
-        error.status = response.status;
-        throw error;
+        throw buildApiError(response, data);
     }
 
     return data;
@@ -65,10 +82,7 @@ export async function downloadApiFile(path, fallbackFilename) {
     const response = await fetchApiResponse(`${API_BASE_URL}${path}`, { headers });
     if (!response.ok) {
         const data = await response.json().catch(() => null);
-        const validationMessage = data?.errors && Object.values(data.errors).flat()[0];
-        const error = new Error(validationMessage || data?.message || `API request failed (${response.status}).`);
-        error.status = response.status;
-        throw error;
+        throw buildApiError(response, data);
     }
 
     const blob = await response.blob();

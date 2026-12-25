@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['loyalty_card_id', 'order_id', 'amount', 'note', 'recorded_by', 'visited_at'])]
+#[Fillable(['loyalty_card_id', 'order_id', 'client_request_id', 'amount', 'note', 'recorded_by', 'visited_at'])]
 class LoyaltyVisit extends Model
 {
     protected function casts(): array

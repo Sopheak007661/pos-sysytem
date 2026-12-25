@@ -18,6 +18,7 @@ class RecordExportController extends Controller
 {
     public function products(Request $request): StreamedResponse
     {
+        $this->managerOnly($request);
         $filters = $request->validate([
             'category' => ['sometimes', 'nullable', 'string', 'max:40'],
         ]);

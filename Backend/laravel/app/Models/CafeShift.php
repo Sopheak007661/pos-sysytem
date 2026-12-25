@@ -6,10 +6,13 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['id', 'opened_by', 'opened_at', 'closed_at', 'order_count', 'sales_total'])]
+#[Fillable(['id', 'opened_by', 'opened_at', 'closed_at', 'order_count', 'sales_total', 'cash_total', 'card_total', 'qr_total', 'void_count', 'void_total'])]
 class CafeShift extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'shifts';
 
     public $incrementing = false;
@@ -22,6 +25,11 @@ class CafeShift extends Model
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
             'sales_total' => 'float',
+            'cash_total' => 'float',
+            'card_total' => 'float',
+            'qr_total' => 'float',
+            'void_count' => 'integer',
+            'void_total' => 'float',
         ];
     }
 
