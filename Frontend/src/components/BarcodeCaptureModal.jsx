@@ -48,7 +48,6 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
 
                 active = false;
                 callbacksRef.current.onCapture(digits.length === 12 ? `0${digits}` : digits);
-                callbacksRef.current.onClose();
             }, () => {});
         } catch (scannerError) {
             setError(scannerError.message || 'Unable to start the barcode scanner.');
