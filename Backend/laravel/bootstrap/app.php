@@ -46,7 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     Http::timeout(3)->post("https://api.telegram.org/bot{$token}/sendMessage", [
                         'chat_id' => $chatId,
                         'text' => mb_substr(
-                            "POS API 500 Error\n{$request?->method()} {$request?->path()}\n{$e::class}: {$e->getMessage()}",
+                            "POS API 500 Error\n{$request?->method()} {$request?->path()}\n" . $e::class . ": {$e->getMessage()}",
                             0,
                             900
                         ),
