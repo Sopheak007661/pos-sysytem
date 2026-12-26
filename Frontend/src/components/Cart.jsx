@@ -158,6 +158,8 @@ export default function Cart({ app, customer = false }) {
             <ProductQrScanner
                 tUI={tUI}
                 soundContext="loyalty"
+                scanModes={['qr']}
+                defaultMode="qr"
                 eyebrow="SAVE POINTS"
                 title="Scan save points card QR"
                 help="Place the customer save points QR card in the camera view to attach it to this order."

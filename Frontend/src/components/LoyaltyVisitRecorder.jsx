@@ -167,6 +167,8 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
             <ProductQrScanner
                 tUI={tUI}
                 soundContext="loyalty"
+                scanModes={['qr']}
+                defaultMode="qr"
                 eyebrow="SAVE POINTS"
                 title="Scan save points card QR"
                 help="Place the customer save points QR card in the camera view. It will fill the card code automatically."
