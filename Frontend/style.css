@@ -1161,7 +1161,7 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 .category-chip-thumb-empty { display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: #1749a2; background: #e8f1ff; }
 .category-chip-thumb-fallback { display: none; position: absolute; inset: 0; }
 .category-chip-label { color: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.category-chip.selected { border-color: #1d4ed8; background: #1d4ed8; color: #fff; box-shadow: 0 6px 16px rgba(29, 78, 216, .24); }
+.category-chip.selected { border-color: #009C47; background: #009C47; color: #fff; box-shadow: 0 6px 16px rgba(29, 78, 216, .24); }
 .category-chip.selected .category-chip-label { color: #fff; }
 .category-chip.selected .category-chip-thumb-empty { background: rgba(255, 255, 255, .2); color: #fff; }
 :root[data-theme="dark"] .category-chip { background: var(--surface); border-color: var(--line); color: var(--ink); }

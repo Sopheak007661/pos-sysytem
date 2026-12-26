@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
     const target = env.VITE_API_TARGET || 'https://kind-courage-production-6ad9ecc7.up.railway.app';
 
     return {
-        base: './',
+        base: '/',
         plugins: [react()],
         server: {
             host: '0.0.0.0',
