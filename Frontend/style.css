@@ -37,7 +37,34 @@ button { cursor: pointer; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3, .brand { font-family: Manrope, sans-serif; }
 html:lang(km) body { font-family: "Khmer OS", "Khmer OS System", "Khmer OS Battambang", "DM Sans", sans-serif; }
-html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", "Khmer OS System", "Khmer OS Battambang", Manrope, sans-serif; }
+html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", "Khmer OS System", "Khmer OS Battambang", Manrope, sans-serif; letter-spacing: 0 !important; }
+html:lang(km) .eyebrow,
+html:lang(km) .sidebar-label,
+html:lang(km) .metric-label,
+html:lang(km) .date-filter,
+html:lang(km) .chart-period,
+html:lang(km) .nav-pill,
+html:lang(km) .data-table th,
+html:lang(km) .record-order-summary-table th,
+html:lang(km) .daily-product-summary th,
+html:lang(km) .order-panel-head h2,
+html:lang(km) .card-heading h2,
+html:lang(km) .modal-heading h2,
+html:lang(km) .receipt-title h2,
+html:lang(km) .page-heading h1,
+html:lang(km) .online-card h2,
+html:lang(km) .auth-story-copy h1,
+html:lang(km) .auth-form-wrap h2,
+html:lang(km) .customer-order-success h1,
+html:lang(km) .order-history-analytics-heading h2 { letter-spacing: 0 !important; }
+html:lang(km) .eyebrow,
+html:lang(km) .receipt-card .receipt-title .eyebrow { font-size: 12px; font-weight: 600; line-height: 1.55; }
+html:lang(km) .order-panel-head .eyebrow { font-size: 10px; }
+html:lang(km) .sidebar-label { margin: 28px 11px 10px; font-size: 11px; font-weight: 700; line-height: 1.45; }
+html:lang(km) .metric-label,
+html:lang(km) .date-filter,
+html:lang(km) .chart-period { font-size: 11px; line-height: 1.4; }
+html:lang(km) .data-table th { font-size: 11px; }
 
 .auth-shell { min-height: 100vh; display: grid; grid-template-columns: minmax(380px, .92fr) 1.08fr; background: #fff; }
 .auth-story { min-height: 100vh; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 48px clamp(36px, 7vw, 104px); color: #fff; background: #536e57; }
