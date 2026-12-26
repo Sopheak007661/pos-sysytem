@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Flashlight, FlashlightOff, RotateCw, ScanBarcode, ScanLine, QrCode, ZoomIn } from 'lucide-react';
+import { Camera, Flashlight, FlashlightOff, RefreshCw, RotateCw, ScanBarcode, ScanLine, QrCode, ZoomIn } from 'lucide-react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
-
-const CAMERA_STORAGE_KEY = 'goodday-scanner-camera-id';
 
 const BARCODE_ONLY_FORMATS = [
     Html5QrcodeSupportedFormats.EAN_13,
@@ -60,33 +58,27 @@ function getFormatsKey(formats) {
     return formats.join(',');
 }
 
-function readStoredCameraId() {
-    try {
-        return window.localStorage.getItem(CAMERA_STORAGE_KEY) || '';
-    } catch {
-        return '';
-    }
-}
-
-function writeStoredCameraId(deviceId) {
-    try {
-        if (deviceId) window.localStorage.setItem(CAMERA_STORAGE_KEY, deviceId);
-    } catch {
-        // Ignore storage errors (private mode, blocked storage)
-    }
-}
-
-function choosePreferredCamera(cameras, preferredId) {
+function pickDefaultCameraId(cameras) {
     if (!Array.isArray(cameras) || !cameras.length) return '';
-    if (preferredId && cameras.some(cam => cam.id === preferredId)) return preferredId;
-
-    // Prefer the main rear camera, avoiding ultra-wide/macro/telephoto when labeled clearly
     const rearCameras = cameras.filter(cam => /back|rear|environment/i.test(cam.label || ''));
     if (rearCameras.length) {
         const mainRear = rearCameras.find(cam => !/ultra|wide|macro|tele|depth|0\.5x/i.test(cam.label || ''));
         return (mainRear || rearCameras[0]).id;
     }
     return cameras[0].id;
+}
+
+async function listVideoCameras() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+        return [];
+    }
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+        .filter(device => device.kind === 'videoinput' && device.deviceId)
+        .map((device, index) => ({
+            id: device.deviceId,
+            label: device.label || `Camera ${index + 1}`
+        }));
 }
 
 function pickCenteredBarcode(results, canvasWidth, canvasHeight) {
@@ -210,6 +202,7 @@ export default function FocusedCameraScanner({
     const [cameras, setCameras] = useState([]);
     const [requestedCameraId, setRequestedCameraId] = useState('');
     const [activeCameraId, setActiveCameraId] = useState('');
+    const [restartCount, setRestartCount] = useState(0);
     const [cameraReady, setCameraReady] = useState(false);
     const [cameraError, setCameraError] = useState('');
     const [torchSupported, setTorchSupported] = useState(false);
@@ -331,7 +324,7 @@ export default function FocusedCameraScanner({
         }
     }, [activeFormats, activeFormatsKey]);
 
-    // Start / switch camera stream
+    // Start / switch camera stream (never calls Html5Qrcode.getCameras() which kills iOS Safari rear streams)
     useEffect(() => {
         let cancelled = false;
 
@@ -348,25 +341,32 @@ export default function FocusedCameraScanner({
             }
 
             try {
-                const preferredStored = requestedCameraId || readStoredCameraId();
                 const baseVideo = {
                     width: { ideal: 1920 },
                     height: { ideal: 1080 }
                 };
 
-                const videoConstraints = preferredStored
-                    ? { ...baseVideo, deviceId: { exact: preferredStored } }
+                const videoConstraints = requestedCameraId
+                    ? { ...baseVideo, deviceId: { exact: requestedCameraId } }
                     : { ...baseVideo, facingMode: { ideal: 'environment' } };
 
                 let stream;
                 try {
                     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraints });
                 } catch {
-                    // Fallback if stored camera ID is no longer available or high-res constraint failed
-                    stream = await navigator.mediaDevices.getUserMedia({
-                        audio: false,
-                        video: { facingMode: { ideal: 'environment' } }
-                    });
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            audio: false,
+                            video: requestedCameraId
+                                ? { deviceId: { exact: requestedCameraId } }
+                                : { facingMode: { ideal: 'environment' } }
+                        });
+                    } catch {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            audio: false,
+                            video: true
+                        });
+                    }
                 }
 
                 if (cancelled) {
@@ -377,23 +377,52 @@ export default function FocusedCameraScanner({
                 streamRef.current = stream;
                 const videoEl = videoRef.current;
                 if (videoEl) {
+                    // Explicit iOS Safari inline playback attributes prevent black screen / fullscreen jump
+                    videoEl.setAttribute('playsinline', 'true');
+                    videoEl.setAttribute('webkit-playsinline', 'true');
+                    videoEl.muted = true;
+                    videoEl.autoplay = true;
                     videoEl.srcObject = stream;
+
+                    await new Promise(resolve => {
+                        if (videoEl.readyState >= 1 && videoEl.videoWidth > 0) {
+                            resolve();
+                            return;
+                        }
+                        const timer = window.setTimeout(resolve, 1500);
+                        const done = () => {
+                            window.clearTimeout(timer);
+                            videoEl.removeEventListener('loadedmetadata', done);
+                            videoEl.removeEventListener('canplay', done);
+                            resolve();
+                        };
+                        videoEl.addEventListener('loadedmetadata', done, { once: true });
+                        videoEl.addEventListener('canplay', done, { once: true });
+                    });
+
+                    if (cancelled) {
+                        stream.getTracks().forEach(track => track.stop());
+                        return;
+                    }
+
                     await videoEl.play().catch(() => {});
                 }
 
                 const track = stream.getVideoTracks()[0] || null;
                 trackRef.current = track;
 
-                // Apply continuous autofocus when supported by the phone lens
-                if (track && typeof track.getCapabilities === 'function' && typeof track.applyConstraints === 'function') {
+                if (track) {
+                    track.addEventListener('ended', () => {
+                        if (!cancelled) {
+                            setCameraReady(false);
+                            setCameraError('Camera stopped. Tap reload to try again.');
+                        }
+                    }, { once: true });
+                }
+
+                // Read capabilities safely without stalling initial video frames
+                if (track && typeof track.getCapabilities === 'function') {
                     const caps = track.getCapabilities() || {};
-                    const advanced = [];
-                    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-                        advanced.push({ focusMode: 'continuous' });
-                    }
-                    if (advanced.length) {
-                        track.applyConstraints({ advanced }).catch(() => {});
-                    }
                     setTorchSupported(Boolean(caps.torch));
                     if (caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
                         const step = caps.zoom.step && caps.zoom.step > 0 ? caps.zoom.step : 0.1;
@@ -405,24 +434,31 @@ export default function FocusedCameraScanner({
                         setZoomRange(null);
                         setZoomValue(1);
                     }
+
+                    if (typeof track.applyConstraints === 'function' && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+                        window.setTimeout(() => {
+                            if (!cancelled && trackRef.current === track && track.readyState === 'live') {
+                                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+                            }
+                        }, 350);
+                    }
                 } else {
                     setTorchSupported(false);
                     setZoomRange(null);
                 }
 
-                // Populate camera list cleanly after permission is granted (labels are now available)
+                // Use enumerateDevices() directly so we NEVER open a second conflicting camera stream
                 try {
-                    const list = await Html5Qrcode.getCameras();
-                    if (!cancelled && Array.isArray(list)) {
+                    const list = await listVideoCameras();
+                    if (!cancelled && list.length) {
                         setCameras(list);
                         const currentDeviceId = track && typeof track.getSettings === 'function'
                             ? (track.getSettings().deviceId || '')
                             : '';
                         if (currentDeviceId) {
-                            writeStoredCameraId(currentDeviceId);
                             setActiveCameraId(currentDeviceId);
-                        } else if (list.length) {
-                            setActiveCameraId(choosePreferredCamera(list, preferredStored));
+                        } else {
+                            setActiveCameraId(pickDefaultCameraId(list));
                         }
                     }
                 } catch {
@@ -444,7 +480,7 @@ export default function FocusedCameraScanner({
             cancelled = true;
             stopStream();
         };
-    }, [requestedCameraId, stopStream]);
+    }, [requestedCameraId, restartCount, stopStream]);
 
     // Cleanup hidden decoder on unmount
     useEffect(() => () => {
@@ -553,9 +589,12 @@ export default function FocusedCameraScanner({
     const handleCameraChange = event => {
         const nextId = event.target.value;
         if (!nextId || nextId === activeCameraId) return;
-        writeStoredCameraId(nextId);
         setActiveCameraId(nextId);
         setRequestedCameraId(nextId);
+    };
+
+    const handleRestartCamera = () => {
+        setRestartCount(count => count + 1);
     };
 
     const handleToggleTorch = async () => {
@@ -647,50 +686,57 @@ export default function FocusedCameraScanner({
                         : tUI('Put only the barcode inside the box.')}
             </p>
 
-            {(cameras.length > 1 || torchSupported || zoomRange) && (
-                <div className="scanner-controls">
-                    <div className="scanner-control-row">
-                        {cameras.length > 1 && (
-                            <label className="scanner-camera-select">
-                                <Camera size={15} strokeWidth={1.9} aria-hidden="true" />
-                                <select value={activeCameraId} onChange={handleCameraChange} aria-label={tUI('Select camera')}>
-                                    {cameras.map((cam, index) => (
-                                        <option key={cam.id} value={cam.id}>
-                                            {cam.label || `${tUI('Camera')} ${index + 1}`}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                        )}
-                        {torchSupported && (
-                            <button
-                                type="button"
-                                className={`scanner-torch-button${torchOn ? ' is-on' : ''}`}
-                                onClick={handleToggleTorch}
-                                aria-pressed={torchOn}
-                            >
-                                {torchOn ? <FlashlightOff size={15} strokeWidth={2} aria-hidden="true" /> : <Flashlight size={15} strokeWidth={2} aria-hidden="true" />}
-                                <span>{tUI(torchOn ? 'Flash Off' : 'Flash')}</span>
-                            </button>
-                        )}
-                    </div>
-                    {zoomRange && (
-                        <label className="scanner-zoom-row">
-                            <ZoomIn size={15} strokeWidth={1.9} aria-hidden="true" />
-                            <span>{tUI('Zoom')}</span>
-                            <input
-                                type="range"
-                                min={zoomRange.min}
-                                max={zoomRange.max}
-                                step={zoomRange.step}
-                                value={zoomValue}
-                                onChange={handleZoomChange}
-                            />
-                            <strong>{zoomValue.toFixed(1)}×</strong>
+            <div className="scanner-controls">
+                <div className="scanner-control-row">
+                    {cameras.length > 1 && (
+                        <label className="scanner-camera-select">
+                            <Camera size={15} strokeWidth={1.9} aria-hidden="true" />
+                            <select value={activeCameraId} onChange={handleCameraChange} aria-label={tUI('Select camera')}>
+                                {cameras.map((cam, index) => (
+                                    <option key={cam.id} value={cam.id}>
+                                        {cam.label || `${tUI('Camera')} ${index + 1}`}
+                                    </option>
+                                ))}
+                            </select>
                         </label>
                     )}
+                    {torchSupported && (
+                        <button
+                            type="button"
+                            className={`scanner-torch-button${torchOn ? ' is-on' : ''}`}
+                            onClick={handleToggleTorch}
+                            aria-pressed={torchOn}
+                        >
+                            {torchOn ? <FlashlightOff size={15} strokeWidth={2} aria-hidden="true" /> : <Flashlight size={15} strokeWidth={2} aria-hidden="true" />}
+                            <span>{tUI(torchOn ? 'Flash Off' : 'Flash')}</span>
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className="scanner-reload-button"
+                        onClick={handleRestartCamera}
+                        aria-label={tUI('Reload camera')}
+                        title={tUI('Reload camera')}
+                    >
+                        <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+                    </button>
                 </div>
-            )}
+                {zoomRange && (
+                    <label className="scanner-zoom-row">
+                        <ZoomIn size={15} strokeWidth={1.9} aria-hidden="true" />
+                        <span>{tUI('Zoom')}</span>
+                        <input
+                            type="range"
+                            min={zoomRange.min}
+                            max={zoomRange.max}
+                            step={zoomRange.step}
+                            value={zoomValue}
+                            onChange={handleZoomChange}
+                        />
+                        <strong>{zoomValue.toFixed(1)}×</strong>
+                    </label>
+                )}
+            </div>
 
             <div id={decoderElementId} className="scanner-hidden-decoder" aria-hidden="true" />
         </div>

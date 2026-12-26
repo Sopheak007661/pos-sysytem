@@ -564,6 +564,13 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .scanner-camera-select select { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font-size: 11px; outline: none; }
 .scanner-torch-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid #cde2d3; background: #fff; color: #24402f; font-size: 11px; font-weight: 600; cursor: pointer; }
 .scanner-torch-button.is-on { background: #0f8a46; border-color: #0f8a46; color: #fff; }
+.scanner-reload-button { width: 36px; height: 36px; flex: 0 0 auto; display: inline-grid; place-items: center; border-radius: 9px; border: 1px solid #cde2d3; background: #fff; color: #24402f; cursor: pointer; }
+.scanner-reload-button:hover { background: #e8f5ec; }
+.scanner-manual-form { display: grid; gap: 7px; margin-top: 12px; padding: 11px; border-radius: 11px; background: #f3f9f5; border: 1px solid #d8eadc; }
+.scanner-manual-label { display: inline-flex; align-items: center; gap: 6px; color: #24402f; font-size: 11px; font-weight: 600; }
+.scanner-manual-row { display: flex; align-items: center; gap: 8px; }
+.scanner-manual-row .text-field { flex: 1; min-width: 0; height: 40px; padding: 0 12px; font-size: 13px; letter-spacing: .4px; font-variant-numeric: tabular-nums; }
+.scanner-manual-submit { flex: 0 0 auto; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; gap: 5px; }
 .scanner-zoom-row { display: flex; align-items: center; gap: 8px; color: #24402f; font-size: 11px; }
 .scanner-zoom-row input[type="range"] { flex: 1; accent-color: #0f8a46; }
 .scanner-zoom-row strong { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -573,15 +580,16 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 :root[data-theme="dark"] .scanner-mode-pill:hover { background: #1c3627; }
 :root[data-theme="dark"] .scanner-mode-pill.is-active { background: #16a34a; color: #fff; }
 :root[data-theme="dark"] .scanner-box-hint { color: #9fd9b2; }
-:root[data-theme="dark"] .scanner-controls { background: #122119; border-color: #244030; }
-:root[data-theme="dark"] .scanner-camera-select, :root[data-theme="dark"] .scanner-torch-button { background: #0d1812; border-color: #284735; color: #dff3e6; }
+:root[data-theme="dark"] .scanner-controls, :root[data-theme="dark"] .scanner-manual-form { background: #122119; border-color: #244030; }
+:root[data-theme="dark"] .scanner-manual-label { color: #cdebd7; }
+:root[data-theme="dark"] .scanner-camera-select, :root[data-theme="dark"] .scanner-torch-button, :root[data-theme="dark"] .scanner-reload-button { background: #0d1812; border-color: #284735; color: #dff3e6; }
 :root[data-theme="dark"] .scanner-torch-button.is-on { background: #16a34a; border-color: #16a34a; color: #fff; }
 :root[data-theme="dark"] .scanner-zoom-row { color: #cdebd7; }
 @media (max-width: 640px) {
     .qr-scanner-modal { padding: 16px; max-height: calc(100dvh - 20px); }
-    .scanner-viewport { height: clamp(235px, 42dvh, 320px); }
-    .scanner-frame-box.is-horizontal { width: min(88%, 320px); height: 96px; }
-    .scanner-frame-box.is-vertical { width: 108px; height: min(80%, 248px); }
+    .scanner-viewport { height: clamp(210px, 36dvh, 300px); }
+    .scanner-frame-box.is-horizontal { width: min(88%, 320px); height: 92px; }
+    .scanner-frame-box.is-vertical { width: 104px; height: min(80%, 228px); }
     .scanner-mode-pill { flex: 1 1 auto; padding: 6px 8px; font-size: 11px; }
 }
 .barcode-entry-row { display: flex; align-items: center; gap: 8px; }

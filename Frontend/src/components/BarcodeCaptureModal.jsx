@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Check, Keyboard, X } from 'lucide-react';
 import { playScanErrorSound, unlockAudio } from '../utils/sound';
 import ScanSoundControl from './ScanSoundControl';
 import FocusedCameraScanner from './FocusedCameraScanner';
@@ -8,6 +8,7 @@ const SCANNER_ID = 'goodday-product-barcode-capture';
 
 export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
     const [error, setError] = useState('');
+    const [manualCode, setManualCode] = useState('');
     const callbacksRef = useRef({ onCapture, onClose });
     const capturedRef = useRef(false);
     const lastErrorAtRef = useRef(0);
@@ -38,6 +39,18 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
         callbacksRef.current.onCapture(digits.length === 12 ? `0${digits}` : digits);
     }, []);
 
+    const handleManualSubmit = event => {
+        event.preventDefault();
+        unlockAudio();
+        const digits = String(manualCode || '').replace(/\D/g, '');
+        if (digits.length !== 12 && digits.length !== 13) {
+            playScanErrorSound();
+            setError('Enter a 12-digit UPC-A or 13-digit EAN-13 barcode number.');
+            return;
+        }
+        handleDecode(digits);
+    };
+
     const handleCameraError = useCallback(message => {
         setError(message || 'Unable to start the barcode scanner.');
     }, []);
@@ -62,6 +75,33 @@ export default function BarcodeCaptureModal({ tUI, onCapture, onClose }) {
                     onDecode={handleDecode}
                     onCameraError={handleCameraError}
                 />
+                <form className="scanner-manual-form" onSubmit={handleManualSubmit}>
+                    <label className="scanner-manual-label" htmlFor="manual-barcode-capture-input">
+                        <Keyboard size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>{tUI('Or type barcode number')}</span>
+                    </label>
+                    <div className="scanner-manual-row">
+                        <input
+                            id="manual-barcode-capture-input"
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            maxLength={13}
+                            className="text-field"
+                            value={manualCode}
+                            onChange={event => {
+                                setManualCode(event.target.value.replace(/\D/g, '').slice(0, 13));
+                                if (error) setError('');
+                            }}
+                            placeholder={tUI('Type 12 or 13 digit barcode')}
+                            autoComplete="off"
+                        />
+                        <button type="submit" className="button button-primary scanner-manual-submit" disabled={!manualCode.trim()}>
+                            <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+                            <span>{tUI('Use')}</span>
+                        </button>
+                    </div>
+                </form>
                 <div className="modal-actions no-print"><button type="button" className="button button-outline" onClick={onClose}>{tUI('Cancel')}</button></div>
             </section>
         </div>

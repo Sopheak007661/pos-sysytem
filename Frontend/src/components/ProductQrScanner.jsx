@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Check, Keyboard, X } from 'lucide-react';
 import { unlockAudio } from '../utils/sound';
 import ScanSoundControl from './ScanSoundControl';
 import FocusedCameraScanner from './FocusedCameraScanner';
@@ -22,8 +22,10 @@ export default function ProductQrScanner({
 }) {
     const [error, setError] = useState('');
     const [scanFeedback, setScanFeedback] = useState(null);
+    const [manualValue, setManualValue] = useState('');
     const callbacksRef = useRef({ onScan, onError, successFeedback });
     const lastScanRef = useRef({ value: '', at: 0 });
+    const isLoyalty = soundContext === 'loyalty';
 
     useEffect(() => {
         callbacksRef.current = { onScan, onError, successFeedback };
@@ -33,14 +35,14 @@ export default function ProductQrScanner({
         unlockAudio();
     }, []);
 
-    const handleDecode = useCallback(decodedText => {
-        const value = String(decodedText || '').trim();
-        if (!value) return;
+    const submitScanValue = useCallback((rawValue, force = false) => {
+        const value = String(rawValue || '').trim();
+        if (!value) return false;
 
         const now = Date.now();
         // Prevent duplicate accidental rapid re-reads while keeping continuous scanning smooth
-        if (lastScanRef.current.value === value && now - lastScanRef.current.at < 1400) {
-            return;
+        if (!force && lastScanRef.current.value === value && now - lastScanRef.current.at < 1400) {
+            return false;
         }
         lastScanRef.current = { value, at: now };
 
@@ -52,7 +54,22 @@ export default function ProductQrScanner({
         } else {
             setScanFeedback({ message: result.message || '', tone: result.tone || 'success' });
         }
+        return true;
     }, []);
+
+    const handleDecode = useCallback(decodedText => {
+        submitScanValue(decodedText, false);
+    }, [submitScanValue]);
+
+    const handleManualSubmit = event => {
+        event.preventDefault();
+        unlockAudio();
+        const trimmed = manualValue.trim();
+        if (!trimmed) return;
+        setError('');
+        submitScanValue(trimmed, true);
+        setManualValue('');
+    };
 
     const handleCameraError = useCallback(message => {
         const msg = message || 'Unable to start the QR scanner.';
@@ -80,6 +97,28 @@ export default function ProductQrScanner({
                     onDecode={handleDecode}
                     onCameraError={handleCameraError}
                 />
+                <form className="scanner-manual-form" onSubmit={handleManualSubmit}>
+                    <label className="scanner-manual-label" htmlFor="manual-pos-barcode-input">
+                        <Keyboard size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>{tUI(isLoyalty ? 'Or type card code' : 'Or type barcode number')}</span>
+                    </label>
+                    <div className="scanner-manual-row">
+                        <input
+                            id="manual-pos-barcode-input"
+                            type="text"
+                            inputMode={isLoyalty ? 'text' : 'numeric'}
+                            className="text-field"
+                            value={manualValue}
+                            onChange={event => setManualValue(event.target.value)}
+                            placeholder={tUI(isLoyalty ? 'Type card code (e.g. GD-1001)' : 'Type barcode number')}
+                            autoComplete="off"
+                        />
+                        <button type="submit" className="button button-primary scanner-manual-submit" disabled={!manualValue.trim()}>
+                            <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+                            <span>{tUI(isLoyalty ? 'Find' : 'Add')}</span>
+                        </button>
+                    </div>
+                </form>
                 <div className="modal-actions no-print"><button type="button" className="button button-outline" onClick={onClose}>{tUI('Cancel')}</button></div>
             </section>
         </div>
