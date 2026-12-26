@@ -4119,3 +4119,179 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     .saas-audit-print-table th, .saas-audit-print-table td { border: 1px solid #1f2937 !important; padding: 5px 7px !important; color: #000 !important; }
 }
 
+/* Guest Online Ordering, Fulfillment, GPS & Phone OTP */
+.saas-checkout-drawer {
+    overflow-y: auto;
+}
+.saas-fulfillment-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 4px 0 6px;
+}
+.saas-fulfillment-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border, #d5e5dc);
+    background: var(--surface, #fff);
+    color: var(--ink-soft, #42594b);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.saas-fulfillment-tab.active {
+    border-color: var(--accent, #0f9f5a);
+    background: rgba(15, 159, 90, 0.12);
+    color: var(--accent, #0f9f5a);
+}
+.saas-delivery-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.saas-gps-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.saas-gps-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(15, 159, 90, 0.12);
+    color: var(--accent, #0f9f5a);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+.saas-gps-chip button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 0;
+}
+.saas-otp-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border, #d5e5dc);
+    background: var(--surface-soft, rgba(15, 159, 90, 0.04));
+}
+.saas-otp-box.is-verified {
+    border-color: rgba(15, 159, 90, 0.45);
+    background: rgba(15, 159, 90, 0.1);
+}
+.saas-otp-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink, #102418);
+}
+.saas-otp-box.is-verified .saas-otp-head {
+    color: var(--accent, #0f9f5a);
+}
+.saas-otp-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.saas-otp-verify-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: center;
+}
+.saas-otp-input {
+    letter-spacing: 0.22em;
+    font-weight: 700;
+    text-align: center;
+}
+.saas-otp-msg {
+    margin: 0;
+    font-size: 12px;
+    color: var(--accent, #0f9f5a);
+}
+.saas-otp-verified-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 6px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(15, 159, 90, 0.14);
+    color: var(--accent, #0f9f5a);
+    font-size: 11px;
+    font-weight: 700;
+}
+.saas-confirmation-card {
+    max-width: 520px;
+    width: 100%;
+    text-align: left;
+}
+.saas-confirmation-card .saas-success-icon,
+.saas-confirmation-card .eyebrow,
+.saas-confirmation-card h1 {
+    display: block;
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
+}
+.saas-confirmation-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 16px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border, #d5e5dc);
+    background: var(--surface-soft, rgba(15, 159, 90, 0.04));
+}
+.saas-confirmation-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 13px;
+}
+.saas-confirmation-row span:first-child {
+    color: var(--ink-soft, #4e6356);
+    flex-shrink: 0;
+}
+.saas-confirmation-row strong,
+.saas-confirmation-row a {
+    text-align: right;
+    word-break: break-word;
+}
+.saas-confirmation-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border, #cbdcd2);
+}
+.saas-confirmation-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+}
+.saas-confirmation-totals {
+    margin-bottom: 16px;
+}
+

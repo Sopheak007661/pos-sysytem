@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['id', 'shop_id', 'invoice', 'client_request_id', 'user_id', 'shift_id', 'loyalty_card_id', 'loyalty_reward_id', 'loyalty_discount', 'loyalty_reward_label', 'customer_name', 'customer_phone', 'cashier_name', 'payment_method', 'order_type', 'table_code', 'khqr_reference', 'payment_verified_at', 'status', 'voided_at', 'voided_by', 'void_reason', 'subtotal', 'tax_rate', 'tax', 'total'])]
+#[Fillable(['id', 'shop_id', 'invoice', 'client_request_id', 'user_id', 'shift_id', 'loyalty_card_id', 'loyalty_reward_id', 'loyalty_discount', 'loyalty_reward_label', 'customer_name', 'customer_phone', 'customer_notes', 'delivery_address', 'latitude', 'longitude', 'phone_verified_at', 'cashier_name', 'payment_method', 'order_type', 'source', 'fulfillment_type', 'table_code', 'khqr_reference', 'payment_verified_at', 'status', 'voided_at', 'voided_by', 'void_reason', 'subtotal', 'tax_rate', 'tax', 'total'])]
 class CafeOrder extends Model
 {
     use BelongsToShop, SoftDeletes;
@@ -28,6 +28,9 @@ class CafeOrder extends Model
             'tax' => 'float',
             'total' => 'float',
             'loyalty_discount' => 'float',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'phone_verified_at' => 'datetime',
             'voided_at' => 'datetime',
             'payment_verified_at' => 'datetime',
         ];

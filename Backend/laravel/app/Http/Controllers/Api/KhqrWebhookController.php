@@ -73,7 +73,7 @@ class KhqrWebhookController extends Controller
                 'khqr_reference' => $data['reference'],
                 'payment_verified_at' => now(),
                 'payment_method' => 'QR payment',
-                'status' => $order->status === 'New' ? 'Paid' : $order->status,
+                'status' => in_array($order->status, ['New', 'pending'], true) ? 'Paid' : $order->status,
             ]);
 
             ActivityLogger::record('khqr_payment_verified', null, 'order', $order->id, [

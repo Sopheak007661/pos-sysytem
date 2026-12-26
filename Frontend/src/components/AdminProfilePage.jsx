@@ -18,6 +18,9 @@ export default function AdminProfilePage({ app }) {
         logoUrl: activeShop?.logoUrl || '',
         taxRate: activeShop?.taxRate ?? 10,
         exchangeRate: activeShop?.exchangeRate ?? 4000,
+        allowOnlineOrder: Boolean(activeShop?.allowOnlineOrder),
+        requirePhoneOtp: Boolean(activeShop?.requirePhoneOtp),
+        otpChannel: activeShop?.otpChannel || 'none',
         telegramChatId: '',
         telegramDailyEnabled: false
     });
@@ -34,6 +37,9 @@ export default function AdminProfilePage({ app }) {
                     logoUrl: s.logoUrl || '',
                     taxRate: s.taxRate ?? 10,
                     exchangeRate: s.exchangeRate ?? 4000,
+                    allowOnlineOrder: Boolean(s.allowOnlineOrder),
+                    requirePhoneOtp: Boolean(s.requirePhoneOtp),
+                    otpChannel: s.otpChannel || 'none',
                     telegramChatId: s.telegramChatId || '',
                     telegramDailyEnabled: Boolean(s.telegramDailyEnabled)
                 });
@@ -74,7 +80,10 @@ export default function AdminProfilePage({ app }) {
                 name: shopForm.name.trim(),
                 logoUrl: shopForm.logoUrl.trim() || null,
                 taxRate: Number(shopForm.taxRate || 0),
-                exchangeRate: Number(shopForm.exchangeRate || 4000)
+                exchangeRate: Number(shopForm.exchangeRate || 4000),
+                allowOnlineOrder: Boolean(shopForm.allowOnlineOrder),
+                requirePhoneOtp: Boolean(shopForm.requirePhoneOtp),
+                otpChannel: shopForm.requirePhoneOtp ? (shopForm.otpChannel || 'none') : (shopForm.otpChannel || 'none')
             };
             if (isPro) {
                 payload.telegramChatId = shopForm.telegramChatId.trim() || null;
@@ -158,6 +167,44 @@ export default function AdminProfilePage({ app }) {
                         <label className="field-label">
                             {tUI('Exchange Rate (KHR)')}
                             <input className="text-field" type="number" step="1" min="1" value={shopForm.exchangeRate} onChange={e => setShopForm({ ...shopForm, exchangeRate: e.target.value })} />
+                        </label>
+                    </div>
+
+                    <div className="saas-pro-section">
+                        <div className="saas-card-head">
+                            <strong>{tUI('Public Online Ordering & OTP')}</strong>
+                        </div>
+                        <label className="checkbox-label">
+                            <input
+                                type="checkbox"
+                                checked={shopForm.allowOnlineOrder}
+                                onChange={e => setShopForm({ ...shopForm, allowOnlineOrder: e.target.checked })}
+                            />
+                            {tUI('Allow guest online orders on /m/{slug} (no login required)')}
+                        </label>
+                        <label className="checkbox-label">
+                            <input
+                                type="checkbox"
+                                checked={shopForm.requirePhoneOtp}
+                                onChange={e => setShopForm({
+                                    ...shopForm,
+                                    requirePhoneOtp: e.target.checked,
+                                    otpChannel: e.target.checked && shopForm.otpChannel === 'none' ? 'sms' : shopForm.otpChannel
+                                })}
+                            />
+                            {tUI('Require phone OTP verification before placing guest orders')}
+                        </label>
+                        <label className="field-label">
+                            {tUI('OTP Delivery Channel')}
+                            <select
+                                className="text-field"
+                                value={shopForm.otpChannel}
+                                onChange={e => setShopForm({ ...shopForm, otpChannel: e.target.value })}
+                            >
+                                <option value="none">{tUI('None')}</option>
+                                <option value="sms">{tUI('SMS Webhook')}</option>
+                                <option value="telegram">{tUI('Telegram')}</option>
+                            </select>
                         </label>
                     </div>
 

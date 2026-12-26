@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\LoyaltyDashboardController;
 use App\Http\Controllers\Api\LoyaltyRewardController;
 use App\Http\Controllers\Api\LoyaltyRuleController;
 use App\Http\Controllers\Api\LoyaltyVisitController;
+use App\Http\Controllers\Api\OrderOtpController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PromotionController;
 use App\Http\Controllers\Api\RecordExportController;
@@ -48,6 +49,8 @@ Route::get('/health', function () {
 // Public Digital Menu (legacy single-shop + multi-tenant slug routes)
 Route::get('/menu', [PosController::class, 'menu']);
 Route::get('/m/{slug}', [PosController::class, 'publicMenuBySlug'])->middleware('throttle:120,1');
+Route::post('/m/{slug}/otp/send', [OrderOtpController::class, 'send'])->middleware('throttle:5,1');
+Route::post('/m/{slug}/otp/verify', [OrderOtpController::class, 'verify'])->middleware('throttle:10,1');
 Route::post('/m/{slug}/orders', [PosController::class, 'publicOrderBySlug'])->middleware('throttle:30,1');
 
 // Pro-gated KHQR auto-verification webhook

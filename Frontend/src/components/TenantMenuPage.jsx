@@ -1,7 +1,38 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Minus, Plus, Search, ShoppingBag, Trash2, UtensilsCrossed, X } from 'lucide-react';
+import {
+    CheckCircle2,
+    LocateFixed,
+    MapPin,
+    Minus,
+    Plus,
+    Search,
+    ShieldCheck,
+    ShoppingBag,
+    Store,
+    Trash2,
+    Truck,
+    UtensilsCrossed,
+    X
+} from 'lucide-react';
 import { api, assetUrl } from '../services/api';
-import { CategoryFilterBar, CurrencySwitch, LanguageSwitch, Logo, PRODUCT_PAGE_SIZE, ProductCard, ProductPagination, ThemeSwitch, usePaginatedItems } from './common';
+import {
+    CategoryFilterBar,
+    CurrencySwitch,
+    LanguageSwitch,
+    Logo,
+    PRODUCT_PAGE_SIZE,
+    ProductCard,
+    ProductPagination,
+    ThemeSwitch,
+    usePaginatedItems
+} from './common';
+
+function normalizeClientPhone(value) {
+    const trimmed = String(value || '').trim();
+    const hasPlus = trimmed.startsWith('+');
+    const digits = trimmed.replace(/[^0-9]/g, '');
+    return hasPlus ? `+${digits}` : digits;
+}
 
 export default function TenantMenuPage({ slug, tableCode, app }) {
     const {
@@ -12,7 +43,9 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
     const [loading, setLoading] = useState(true);
     const [blockedError, setBlockedError] = useState(null);
     const [shop, setShop] = useState(null);
-    const [tableOrderingEnabled, setTableOrderingEnabled] = useState(false);
+    const [allowOnlineOrder, setAllowOnlineOrder] = useState(false);
+    const [requirePhoneOtp, setRequirePhoneOtp] = useState(false);
+    const [otpChannel, setOtpChannel] = useState('none');
     const [products, setProducts] = useState([]);
     const [categoryRecords, setCategoryRecords] = useState([]);
     const [slides, setSlides] = useState([]);
@@ -22,8 +55,30 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
     const [category, setCategory] = useState('All');
     const [cart, setCart] = useState([]);
     const [cartOpen, setCartOpen] = useState(false);
+
+    // Checkout form state
     const [customerName, setCustomerName] = useState('');
     const [customerPhone, setCustomerPhone] = useState('');
+    const [fulfillmentType, setFulfillmentType] = useState(() => tableCode ? 'dine_in' : 'pickup');
+    const [orderTableCode, setOrderTableCode] = useState(() => (tableCode || '').toUpperCase());
+    const [deliveryAddress, setDeliveryAddress] = useState('');
+    const [latitude, setLatitude] = useState(null);
+    const [longitude, setLongitude] = useState(null);
+    const [locating, setLocating] = useState(false);
+    const [locationError, setLocationError] = useState('');
+    const [notes, setNotes] = useState('');
+
+    // OTP state
+    const [otpCode, setOtpCode] = useState('');
+    const [otpSent, setOtpSent] = useState(false);
+    const [otpSending, setOtpSending] = useState(false);
+    const [otpVerifying, setOtpVerifying] = useState(false);
+    const [otpVerifiedPhone, setOtpVerifiedPhone] = useState('');
+    const [otpToken, setOtpToken] = useState('');
+    const [otpCooldown, setOtpCooldown] = useState(0);
+    const [otpMessage, setOtpMessage] = useState('');
+    const [otpError, setOtpError] = useState('');
+
     const [submitting, setSubmitting] = useState(false);
     const [confirmation, setConfirmation] = useState(null);
     const [orderError, setOrderError] = useState('');
@@ -36,13 +91,16 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
         api.get(`/m/${encodeURIComponent(slug)}`)
             .then(res => {
                 if (!active) return;
-                setShop(res.shop || null);
-                setTableOrderingEnabled(Boolean(res.tableOrderingEnabled));
+                const shopData = res.shop || null;
+                setShop(shopData);
+                setAllowOnlineOrder(Boolean(res.allowOnlineOrder ?? shopData?.allowOnlineOrder));
+                setRequirePhoneOtp(Boolean(res.requirePhoneOtp ?? shopData?.requirePhoneOtp));
+                setOtpChannel(res.otpChannel || shopData?.otpChannel || 'none');
                 setProducts(res.products || []);
                 setCategoryRecords(res.categories || []);
                 setSlides(res.slides || []);
                 setTaxRate(Number(res.settings?.taxRate ?? 10));
-                setExchangeRate(Number(res.settings?.exchangeRate ?? res.shop?.exchangeRate ?? 4000));
+                setExchangeRate(Number(res.settings?.exchangeRate ?? shopData?.exchangeRate ?? 4000));
             })
             .catch(error => {
                 if (!active) return;
@@ -57,6 +115,14 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
             });
         return () => { active = false; };
     }, [slug]);
+
+    useEffect(() => {
+        if (otpCooldown <= 0) return undefined;
+        const timer = window.setInterval(() => {
+            setOtpCooldown(prev => (prev > 1 ? prev - 1 : 0));
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [otpCooldown]);
 
     const categories = useMemo(() => categoryRecords.map(item => item.name), [categoryRecords]);
     const filteredProducts = useMemo(() => {
@@ -73,6 +139,9 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
     const subtotal = Math.round(cart.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100;
     const tax = Math.round(subtotal * Number(taxRate)) / 100;
     const total = Math.round((subtotal + tax) * 100) / 100;
+    const normalizedPhone = normalizeClientPhone(customerPhone);
+    const isPhoneVerified = !requirePhoneOtp || (Boolean(otpToken) && otpVerifiedPhone === normalizedPhone);
+
     const shopMoney = amount => {
         const value = Number(amount || 0);
         const safeValue = Number.isFinite(value) ? value : 0;
@@ -82,6 +151,21 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
         }
         return safeValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
     };
+
+    function handlePhoneChange(nextValue) {
+        setCustomerPhone(nextValue);
+        const nextNormalized = normalizeClientPhone(nextValue);
+        if (otpVerifiedPhone && nextNormalized !== otpVerifiedPhone) {
+            setOtpVerifiedPhone('');
+            setOtpToken('');
+        }
+        if (otpSent && nextNormalized !== otpVerifiedPhone) {
+            setOtpSent(false);
+            setOtpCode('');
+        }
+        setOtpMessage('');
+        setOtpError('');
+    }
 
     function addToCart(product) {
         if (!product?.available) return;
@@ -107,27 +191,164 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
             .filter(entry => entry.quantity > 0));
     }
 
+    function handleUseCurrentLocation() {
+        setLocationError('');
+        if (!navigator.geolocation) {
+            setLocationError(tUI('Location is not supported by your browser.'));
+            return;
+        }
+        setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            position => {
+                const lat = Number(position.coords.latitude.toFixed(6));
+                const lng = Number(position.coords.longitude.toFixed(6));
+                setLatitude(lat);
+                setLongitude(lng);
+                if (!deliveryAddress.trim()) {
+                    setDeliveryAddress(`GPS: ${lat}, ${lng}`);
+                }
+                setLocating(false);
+            },
+            error => {
+                setLocating(false);
+                if (error.code === error.PERMISSION_DENIED) {
+                    setLocationError(tUI('Location permission denied. Please enter your address manually.'));
+                } else {
+                    setLocationError(tUI('Could not get your location. Please enter your address manually.'));
+                }
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+    }
+
+    function clearLocationCoords() {
+        setLatitude(null);
+        setLongitude(null);
+        setLocationError('');
+    }
+
+    async function handleSendOtp() {
+        setOtpError('');
+        setOtpMessage('');
+        const digits = normalizedPhone.replace(/[^0-9]/g, '');
+        if (digits.length < 8 || digits.length > 15) {
+            setOtpError(tUI('Please enter a valid phone number (8 to 15 digits).'));
+            return;
+        }
+        setOtpSending(true);
+        try {
+            const res = await api.post(`/m/${encodeURIComponent(slug)}/otp/send`, {
+                phone: normalizedPhone
+            });
+            setOtpSent(true);
+            setOtpCooldown(Number(res.resendAfterSeconds ?? 45));
+            setOtpMessage(
+                res.channel === 'telegram'
+                    ? tUI('Verification code sent via Telegram.')
+                    : tUI('Verification code sent via SMS.')
+            );
+        } catch (error) {
+            setOtpError(error.message || tUI('Could not send verification code.'));
+            if (error.data?.resendAfterSeconds) {
+                setOtpCooldown(Number(error.data.resendAfterSeconds));
+            }
+        } finally {
+            setOtpSending(false);
+        }
+    }
+
+    async function handleVerifyOtp() {
+        setOtpError('');
+        setOtpMessage('');
+        const cleanCode = otpCode.replace(/[^0-9]/g, '');
+        if (cleanCode.length !== 6) {
+            setOtpError(tUI('Enter the 6-digit verification code.'));
+            return;
+        }
+        setOtpVerifying(true);
+        try {
+            const res = await api.post(`/m/${encodeURIComponent(slug)}/otp/verify`, {
+                phone: normalizedPhone,
+                code: cleanCode
+            });
+            setOtpVerifiedPhone(res.phone || normalizedPhone);
+            setOtpToken(res.verificationToken || '');
+            setOtpMessage(tUI('Phone number verified.'));
+        } catch (error) {
+            setOtpError(error.message || tUI('Invalid verification code.'));
+        } finally {
+            setOtpVerifying(false);
+        }
+    }
+
     async function submitOrder(event) {
         event.preventDefault();
         if (!cart.length || submitting) return;
-        setSubmitting(true);
+        if (!allowOnlineOrder) return;
+
         setOrderError('');
+        if (!customerName.trim()) {
+            setOrderError(tUI('Please enter your name.'));
+            return;
+        }
+        if (!normalizedPhone.replace(/[^0-9]/g, '')) {
+            setOrderError(tUI('Please enter your phone number.'));
+            return;
+        }
+        if (fulfillmentType === 'delivery' && !deliveryAddress.trim()) {
+            setOrderError(tUI('Please enter your delivery address.'));
+            return;
+        }
+        if (requirePhoneOtp && !isPhoneVerified) {
+            setOrderError(tUI('Please verify your phone number first.'));
+            return;
+        }
+
+        setSubmitting(true);
         try {
-            const res = await api.post(`/m/${encodeURIComponent(slug)}/orders`, {
-                customerName: customerName.trim() || (tableCode ? `Table ${tableCode}` : 'Guest'),
-                customerPhone: customerPhone.trim() || undefined,
-                tableCode: tableCode && tableOrderingEnabled ? tableCode : undefined,
+            const payload = {
+                customerName: customerName.trim(),
+                customerPhone: normalizedPhone,
+                fulfillmentType,
+                tableCode: fulfillmentType === 'dine_in' && orderTableCode.trim()
+                    ? orderTableCode.trim().toUpperCase()
+                    : undefined,
+                deliveryAddress: fulfillmentType === 'delivery' ? deliveryAddress.trim() : undefined,
+                latitude: fulfillmentType === 'delivery' && latitude !== null ? latitude : undefined,
+                longitude: fulfillmentType === 'delivery' && longitude !== null ? longitude : undefined,
+                notes: notes.trim() || undefined,
+                otpVerificationToken: requirePhoneOtp ? otpToken : undefined,
                 clientRequestId: `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                 items: cart.map(item => ({ id: item.id, quantity: item.quantity }))
-            });
+            };
+            const res = await api.post(`/m/${encodeURIComponent(slug)}/orders`, payload);
             setConfirmation(res);
             setCart([]);
             setCartOpen(false);
+            setNotes('');
+            setOtpSent(false);
+            setOtpCode('');
+            setOtpToken('');
+            setOtpVerifiedPhone('');
+            setOtpCooldown(0);
+            setOtpMessage('');
+            setOtpError('');
         } catch (error) {
-            setOrderError(error.message || 'Could not submit your order.');
+            if (error.code === 'OTP_TOKEN_INVALID' || error.code === 'OTP_VERIFICATION_REQUIRED') {
+                setOtpToken('');
+                setOtpVerifiedPhone('');
+                setOtpSent(false);
+            }
+            setOrderError(error.message || tUI('Could not submit your order.'));
         } finally {
             setSubmitting(false);
         }
+    }
+
+    function fulfillmentLabel(type) {
+        if (type === 'dine_in') return tUI('Dine-in / Table');
+        if (type === 'delivery') return tUI('Delivery');
+        return tUI('Pickup');
     }
 
     if (loading) {
@@ -147,18 +368,94 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
     }
 
     if (confirmation) {
+        const hasCoords = confirmation.latitude !== null && confirmation.latitude !== undefined
+            && confirmation.longitude !== null && confirmation.longitude !== undefined;
         return (
             <main className="customer-order-shell saas-tenant-state">
-                <section className="customer-order-success panel-card">
+                <section className="customer-order-success panel-card saas-confirmation-card">
                     <CheckCircle2 size={46} className="saas-success-icon" />
                     <span className="eyebrow">{tUI('ORDER RECEIVED')}</span>
                     <h1>{confirmation.shopName}</h1>
-                    <p>
-                        {tUI('Invoice')}: <strong>{confirmation.invoice}</strong>
-                        {confirmation.tableCode ? <> · {tUI('Table')} <strong>{confirmation.tableCode}</strong></> : null}
-                    </p>
-                    <p className="muted-copy">{tUI('Total')}: <strong>{shopMoney(confirmation.total)}</strong></p>
-                    <button type="button" className="button button-primary" onClick={() => setConfirmation(null)}>
+                    <div className="saas-confirmation-meta">
+                        <div className="saas-confirmation-row">
+                            <span>{tUI('Invoice')}</span>
+                            <strong>{confirmation.invoice}</strong>
+                        </div>
+                        <div className="saas-confirmation-row">
+                            <span>{tUI('Status')}</span>
+                            <span className="saas-status-badge is-active">{tUI(confirmation.status || 'pending')}</span>
+                        </div>
+                        <div className="saas-confirmation-row">
+                            <span>{tUI('Order Type')}</span>
+                            <strong>
+                                {fulfillmentLabel(confirmation.fulfillmentType)}
+                                {confirmation.tableCode ? ` · ${confirmation.tableCode}` : ''}
+                            </strong>
+                        </div>
+                        {confirmation.customerName && (
+                            <div className="saas-confirmation-row">
+                                <span>{tUI('Customer')}</span>
+                                <strong>{confirmation.customerName}</strong>
+                            </div>
+                        )}
+                        {confirmation.customerPhone && (
+                            <div className="saas-confirmation-row">
+                                <span>{tUI('Phone')}</span>
+                                <strong>
+                                    {confirmation.customerPhone}
+                                    {confirmation.phoneVerified && (
+                                        <span className="saas-otp-verified-inline">
+                                            <ShieldCheck size={13} /> {tUI('Verified')}
+                                        </span>
+                                    )}
+                                </strong>
+                            </div>
+                        )}
+                        {confirmation.deliveryAddress && (
+                            <div className="saas-confirmation-row">
+                                <span>{tUI('Delivery Address')}</span>
+                                <strong>{confirmation.deliveryAddress}</strong>
+                            </div>
+                        )}
+                        {hasCoords && (
+                            <div className="saas-confirmation-row">
+                                <span>{tUI('GPS Location')}</span>
+                                <a
+                                    href={`https://maps.google.com/?q=${encodeURIComponent(`${confirmation.latitude},${confirmation.longitude}`)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="saas-slug-link"
+                                >
+                                    <MapPin size={13} /> {confirmation.latitude}, {confirmation.longitude}
+                                </a>
+                            </div>
+                        )}
+                        {confirmation.customerNotes && (
+                            <div className="saas-confirmation-row">
+                                <span>{tUI('Notes')}</span>
+                                <strong>{confirmation.customerNotes}</strong>
+                            </div>
+                        )}
+                    </div>
+
+                    {Array.isArray(confirmation.items) && confirmation.items.length > 0 && (
+                        <div className="saas-confirmation-items">
+                            {confirmation.items.map((item, idx) => (
+                                <div key={`${item.name}-${idx}`} className="saas-confirmation-item">
+                                    <span>{item.quantity} × {translate(item.name)}</span>
+                                    <span>{shopMoney(Number(item.price) * Number(item.quantity))}</span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="order-summary digital-menu-summary saas-confirmation-totals">
+                        <div className="summary-row"><span>{tUI('Subtotal')}</span><span>{shopMoney(confirmation.subtotal)}</span></div>
+                        <div className="summary-row"><span>{tUI('Tax')} ({confirmation.taxRate ?? taxRate}%)</span><span>{shopMoney(confirmation.tax)}</span></div>
+                        <div className="summary-total"><strong>{tUI('Total')}</strong><strong>{shopMoney(confirmation.total)}</strong></div>
+                    </div>
+
+                    <button type="button" className="button button-primary button-wide" onClick={() => setConfirmation(null)}>
                         {tUI('Back to menu')}
                     </button>
                 </section>
@@ -180,7 +477,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                     <div>
                         <strong>{shop?.name || slug}</strong>
                         {tableCode && (
-                            <span className={`saas-table-pill${tableOrderingEnabled ? ' is-pro' : ''}`}>
+                            <span className={`saas-table-pill${allowOnlineOrder ? ' is-pro' : ''}`}>
                                 <UtensilsCrossed size={12} /> {tUI('Table')} {tableCode.toUpperCase()}
                             </span>
                         )}
@@ -220,9 +517,9 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
             )}
 
             <section className="customer-order-content no-print" ref={menuTopRef}>
-                {tableCode && !tableOrderingEnabled && (
+                {!allowOnlineOrder && (
                     <div className="notice saas-table-readonly-note">
-                        {tUI('Table QR ordering is a Pro feature. Please show your selected items to the cashier to order.')}
+                        {tUI('View-only menu. Please show your selected items to the cashier to order.')}
                     </div>
                 )}
 
@@ -275,7 +572,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
 
                 {cartOpen && (
                     <div className="customer-cart-backdrop" role="dialog" aria-modal="true" onClick={() => setCartOpen(false)}>
-                        <aside className="order-panel customer-cart-drawer" onClick={e => e.stopPropagation()}>
+                        <aside className="order-panel customer-cart-drawer saas-checkout-drawer" onClick={e => e.stopPropagation()}>
                             <button type="button" className="customer-cart-close" onClick={() => setCartOpen(false)} aria-label={tUI('Close')}>
                                 <X size={18} />
                             </button>
@@ -318,19 +615,189 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                                 <div className="summary-total"><strong>{tUI('Total')}</strong><strong>{shopMoney(total)}</strong></div>
                             </div>
 
-                            {tableOrderingEnabled && cart.length > 0 ? (
+                            {allowOnlineOrder && cart.length > 0 ? (
                                 <form className="saas-tenant-order-form" onSubmit={submitOrder}>
+                                    <div className="saas-fulfillment-tabs" role="radiogroup" aria-label={tUI('Order Type')}>
+                                        <button
+                                            type="button"
+                                            className={`saas-fulfillment-tab${fulfillmentType === 'dine_in' ? ' active' : ''}`}
+                                            onClick={() => setFulfillmentType('dine_in')}
+                                        >
+                                            <UtensilsCrossed size={14} />
+                                            <span>{tUI('Dine-in')}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`saas-fulfillment-tab${fulfillmentType === 'pickup' ? ' active' : ''}`}
+                                            onClick={() => setFulfillmentType('pickup')}
+                                        >
+                                            <Store size={14} />
+                                            <span>{tUI('Pickup')}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`saas-fulfillment-tab${fulfillmentType === 'delivery' ? ' active' : ''}`}
+                                            onClick={() => setFulfillmentType('delivery')}
+                                        >
+                                            <Truck size={14} />
+                                            <span>{tUI('Delivery')}</span>
+                                        </button>
+                                    </div>
+
+                                    {fulfillmentType === 'dine_in' && (
+                                        <label className="field-label">
+                                            {tUI('Table Number (optional)')}
+                                            <input
+                                                className="text-field"
+                                                value={orderTableCode}
+                                                onChange={e => setOrderTableCode(e.target.value.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase())}
+                                                placeholder="T01"
+                                                maxLength={40}
+                                            />
+                                        </label>
+                                    )}
+
                                     <label className="field-label">
-                                        {tUI('Your name')}
-                                        <input className="text-field" value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder={tableCode ? `Table ${tableCode}` : tUI('Name')} required={!tableCode} />
+                                        {tUI('Customer Name')} *
+                                        <input
+                                            className="text-field"
+                                            value={customerName}
+                                            onChange={e => setCustomerName(e.target.value)}
+                                            placeholder={tUI('Your name')}
+                                            maxLength={120}
+                                            required
+                                        />
                                     </label>
+
                                     <label className="field-label">
-                                        {tUI('Phone (optional)')}
-                                        <input className="text-field" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} />
+                                        {tUI('Phone Number')} *
+                                        <input
+                                            className="text-field"
+                                            type="tel"
+                                            value={customerPhone}
+                                            onChange={e => handlePhoneChange(e.target.value)}
+                                            placeholder="012 345 678"
+                                            maxLength={40}
+                                            required
+                                        />
                                     </label>
+
+                                    {requirePhoneOtp && (
+                                        <div className={`saas-otp-box${isPhoneVerified ? ' is-verified' : ''}`}>
+                                            <div className="saas-otp-head">
+                                                <ShieldCheck size={15} />
+                                                <span>
+                                                    {isPhoneVerified
+                                                        ? tUI('Phone verified')
+                                                        : `${tUI('Verify Phone')} (${otpChannel === 'telegram' ? 'Telegram' : 'SMS'})`}
+                                                </span>
+                                            </div>
+
+                                            {!isPhoneVerified && (
+                                                <>
+                                                    <div className="saas-otp-actions">
+                                                        <button
+                                                            type="button"
+                                                            className="button button-outline button-small"
+                                                            onClick={handleSendOtp}
+                                                            disabled={otpSending || otpCooldown > 0 || !customerPhone.trim()}
+                                                        >
+                                                            {otpSending
+                                                                ? tUI('Sending...')
+                                                                : otpCooldown > 0
+                                                                    ? `${tUI('Resend')} (${otpCooldown}s)`
+                                                                    : otpSent
+                                                                        ? tUI('Resend Code')
+                                                                        : tUI('Send Code')}
+                                                        </button>
+                                                    </div>
+
+                                                    {otpSent && (
+                                                        <div className="saas-otp-verify-row">
+                                                            <input
+                                                                className="text-field saas-otp-input"
+                                                                type="text"
+                                                                inputMode="numeric"
+                                                                autoComplete="one-time-code"
+                                                                maxLength={6}
+                                                                value={otpCode}
+                                                                onChange={e => setOtpCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                                                                placeholder={tUI('6-digit code')}
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                className="button button-primary button-small"
+                                                                onClick={handleVerifyOtp}
+                                                                disabled={otpVerifying || otpCode.length !== 6}
+                                                            >
+                                                                {otpVerifying ? tUI('Verifying...') : tUI('Verify')}
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )}
+
+                                            {otpMessage && <p className="saas-otp-msg">{otpMessage}</p>}
+                                            {otpError && <p className="field-error">{otpError}</p>}
+                                        </div>
+                                    )}
+
+                                    {fulfillmentType === 'delivery' && (
+                                        <div className="saas-delivery-fields">
+                                            <label className="field-label">
+                                                {tUI('Delivery Address')} *
+                                                <input
+                                                    className="text-field"
+                                                    value={deliveryAddress}
+                                                    onChange={e => setDeliveryAddress(e.target.value)}
+                                                    placeholder={tUI('Street, building, landmark...')}
+                                                    maxLength={500}
+                                                    required
+                                                />
+                                            </label>
+                                            <div className="saas-gps-row">
+                                                <button
+                                                    type="button"
+                                                    className="button button-outline button-small"
+                                                    onClick={handleUseCurrentLocation}
+                                                    disabled={locating}
+                                                >
+                                                    <LocateFixed size={14} />
+                                                    <span>{locating ? tUI('Locating...') : tUI('Use Current Location')}</span>
+                                                </button>
+                                                {latitude !== null && longitude !== null && (
+                                                    <span className="saas-gps-chip">
+                                                        <MapPin size={12} /> {latitude}, {longitude}
+                                                        <button type="button" onClick={clearLocationCoords} aria-label={tUI('Remove')}>
+                                                            <X size={12} />
+                                                        </button>
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {locationError && <p className="field-error">{locationError}</p>}
+                                        </div>
+                                    )}
+
+                                    <label className="field-label">
+                                        {tUI('Notes (optional)')}
+                                        <input
+                                            className="text-field"
+                                            value={notes}
+                                            onChange={e => setNotes(e.target.value)}
+                                            placeholder={tUI('Less ice, no sugar, call on arrival...')}
+                                            maxLength={500}
+                                        />
+                                    </label>
+
                                     {orderError && <p className="field-error">{orderError}</p>}
-                                    <button type="submit" className="button button-primary button-wide" disabled={submitting}>
-                                        {submitting ? tUI('Placing order...') : `${tUI('Send Order')} · ${shopMoney(total)}`}
+                                    <button
+                                        type="submit"
+                                        className="button button-primary button-wide"
+                                        disabled={submitting || (requirePhoneOtp && !isPhoneVerified)}
+                                    >
+                                        {submitting
+                                            ? tUI('Placing order...')
+                                            : `${tUI('Send Order to Café')} · ${shopMoney(total)}`}
                                     </button>
                                 </form>
                             ) : (

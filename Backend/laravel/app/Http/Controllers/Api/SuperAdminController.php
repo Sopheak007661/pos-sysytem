@@ -133,6 +133,9 @@ class SuperAdminController extends Controller
             'expiresAt' => ['nullable', 'date'],
             'telegramChatId' => ['nullable', 'string', 'max:80'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
+            'allowOnlineOrder' => ['sometimes', 'boolean'],
+            'requirePhoneOtp' => ['sometimes', 'boolean'],
+            'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'khqrConfig' => ['nullable', 'array'],
@@ -141,6 +144,13 @@ class SuperAdminController extends Controller
             'adminEmail' => ['required', 'email', 'max:255', 'unique:users,email'],
             'adminPassword' => ['required', 'string', 'min:6'],
         ]);
+
+        if ((bool) ($data['requirePhoneOtp'] ?? false) && ($data['otpChannel'] ?? Shop::OTP_NONE) === Shop::OTP_NONE) {
+            return response()->json([
+                'message' => 'Select an OTP delivery channel (SMS or Telegram) when phone OTP verification is enabled.',
+                'code' => 'OTP_CHANNEL_REQUIRED',
+            ], 422);
+        }
 
         $slug = filled($data['slug'] ?? null)
             ? Str::lower($data['slug'])
@@ -164,6 +174,9 @@ class SuperAdminController extends Controller
                 'expires_at' => $data['expiresAt'] ?? null,
                 'telegram_chat_id' => $data['telegramChatId'] ?? null,
                 'telegram_daily_enabled' => (bool) ($data['telegramDailyEnabled'] ?? false),
+                'allow_online_order' => (bool) ($data['allowOnlineOrder'] ?? false),
+                'require_phone_otp' => (bool) ($data['requirePhoneOtp'] ?? false),
+                'otp_channel' => $data['otpChannel'] ?? Shop::OTP_NONE,
                 'tax_rate' => $data['taxRate'] ?? 10.0,
                 'exchange_rate' => $data['exchangeRate'] ?? 4000.0,
                 'khqr_config' => $data['khqrConfig'] ?? null,
@@ -220,6 +233,9 @@ class SuperAdminController extends Controller
             'expiresAt' => ['nullable', 'date'],
             'telegramChatId' => ['nullable', 'string', 'max:80'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
+            'allowOnlineOrder' => ['sometimes', 'boolean'],
+            'requirePhoneOtp' => ['sometimes', 'boolean'],
+            'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'khqrConfig' => ['nullable', 'array'],
@@ -229,6 +245,19 @@ class SuperAdminController extends Controller
             'adminPassword' => ['nullable', 'string', 'min:6'],
             'adminActive' => ['sometimes', 'boolean'],
         ]);
+
+        $nextRequireOtp = array_key_exists('requirePhoneOtp', $data)
+            ? (bool) $data['requirePhoneOtp']
+            : (bool) $shop->require_phone_otp;
+        $nextOtpChannel = array_key_exists('otpChannel', $data)
+            ? (string) $data['otpChannel']
+            : (string) ($shop->otp_channel ?: Shop::OTP_NONE);
+        if ($nextRequireOtp && $nextOtpChannel === Shop::OTP_NONE) {
+            return response()->json([
+                'message' => 'Select an OTP delivery channel (SMS or Telegram) when phone OTP verification is enabled.',
+                'code' => 'OTP_CHANNEL_REQUIRED',
+            ], 422);
+        }
 
         // Resolve target admin strictly within this shop and with role = 'admin' (never super_admin or other tenants).
         $adminQuery = User::query()
@@ -278,6 +307,9 @@ class SuperAdminController extends Controller
             'expiresAt' => 'expires_at',
             'telegramChatId' => 'telegram_chat_id',
             'telegramDailyEnabled' => 'telegram_daily_enabled',
+            'allowOnlineOrder' => 'allow_online_order',
+            'requirePhoneOtp' => 'require_phone_otp',
+            'otpChannel' => 'otp_channel',
             'taxRate' => 'tax_rate',
             'exchangeRate' => 'exchange_rate',
             'khqrConfig' => 'khqr_config',

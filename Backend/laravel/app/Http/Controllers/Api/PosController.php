@@ -10,12 +10,14 @@ use App\Models\LoyaltyCard;
 use App\Models\LoyaltyReward;
 use App\Models\LoyaltyRule;
 use App\Models\OrderItem;
+use App\Models\OrderOtp;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\Slide;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\LoyaltyService;
+use App\Services\OrderOtpService;
 use App\Support\CafeTime;
 use App\Support\ShopContext;
 use Illuminate\Database\QueryException;
@@ -103,6 +105,9 @@ class PosController extends Controller
 
             return response()->json([
                 'shop' => $shop->toPublicArray(),
+                'allowOnlineOrder' => (bool) $shop->allow_online_order,
+                'requirePhoneOtp' => (bool) $shop->require_phone_otp,
+                'otpChannel' => $shop->otp_channel ?: Shop::OTP_NONE,
                 'tableOrderingEnabled' => $shop->isPro(),
                 'products' => $products,
                 'categories' => $categories,
@@ -115,7 +120,7 @@ class PosController extends Controller
         });
     }
 
-    public function publicOrderBySlug(Request $request, string $slug): JsonResponse
+    public function publicOrderBySlug(Request $request, string $slug, OrderOtpService $otpService): JsonResponse
     {
         $shop = Shop::query()->where('slug', $slug)->first();
         if (! $shop) {
@@ -133,36 +138,82 @@ class PosController extends Controller
             ], 403);
         }
 
+        if (! $shop->allow_online_order) {
+            return response()->json([
+                'message' => 'Online ordering is currently disabled for this shop. Please show your selection to the cashier.',
+                'code' => 'ONLINE_ORDER_DISABLED',
+            ], 403);
+        }
+
         $data = $request->validate([
             'customerName' => ['required', 'string', 'max:120'],
-            'customerPhone' => ['nullable', 'string', 'max:80'],
+            'customerPhone' => ['required', 'string', 'max:80'],
+            'fulfillmentType' => ['nullable', Rule::in(['dine_in', 'pickup', 'delivery'])],
             'tableCode' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'deliveryAddress' => ['required_if:fulfillmentType,delivery', 'nullable', 'string', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'otpVerificationToken' => ['nullable', 'string', 'max:128'],
             'clientRequestId' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'string'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
         ]);
 
-        // Table QR ordering is a Pro-only feature enforced server-side.
-        if (filled($data['tableCode'] ?? null) && ! $shop->isPro()) {
+        $fulfillmentType = $data['fulfillmentType'] ?? (filled($data['tableCode'] ?? null) ? 'dine_in' : 'pickup');
+        $normalizedPhone = $otpService->normalizePhone((string) $data['customerPhone']);
+        $digitCount = strlen(preg_replace('/[^0-9]/', '', $normalizedPhone) ?? '');
+        if ($digitCount < 6 || $digitCount > 20) {
             return response()->json([
-                'message' => 'Table QR ordering requires the Pro plan.',
-                'code' => 'PLAN_UPGRADE_REQUIRED',
-                'requiredPlan' => Shop::PLAN_PRO,
-                'currentPlan' => $shop->plan,
-            ], 403);
+                'message' => 'Please enter a valid phone number.',
+                'code' => 'INVALID_PHONE',
+            ], 422);
         }
 
-        return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop, $data): JsonResponse {
-            return DB::transaction(function () use ($shop, $data): JsonResponse {
+        return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop, $data, $fulfillmentType, $normalizedPhone): JsonResponse {
+            return DB::transaction(function () use ($shop, $data, $fulfillmentType, $normalizedPhone): JsonResponse {
                 if (filled($data['clientRequestId'] ?? null)) {
                     $existing = CafeOrder::query()
+                        ->where('shop_id', $shop->id)
                         ->where('client_request_id', $data['clientRequestId'])
                         ->with(['items.product'])
                         ->first();
                     if ($existing) {
                         return response()->json($this->publicOrderConfirmation($existing, $shop), 200);
                     }
+                }
+
+                $phoneVerifiedAt = null;
+                if ($shop->require_phone_otp) {
+                    $rawToken = trim((string) ($data['otpVerificationToken'] ?? ''));
+                    if ($rawToken === '') {
+                        return response()->json([
+                            'message' => 'Please verify your phone number with OTP before placing your order.',
+                            'code' => 'OTP_VERIFICATION_REQUIRED',
+                        ], 422);
+                    }
+
+                    $tokenHash = hash('sha256', $rawToken);
+                    $otpRecord = OrderOtp::query()
+                        ->where('shop_id', $shop->id)
+                        ->where('phone', $normalizedPhone)
+                        ->where('verification_token', $tokenHash)
+                        ->whereNotNull('verified_at')
+                        ->whereNull('used_at')
+                        ->where('expires_at', '>', now())
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $otpRecord) {
+                        return response()->json([
+                            'message' => 'Phone verification expired or is invalid. Please verify your phone number again.',
+                            'code' => 'OTP_TOKEN_INVALID',
+                        ], 422);
+                    }
+
+                    $otpRecord->update(['used_at' => now()]);
+                    $phoneVerifiedAt = $otpRecord->verified_at ?? now();
                 }
 
                 // Map obfuscated public menu IDs ('m-' + sha256) back to actual products inside this shop only.
@@ -206,18 +257,40 @@ class PosController extends Controller
                 $createdAt = now();
                 $invoice = $this->generateUniqueInvoice($shop, $createdAt);
 
+                $tableCode = ($fulfillmentType === 'dine_in' && filled($data['tableCode'] ?? null))
+                    ? strtoupper(trim((string) $data['tableCode']))
+                    : null;
+                $cashierLabel = match ($fulfillmentType) {
+                    'dine_in' => $tableCode ? 'Table '.$tableCode : 'Dine-in online',
+                    'delivery' => 'Delivery online',
+                    default => 'Pickup online',
+                };
+
                 $order = CafeOrder::query()->create([
                     'id' => (string) Str::orderedUuid(),
                     'shop_id' => $shop->id,
                     'invoice' => $invoice,
                     'client_request_id' => $data['clientRequestId'] ?? null,
                     'customer_name' => trim($data['customerName']),
-                    'customer_phone' => trim($data['customerPhone'] ?? ''),
-                    'cashier_name' => filled($data['tableCode'] ?? null) ? 'Table '.strtoupper($data['tableCode']) : 'Online customer',
+                    'customer_phone' => $normalizedPhone,
+                    'cashier_name' => $cashierLabel,
                     'payment_method' => 'Pay at cafe',
                     'order_type' => 'online',
-                    'table_code' => filled($data['tableCode'] ?? null) ? strtoupper($data['tableCode']) : null,
-                    'status' => 'New',
+                    'source' => 'online',
+                    'fulfillment_type' => $fulfillmentType,
+                    'table_code' => $tableCode,
+                    'customer_notes' => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+                    'delivery_address' => ($fulfillmentType === 'delivery' && filled($data['deliveryAddress'] ?? null))
+                        ? trim((string) $data['deliveryAddress'])
+                        : null,
+                    'latitude' => ($fulfillmentType === 'delivery' && isset($data['latitude']))
+                        ? round((float) $data['latitude'], 7)
+                        : null,
+                    'longitude' => ($fulfillmentType === 'delivery' && isset($data['longitude']))
+                        ? round((float) $data['longitude'], 7)
+                        : null,
+                    'phone_verified_at' => $phoneVerifiedAt,
+                    'status' => 'pending',
                     'subtotal' => $subtotal,
                     'tax_rate' => $taxRate,
                     'tax' => $tax,
@@ -237,6 +310,15 @@ class PosController extends Controller
             'invoice' => $order->invoice,
             'shopName' => $shop->name,
             'shopSlug' => $shop->slug,
+            'source' => $order->source ?: 'online',
+            'fulfillmentType' => $order->fulfillment_type ?: ($order->table_code ? 'dine_in' : 'pickup'),
+            'customerName' => $order->customer_name,
+            'customerPhone' => $order->customer_phone,
+            'customerNotes' => $order->customer_notes,
+            'deliveryAddress' => $order->delivery_address,
+            'latitude' => $order->latitude === null ? null : (float) $order->latitude,
+            'longitude' => $order->longitude === null ? null : (float) $order->longitude,
+            'phoneVerified' => $order->phone_verified_at !== null,
             'tableCode' => $order->table_code,
             'status' => $order->status,
             'subtotal' => (float) $order->subtotal,
@@ -530,6 +612,7 @@ class PosController extends Controller
                 'cashier_name' => $data['orderType'] === 'online' ? 'Online customer' : $user->name,
                 'payment_method' => $data['orderType'] === 'online' ? 'Pay at cafe' : $data['paymentMethod'],
                 'order_type' => $data['orderType'],
+                'source' => $data['orderType'] === 'online' ? 'online' : 'pos',
                 'status' => $data['orderType'] === 'online' ? 'New' : 'Complete',
                 'subtotal' => $subtotal,
                 'tax_rate' => $taxRate,
@@ -1089,7 +1172,7 @@ class PosController extends Controller
 
             $unsettledOnlineCount = CafeOrder::query()
                 ->where('order_type', 'online')
-                ->where('status', 'New')
+                ->whereIn('status', ['New', 'pending'])
                 ->count();
             if ($unsettledOnlineCount > 0 && ! $force) {
                 return response()->json([
@@ -1237,6 +1320,9 @@ class PosController extends Controller
             'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            'allowOnlineOrder' => ['sometimes', 'boolean'],
+            'requirePhoneOtp' => ['sometimes', 'boolean'],
+            'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'telegramChatId' => ['nullable', 'string', 'max:80'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
         ]);
@@ -1252,6 +1338,19 @@ class PosController extends Controller
             ], 403);
         }
 
+        $nextRequireOtp = array_key_exists('requirePhoneOtp', $data)
+            ? (bool) $data['requirePhoneOtp']
+            : (bool) $shop->require_phone_otp;
+        $nextOtpChannel = array_key_exists('otpChannel', $data)
+            ? (string) $data['otpChannel']
+            : (string) ($shop->otp_channel ?: Shop::OTP_NONE);
+        if ($nextRequireOtp && $nextOtpChannel === Shop::OTP_NONE) {
+            return response()->json([
+                'message' => 'Select an OTP delivery channel (SMS or Telegram) when phone OTP verification is enabled.',
+                'code' => 'OTP_CHANNEL_REQUIRED',
+            ], 422);
+        }
+
         $updates = [];
         if (array_key_exists('name', $data)) {
             $updates['name'] = $data['name'];
@@ -1264,6 +1363,15 @@ class PosController extends Controller
         }
         if (array_key_exists('exchangeRate', $data)) {
             $updates['exchange_rate'] = round((float) $data['exchangeRate'], 2);
+        }
+        if (array_key_exists('allowOnlineOrder', $data)) {
+            $updates['allow_online_order'] = (bool) $data['allowOnlineOrder'];
+        }
+        if (array_key_exists('requirePhoneOtp', $data)) {
+            $updates['require_phone_otp'] = (bool) $data['requirePhoneOtp'];
+        }
+        if (array_key_exists('otpChannel', $data)) {
+            $updates['otp_channel'] = (string) $data['otpChannel'];
         }
         if (array_key_exists('telegramChatId', $data)) {
             $updates['telegram_chat_id'] = $data['telegramChatId'];
@@ -1425,7 +1533,14 @@ class PosController extends Controller
             'paymentMethod' => $order->payment_method,
             'cashierName' => $order->cashier_name,
             'orderType' => $order->order_type,
+            'source' => $order->source ?: ($order->order_type === 'online' ? 'online' : 'pos'),
+            'fulfillmentType' => $order->fulfillment_type,
             'tableCode' => $order->table_code,
+            'customerNotes' => $order->customer_notes,
+            'deliveryAddress' => $order->delivery_address,
+            'latitude' => $order->latitude === null ? null : (float) $order->latitude,
+            'longitude' => $order->longitude === null ? null : (float) $order->longitude,
+            'phoneVerifiedAt' => $order->phone_verified_at?->toISOString(),
             'khqrReference' => $order->khqr_reference,
             'paymentVerifiedAt' => $order->payment_verified_at?->toISOString(),
             'status' => $order->status,
@@ -1699,10 +1814,10 @@ class PosController extends Controller
             'todayDiscounts' => (float) $todayDiscounts,
             'totalSales' => $totalSales,
             'totalOrderCount' => $totalOrderCount,
-            'newOnlineCount' => CafeOrder::query()->where('order_type', 'online')->where('status', 'New')->count(),
+            'newOnlineCount' => CafeOrder::query()->where('order_type', 'online')->whereIn('status', ['New', 'pending'])->count(),
             'latestOnlineOrders' => CafeOrder::query()
                 ->where('order_type', 'online')
-                ->where('status', 'New')
+                ->whereIn('status', ['New', 'pending'])
                 ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')

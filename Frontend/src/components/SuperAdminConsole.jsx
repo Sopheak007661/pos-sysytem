@@ -182,6 +182,9 @@ export default function SuperAdminConsole({ app }) {
             expiresAt: '',
             telegramChatId: '',
             telegramDailyEnabled: false,
+            allowOnlineOrder: false,
+            requirePhoneOtp: false,
+            otpChannel: 'none',
             taxRate: 10,
             exchangeRate: 4000,
             adminId: null,
@@ -204,6 +207,9 @@ export default function SuperAdminConsole({ app }) {
             expiresAt: formatDateInput(shop.expiresAt),
             telegramChatId: shop.telegramChatId || '',
             telegramDailyEnabled: Boolean(shop.telegramDailyEnabled),
+            allowOnlineOrder: Boolean(shop.allowOnlineOrder),
+            requirePhoneOtp: Boolean(shop.requirePhoneOtp),
+            otpChannel: shop.otpChannel || 'none',
             taxRate: shop.taxRate ?? 10,
             exchangeRate: shop.exchangeRate ?? 4000,
             adminId: shop.primaryAdmin?.id ?? null,
@@ -228,6 +234,9 @@ export default function SuperAdminConsole({ app }) {
                 expiresAt: draft.expiresAt ? `${draft.expiresAt}T23:59:59+07:00` : null,
                 telegramChatId: draft.telegramChatId.trim() || null,
                 telegramDailyEnabled: Boolean(draft.telegramDailyEnabled),
+                allowOnlineOrder: Boolean(draft.allowOnlineOrder),
+                requirePhoneOtp: Boolean(draft.requirePhoneOtp),
+                otpChannel: draft.otpChannel || 'none',
                 taxRate: Number(draft.taxRate || 0),
                 exchangeRate: Number(draft.exchangeRate || 4000)
             };
@@ -838,6 +847,42 @@ export default function SuperAdminConsole({ app }) {
                                         onChange={e => setDraft({ ...draft, telegramDailyEnabled: e.target.checked })}
                                     />
                                     {tUI('Enable daily Telegram sales report at 22:00 (Asia/Phnom_Penh)')}
+                                </label>
+
+                                <div className="field-full saas-divider-heading">
+                                    {tUI('Public Online Ordering & OTP')}
+                                </div>
+                                <label className="checkbox-label field-full">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(draft.allowOnlineOrder)}
+                                        onChange={e => setDraft({ ...draft, allowOnlineOrder: e.target.checked })}
+                                    />
+                                    {tUI('Allow guest online orders on /m/{slug} (no login required)')}
+                                </label>
+                                <label className="checkbox-label field-full">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(draft.requirePhoneOtp)}
+                                        onChange={e => setDraft({
+                                            ...draft,
+                                            requirePhoneOtp: e.target.checked,
+                                            otpChannel: e.target.checked && draft.otpChannel === 'none' ? 'sms' : draft.otpChannel
+                                        })}
+                                    />
+                                    {tUI('Require phone OTP verification before placing guest orders')}
+                                </label>
+                                <label className="field-label field-full">
+                                    {tUI('OTP Delivery Channel')}
+                                    <select
+                                        className="text-field"
+                                        value={draft.otpChannel || 'none'}
+                                        onChange={e => setDraft({ ...draft, otpChannel: e.target.value })}
+                                    >
+                                        <option value="none">{tUI('None')}</option>
+                                        <option value="sms">{tUI('SMS Webhook')}</option>
+                                        <option value="telegram">{tUI('Telegram')}</option>
+                                    </select>
                                 </label>
 
                                 <div className="field-full saas-divider-heading">
