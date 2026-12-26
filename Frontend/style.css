@@ -4068,4 +4068,54 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 .saas-kpi-grid {
     margin-bottom: 6px;
 }
+.saas-status-badge.is-neutral { background: var(--surface-alt, #f1f5f9); color: var(--text-secondary, #475569); }
+.saas-audit-section { display: flex; flex-direction: column; gap: 14px; }
+.saas-audit-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface, #ffffff);
+}
+.saas-audit-field { flex: 1 1 155px; min-width: 145px; margin: 0; }
+.saas-audit-field .text-field { margin-top: 4px; }
+.saas-audit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.saas-audit-kpis { margin-bottom: 0; }
+.saas-kpi-success { color: #15803d; }
+.saas-kpi-error { color: #b91c1c; }
+.saas-audit-truncated { margin: 0; font-size: 0.85rem; }
+.saas-audit-print-card { width: min(100%, 1020px); }
+.saas-audit-print-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 16px;
+}
+.saas-audit-print-kpi {
+    padding: 10px 12px;
+    border: 1.5px solid #1f2937;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+.saas-audit-print-kpi span { display: block; font-size: 10px; font-weight: 700; color: #334155; text-transform: uppercase; }
+.saas-audit-print-kpi strong { display: block; margin-top: 4px; font-size: 20px; font-weight: 800; color: #0f172a; }
+.saas-audit-print-kpi.is-success strong { color: #166534; }
+.saas-audit-print-kpi.is-error strong { color: #991b1b; }
+.saas-audit-print-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.saas-audit-print-table th, .saas-audit-print-table td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
+.saas-audit-print-table thead th { background: #d1f0dc; color: #0d1f15; font-weight: 700; }
+@media (max-width: 720px) {
+    .saas-audit-actions { width: 100%; margin-left: 0; }
+    .saas-audit-print-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media print {
+    .saas-audit-print-card { width: 100% !important; max-width: none !important; }
+    .saas-audit-print-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; break-inside: avoid; }
+    .saas-audit-print-kpi { border: 1px solid #1f2937 !important; background: #fff !important; }
+    .saas-audit-print-table { font-size: 10px !important; }
+    .saas-audit-print-table th, .saas-audit-print-table td { border: 1px solid #1f2937 !important; padding: 5px 7px !important; color: #000 !important; }
+}
 

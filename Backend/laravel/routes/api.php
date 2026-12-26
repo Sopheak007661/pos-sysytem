@@ -67,6 +67,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::post('/shops', [SuperAdminController::class, 'storeShop']);
         Route::put('/shops/{shop}', [SuperAdminController::class, 'updateShop']);
         Route::delete('/shops/{shop}', [SuperAdminController::class, 'deleteShop']);
+        Route::post('/shops/{shop}/clear-logins', [SuperAdminController::class, 'clearShopLogins']);
+        Route::post('/clear-all-logins', [SuperAdminController::class, 'clearAllLogins']);
         Route::post('/shops/{shop}/test-telegram', [SuperAdminController::class, 'testTelegramReport']);
         Route::get('/telegram-logs', [SuperAdminController::class, 'telegramLogs']);
         Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);

@@ -389,6 +389,65 @@ class SuperAdminController extends Controller
         return response()->json(['message' => 'Shop suspended and active staff sessions revoked.', 'shop' => $shop->refresh()->toApiArray(true)]);
     }
 
+    public function clearShopLogins(Request $request, Shop $shop): JsonResponse
+    {
+        $userIds = User::query()
+            ->where('shop_id', $shop->id)
+            ->where('role', '!=', 'super_admin')
+            ->pluck('id');
+
+        $revokedSessions = 0;
+        if ($userIds->isNotEmpty()) {
+            $revokedSessions = DB::table('personal_access_tokens')
+                ->where('tokenable_type', User::class)
+                ->whereIn('tokenable_id', $userIds)
+                ->delete();
+        }
+
+        ActivityLogger::record('super_admin_cleared_logins', $request->user(), 'shop', $shop->id, [
+            'slug' => $shop->slug,
+            'affectedUsers' => $userIds->count(),
+            'revokedSessions' => $revokedSessions,
+        ], $request, (int) $shop->id);
+
+        return response()->json([
+            'message' => 'Active logins cleared. Users in this shop must sign in again.',
+            'shopId' => $shop->id,
+            'shopName' => $shop->name,
+            'affectedUsers' => $userIds->count(),
+            'revokedSessions' => $revokedSessions,
+        ]);
+    }
+
+    public function clearAllLogins(Request $request): JsonResponse
+    {
+        $currentTokenId = $request->user()?->currentAccessToken()?->id;
+
+        $userIds = User::query()
+            ->where('role', '!=', 'super_admin')
+            ->pluck('id');
+
+        $revokedSessions = 0;
+        if ($userIds->isNotEmpty()) {
+            $revokedSessions = DB::table('personal_access_tokens')
+                ->where('tokenable_type', User::class)
+                ->whereIn('tokenable_id', $userIds)
+                ->when($currentTokenId !== null, fn ($q) => $q->where('id', '!=', $currentTokenId))
+                ->delete();
+        }
+
+        ActivityLogger::record('super_admin_cleared_all_logins', $request->user(), 'platform', null, [
+            'affectedUsers' => $userIds->count(),
+            'revokedSessions' => $revokedSessions,
+        ], $request);
+
+        return response()->json([
+            'message' => 'All shop logins cleared. All shop users must sign in again.',
+            'affectedUsers' => $userIds->count(),
+            'revokedSessions' => $revokedSessions,
+        ]);
+    }
+
     public function testTelegramReport(Request $request, Shop $shop, TelegramDailyReportService $service): JsonResponse
     {
         $log = $service->sendForShop($shop);
@@ -435,29 +494,93 @@ class SuperAdminController extends Controller
 
     public function auditLogs(Request $request): JsonResponse
     {
-        $shopId = $request->query('shopId');
-        $logs = ActivityLog::query()
-            ->with(['actor:id,name,email,role', 'shop:id,name,slug'])
-            ->when(is_numeric($shopId), fn ($q) => $q->where('shop_id', (int) $shopId))
-            ->orderByDesc('id')
-            ->limit(100)
-            ->get()
-            ->map(fn (ActivityLog $log): array => [
-                'id' => $log->id,
-                'shopId' => $log->shop_id,
-                'shopName' => $log->shop?->name,
-                'action' => $log->action,
-                'role' => $log->role,
-                'actorName' => $log->actor?->name,
-                'actorEmail' => $log->actor?->email,
-                'targetType' => $log->target_type,
-                'targetId' => $log->target_id,
-                'metadata' => $log->metadata,
-                'ipAddress' => $log->ip_address,
-                'createdAt' => $log->created_at?->toISOString(),
-            ]);
+        $filters = $request->validate([
+            'shopId' => ['nullable', 'string', 'max:20'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'scope' => ['nullable', Rule::in(['all', 'login', 'login_success', 'login_error'])],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:2000'],
+        ]);
 
-        return response()->json(['data' => $logs]);
+        $loginSuccessActions = ['login_success'];
+        $loginErrorActions = ['login_failed', 'login_blocked_disabled', 'login_blocked_shop_inactive'];
+        $allLoginActions = [...$loginSuccessActions, ...$loginErrorActions];
+
+        $shopFilter = trim((string) ($filters['shopId'] ?? ''));
+        $fromDate = $filters['from'] ?? null;
+        $toDate = $filters['to'] ?? null;
+        $scope = $filters['scope'] ?? 'all';
+        $cafeTime = app(CafeTime::class);
+
+        // Build base query scoped by shop and date range (parameterized via Eloquent).
+        $baseQuery = ActivityLog::query()
+            ->when($shopFilter === 'platform', fn ($q) => $q->whereNull('shop_id'))
+            ->when($shopFilter !== '' && $shopFilter !== 'platform' && ctype_digit($shopFilter), fn ($q) => $q->where('shop_id', (int) $shopFilter))
+            ->when($fromDate !== null, function ($q) use ($cafeTime, $fromDate): void {
+                [$startUtc] = $cafeTime->utcBoundsForDate($fromDate);
+                $q->where('created_at', '>=', $startUtc);
+            })
+            ->when($toDate !== null, function ($q) use ($cafeTime, $toDate): void {
+                [, $endUtc] = $cafeTime->utcBoundsForDate($toDate);
+                $q->where('created_at', '<', $endUtc);
+            });
+
+        $totalAllInRange = (clone $baseQuery)->count();
+        $successLogins = (clone $baseQuery)->whereIn('action', $loginSuccessActions)->count();
+        $errorLogins = (clone $baseQuery)->whereIn('action', $loginErrorActions)->count();
+        $totalLogins = $successLogins + $errorLogins;
+
+        $scopedQuery = (clone $baseQuery)
+            ->when($scope === 'login', fn ($q) => $q->whereIn('action', $allLoginActions))
+            ->when($scope === 'login_success', fn ($q) => $q->whereIn('action', $loginSuccessActions))
+            ->when($scope === 'login_error', fn ($q) => $q->whereIn('action', $loginErrorActions));
+
+        $filteredTotal = (clone $scopedQuery)->count();
+        $defaultLimit = ($fromDate !== null || $toDate !== null) ? 500 : 200;
+        $limit = (int) ($filters['limit'] ?? $defaultLimit);
+
+        $logs = $scopedQuery
+            ->with(['actor:id,name,email,role', 'shop:id,name,slug'])
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(function (ActivityLog $log) use ($loginErrorActions, $loginSuccessActions): array {
+                $isError = in_array($log->action, $loginErrorActions, true);
+                $isSuccess = in_array($log->action, $loginSuccessActions, true);
+                $meta = is_array($log->metadata) ? $log->metadata : [];
+
+                return [
+                    'id' => $log->id,
+                    'shopId' => $log->shop_id,
+                    'shopName' => $log->shop?->name,
+                    'action' => $log->action,
+                    'role' => $log->role,
+                    'actorName' => $log->actor?->name,
+                    'actorEmail' => $log->actor?->email,
+                    'attemptedEmail' => isset($meta['email']) && is_string($meta['email']) ? $meta['email'] : null,
+                    'targetType' => $log->target_type,
+                    'targetId' => $log->target_id,
+                    'metadata' => $meta,
+                    'ipAddress' => $log->ip_address,
+                    'isError' => $isError,
+                    'isLoginSuccess' => $isSuccess,
+                    'createdAt' => $log->created_at?->toISOString(),
+                ];
+            });
+
+        return response()->json([
+            'data' => $logs,
+            'summary' => [
+                'totalRecords' => $filteredTotal,
+                'totalAllEvents' => $totalAllInRange,
+                'totalLogins' => $totalLogins,
+                'successLogins' => $successLogins,
+                'errorLogins' => $errorLogins,
+                'otherEvents' => max(0, $totalAllInRange - $totalLogins),
+                'limit' => $limit,
+                'truncated' => $filteredTotal > $logs->count(),
+            ],
+        ]);
     }
 
     public function getSettings(): JsonResponse
