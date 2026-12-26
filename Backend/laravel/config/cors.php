@@ -28,7 +28,7 @@ return [
 
     'allowed_origins_patterns' => $patterns,
 
-    'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'X-Requested-With'],
+    'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'X-Requested-With', 'X-Shop-Id'],
 
     'exposed_headers' => ['Content-Disposition'],
 

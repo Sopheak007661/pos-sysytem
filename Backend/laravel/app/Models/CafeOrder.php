@@ -2,16 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShop;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['id', 'invoice', 'client_request_id', 'user_id', 'shift_id', 'loyalty_card_id', 'loyalty_reward_id', 'loyalty_discount', 'loyalty_reward_label', 'customer_name', 'customer_phone', 'cashier_name', 'payment_method', 'order_type', 'status', 'voided_at', 'voided_by', 'void_reason', 'subtotal', 'tax_rate', 'tax', 'total'])]
+#[Fillable(['id', 'shop_id', 'invoice', 'client_request_id', 'user_id', 'shift_id', 'loyalty_card_id', 'loyalty_reward_id', 'loyalty_discount', 'loyalty_reward_label', 'customer_name', 'customer_phone', 'cashier_name', 'payment_method', 'order_type', 'table_code', 'khqr_reference', 'payment_verified_at', 'status', 'voided_at', 'voided_by', 'void_reason', 'subtotal', 'tax_rate', 'tax', 'total'])]
 class CafeOrder extends Model
 {
-    use SoftDeletes;
+    use BelongsToShop, SoftDeletes;
 
     protected $table = 'orders';
 
@@ -28,6 +29,7 @@ class CafeOrder extends Model
             'total' => 'float',
             'loyalty_discount' => 'float',
             'voided_at' => 'datetime',
+            'payment_verified_at' => 'datetime',
         ];
     }
 

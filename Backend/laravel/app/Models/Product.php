@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShop;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-#[Fillable(['id', 'name', 'category', 'description', 'price', 'image', 'available', 'barcode'])]
+#[Fillable(['id', 'shop_id', 'name', 'category', 'description', 'price', 'image', 'available', 'barcode'])]
 class Product extends Model
 {
+    use BelongsToShop;
+
     public $incrementing = false;
 
     protected $keyType = 'string';

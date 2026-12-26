@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-    BarChart3, BellRing, Calculator, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Globe, History,
-    LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, Phone, ReceiptText,
-    ShoppingBag, Star, Store, Tags, Unlock, User, Users, Volume2, VolumeX, X
+    AlertTriangle, BarChart3, BellRing, Building2, Calculator, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Crown, Globe, History,
+    Image, LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, Phone, ReceiptText,
+    ShieldCheck, ShoppingBag, Star, Store, Tags, Unlock, User, Users, Volume2, VolumeX, X
 } from 'lucide-react';
 import { playAlertTestSound, playOnlineOrderAlertSound, stopOnlineOrderAlertSound, unlockAudio } from './utils/sound';
 import AuthPage from './components/AuthPage';
@@ -16,6 +16,14 @@ import ProductsPage from './components/ProductsPage';
 import PromotionsPage from './components/PromotionsPage';
 import DigitalMenuPage from './components/DigitalMenuPage';
 import PublicOrderPage from './components/PublicOrderPage';
+import TenantMenuPage from './components/TenantMenuPage';
+import SuperAdminConsole from './components/SuperAdminConsole';
+import SuperAdminProfilePage from './components/SuperAdminProfilePage';
+import AdminProfilePage from './components/AdminProfilePage';
+import CashierProfilePage from './components/CashierProfilePage';
+import SlidesPage from './components/SlidesPage';
+import StockAlertsPage from './components/StockAlertsPage';
+import UpgradePromptModal from './components/UpgradePromptModal';
 import ReportsPage from './components/ReportsPage';
 import SavePointsPage from './components/SavePointsPage';
 import TaxPage from './components/TaxPage';
@@ -25,8 +33,34 @@ import SoundSettingsPopover from './components/SoundSettingsPopover';
 import UserAvatar from './components/UserAvatar';
 import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/common';
 import Modals from './components/Modals';
-import { api, getToken, setToken } from './services/api';
+import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRequiredHandler } from './services/api';
 import { cafeDate } from './utils/cafeDate';
+
+function parseTenantMenuRoute() {
+    const match = window.location.pathname.match(/^\/m\/([a-z0-9-]+)\/?$/i);
+    if (!match) return null;
+    const tableCode = new URLSearchParams(window.location.search).get('table') || '';
+    return { slug: match[1].toLowerCase(), tableCode: tableCode.trim() };
+}
+
+function viewFromPathname(pathname) {
+    const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+    if (path === '/super-admin') return 'super-admin';
+    if (path === '/super-admin/profile') return 'super-admin-profile';
+    if (path === '/admin/profile') return 'admin-profile';
+    if (path === '/admin/users') return 'users';
+    if (path === '/cashier/profile') return 'cashier-profile';
+    return null;
+}
+
+function pathnameForView(view) {
+    if (view === 'super-admin') return '/super-admin';
+    if (view === 'super-admin-profile') return '/super-admin/profile';
+    if (view === 'admin-profile') return '/admin/profile';
+    if (view === 'users') return '/admin/users';
+    if (view === 'cashier-profile') return '/cashier/profile';
+    return null;
+}
 
 const STORAGE = {
     users: 'goodday.users',
@@ -1047,10 +1081,15 @@ function App() {
     const [userRevision, setUserRevision] = useState(0);
     const [orderRevision, setOrderRevision] = useState(0);
     const [currentUser, setCurrentUser] = useState(null);
-    const [view, setView] = useState(() => currentUser?.role === 'admin' ? 'dashboard' : 'pos');
+    const [activeShop, setActiveShop] = useState(null);
+    const [permissions, setPermissions] = useState([]);
+    const [shopBlockedError, setShopBlockedError] = useState(null);
+    const [upgradePrompt, setUpgradePrompt] = useState(null);
+    const [view, setView] = useState(() => viewFromPathname(window.location.pathname) || (currentUser?.role === 'super_admin' ? 'super-admin' : currentUser?.role === 'admin' ? 'dashboard' : 'pos'));
     const [expandedAdminGroup, setExpandedAdminGroup] = useState('sales');
     const [publicOrderMode] = useState(() => new URLSearchParams(window.location.search).get('order') === 'online');
     const [digitalMenuMode] = useState(() => new URLSearchParams(window.location.search).get('menu') === 'digital');
+    const [tenantMenuRoute] = useState(() => parseTenantMenuRoute());
     const [cart, setCart] = useState([]);
     const [notice, setNotice] = useState('');
     const [auth, setAuth] = useState({ email: '', password: '' });
@@ -1116,8 +1155,21 @@ function App() {
         };
     }, [digitalMenuMode]);
     useEffect(() => {
+        setUpgradeRequiredHandler(info => setUpgradePrompt(info));
+        return () => setUpgradeRequiredHandler(null);
+    }, []);
+    useEffect(() => {
+        const onPopState = () => {
+            const nextView = viewFromPathname(window.location.pathname);
+            if (nextView) setView(nextView);
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, []);
+    useEffect(() => {
         let active = true;
         const loadServerData = async () => {
+            if (tenantMenuRoute) return;
             try {
                 if (digitalMenuMode) {
                     const menu = await api.get('/menu');
@@ -1130,21 +1182,48 @@ function App() {
                 }
 
                 if (getToken()) {
+                    const me = await api.get('/me');
+                    if (!active) return;
+                    const user = me.user;
+                    setCurrentUser(user);
+                    setActiveShop(me.shop || null);
+                    setPermissions(Array.isArray(me.permissions) ? me.permissions : []);
+                    setShopBlockedError(null);
+
+                    const pathView = viewFromPathname(window.location.pathname);
+                    const isSuper = user.role === 'super_admin';
+                    const hasShopContext = Boolean(me.shop?.id || getActiveShopId());
+
+                    if (isSuper && !hasShopContext) {
+                        setView(pathView === 'super-admin-profile' ? 'super-admin-profile' : 'super-admin');
+                        return;
+                    }
+
                     const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
                     if (active) {
-                        setCurrentUser(data.user);
                         setProducts(menu.products);
                         setOpenShift(data.openShift);
                         setSettings(data.settings);
                         setDashboard(data.dashboard);
                         lastOnlineCountRef.current = Number(data.dashboard?.newOnlineCount || 0);
                         setCategoryRecords(data.categories);
-                        setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
+                        if (pathView) {
+                            setView(pathView);
+                        } else {
+                            setView(user.role === 'super_admin' ? 'super-admin' : user.role === 'admin' ? 'dashboard' : 'pos');
+                        }
                     }
                 }
             } catch (error) {
-                if (error.status === 401) setToken(null);
-                if (active) setNotice(error.message);
+                if (error.status === 401) {
+                    setToken(null);
+                    setActiveShopId(null);
+                }
+                if (error.status === 403 && ['SHOP_SUSPENDED', 'SHOP_EXPIRED', 'SHOP_NOT_ASSIGNED'].includes(error.code)) {
+                    if (active) setShopBlockedError({ code: error.code, message: error.message });
+                } else if (active) {
+                    setNotice(error.message);
+                }
             }
         };
         loadServerData();
@@ -1160,7 +1239,7 @@ function App() {
             active = false;
             if (menuRefresh) window.clearInterval(menuRefresh);
         };
-    }, [digitalMenuMode]);
+    }, [digitalMenuMode, tenantMenuRoute]);
     useEffect(() => {
         if (!currentUser) return undefined;
         const refreshServerData = async () => {
@@ -1226,7 +1305,9 @@ function App() {
         const timer = window.setTimeout(() => setNotice(''), 3500);
         return () => window.clearTimeout(timer);
     }, [notice]);
-    const isAdmin = currentUser?.role === 'admin';
+    const isSuperAdmin = currentUser?.role === 'super_admin';
+    const isAdmin = currentUser?.role === 'admin' || (isSuperAdmin && Boolean(activeShop));
+    const isCashier = currentUser?.role === 'cashier';
     const tUI = text => t(text, language);
     const money = amount => formatMoney(amount, currency, settings.exchangeRate);
     const categories = useMemo(
@@ -1361,11 +1442,24 @@ function App() {
         if (loginPending) return;
         setLoginPending(true);
         setAuthMessage('');
+        setShopBlockedError(null);
         try {
+            setActiveShopId(null);
             const result = await api.post('/login', { email: auth.email.trim().toLowerCase(), password: auth.password });
             setToken(result.token);
+            const user = result.user;
+            setCurrentUser(user);
+            setActiveShop(result.shop || null);
+            setPermissions(Array.isArray(result.permissions) ? result.permissions : []);
+
+            if (user.role === 'super_admin') {
+                setView('super-admin');
+                window.history.pushState({}, '', '/super-admin');
+                setAuthMessage('');
+                return;
+            }
+
             const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
-            setCurrentUser(data.user);
             setProducts(menu.products);
             setOpenShift(data.openShift);
             setSettings(data.settings);
@@ -1375,16 +1469,52 @@ function App() {
             stopOnlineOrderAlertSound();
             setOnlineOrderAlert(null);
             setCategoryRecords(data.categories);
-            setView(data.user.role === 'admin' ? 'dashboard' : 'pos');
+            setView(user.role === 'admin' ? 'dashboard' : 'pos');
             setAuthMessage('');
         } catch (error) {
             setToken(null);
+            setActiveShopId(null);
             setAuthMessage(error.status === 429
                 ? 'Too many sign-in attempts. Please wait one minute before trying again.'
                 : error.message);
         } finally {
             setLoginPending(false);
         }
+    }
+
+    async function handleEnterShop(shop) {
+        if (!shop?.id) return;
+        setActiveShopId(shop.id);
+        setActiveShop(shop);
+        try {
+            const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
+            setProducts(menu.products);
+            setOpenShift(data.openShift);
+            setSettings(data.settings);
+            setDashboard(data.dashboard);
+            setCategoryRecords(data.categories);
+            setView('dashboard');
+            notify(`Viewing ${shop.name} (support mode).`);
+        } catch (error) {
+            notify(error.message || 'Unable to enter shop context.');
+        }
+    }
+
+    function handleExitShop() {
+        setActiveShopId(null);
+        setActiveShop(null);
+        setView('super-admin');
+        window.history.pushState({}, '', '/super-admin');
+    }
+
+    function navigateView(nextView) {
+        const mappedPath = pathnameForView(nextView);
+        if (mappedPath && window.location.pathname !== mappedPath) {
+            window.history.pushState({}, '', mappedPath);
+        } else if (!mappedPath && window.location.pathname !== '/') {
+            window.history.pushState({}, '', '/');
+        }
+        setActiveView(nextView);
     }
 
     function attachLoyaltyCard(card) {
@@ -1420,6 +1550,10 @@ function App() {
             setNotice(error.message);
         }
         setToken(null);
+        setActiveShopId(null);
+        setActiveShop(null);
+        setPermissions([]);
+        setShopBlockedError(null);
         setCurrentUser(null);
         setAuth({ email: '', password: '' });
         setCart([]);
@@ -1430,6 +1564,7 @@ function App() {
         stopOnlineOrderAlertSound();
         setOnlineOrderAlert(null);
         setView('pos');
+        if (window.location.pathname !== '/') window.history.pushState({}, '', '/');
     }
 
     async function toggleShift() {
@@ -1906,7 +2041,12 @@ function App() {
         khmerWeekdays, khmerShortWeekdays, search, setSearch, categories, categoryRecords, setCategoryRecords, categoriesChanged, category, setCategory, products, categoriesLabel,
         filteredProducts, addToCart, cartCount, cart, customerName, setCustomerName, customerPhone, setCustomerPhone,
         changeQuantity, clearCart, removeCartItem, total, subtotal, tax, taxRate, paymentMethod, setPaymentMethod, submitOrder, orderPending, money, shiftIsOpen,
-        currentUser, setActiveView, windowLocationPath: window.location.pathname, dashboard, newOnlineCount,
+        currentUser, activeShop, permissions, isSuperAdmin,
+        onEnterShop: handleEnterShop,
+        onExitShop: handleExitShop,
+        onShopUpdated: setActiveShop,
+        onUpgradeClick: info => setUpgradePrompt(info),
+        setActiveView: navigateView, windowLocationPath: window.location.pathname, dashboard, newOnlineCount,
         productRevision, userRevision, orderRevision, reportRevision: orderRevision, refreshMenuPricing, bilingualSearchTerms,
         orders, setProductDraft, setProducts, deleteProduct, toggleProductAvailability, setUsers,
         toggleUserActive, deleteUser, initials,
@@ -1922,7 +2062,24 @@ function App() {
         publicOrderMode, digitalMenuMode
     };
 
+    if (tenantMenuRoute) {
+        return <TenantMenuPage slug={tenantMenuRoute.slug} tableCode={tenantMenuRoute.tableCode} app={componentApp} />;
+    }
+
     if (digitalMenuMode) return <DigitalMenuPage app={componentApp} />;
+
+    if (shopBlockedError) {
+        return (
+            <main className="customer-order-shell saas-tenant-state">
+                <section className="panel-card saas-blocked-card">
+                    <AlertTriangle size={40} className="saas-warning-icon" />
+                    <h1>{shopBlockedError.code === 'SHOP_EXPIRED' ? tUI('Subscription Expired') : tUI('Shop Suspended')}</h1>
+                    <p>{shopBlockedError.message}</p>
+                    <button type="button" className="button button-primary" onClick={logout}>{tUI('Sign out')}</button>
+                </section>
+            </main>
+        );
+    }
 
     if (!currentUser) return <AuthPage app={componentApp} />;
 
@@ -1931,6 +2088,8 @@ function App() {
     }
 
     const navItems = [
+        ['super-admin', 'Platform Console', Building2, 'super'],
+        ['super-admin-profile', 'Owner Profile', ShieldCheck, 'super'],
         ['dashboard', 'Dashboard', LayoutDashboard, true],
         ['pos', 'Point of sale', Store, false],
         ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', shiftIsOpen ? Lock : Unlock, false],
@@ -1940,24 +2099,53 @@ function App() {
         ['products', 'Products', Package, true],
         ['categories', 'Categories', Tags, true],
         ['promotions', 'Promotions', Percent, true],
+        ['slides', 'Promo Slides', Image, true],
+        ['stock-alerts', 'Stock Alerts', Crown, true],
         ['users', 'Cashier accounts', Users, true],
         ['tax', 'Manage tax', Calculator, true],
         ['reports', 'Reports', BarChart3, true],
-        ['online', 'Online orders', Globe, false]
+        ['online', 'Online orders', Globe, false],
+        ['admin-profile', 'Shop & Profile', ShieldCheck, true],
+        ['cashier-profile', 'My Profile', User, false]
     ];
     const adminNavGroups = [
         { key: 'sales', label: 'Sales & history', Icon: ReceiptText, items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'online'] },
-        { key: 'menu', label: 'Menu management', Icon: Package, items: ['products', 'categories', 'promotions'] },
-        { key: 'team', label: 'Team & settings', Icon: Users, items: ['users', 'tax'] }
+        { key: 'menu', label: 'Menu management', Icon: Package, items: ['products', 'categories', 'promotions', 'slides', 'stock-alerts'] },
+        { key: 'team', label: 'Team & settings', Icon: Users, items: ['users', 'tax', 'admin-profile'] }
     ];
-    const titles = { dashboard: 'Dashboard', pos: 'Point of sale', loyalty: 'Save points', orders: 'Order history', 'shift-history': 'Shift history', products: 'Products', categories: 'Categories', promotions: 'Promotions', users: 'Cashier accounts', tax: 'Manage tax', reports: 'Reports', online: 'Online orders' };
+    const titles = {
+        'super-admin': 'Super Admin Console',
+        'super-admin-profile': 'Super Admin Profile',
+        'admin-profile': 'Profile & Shop Settings',
+        'cashier-profile': 'My Profile',
+        dashboard: 'Dashboard',
+        pos: 'Point of sale',
+        loyalty: 'Save points',
+        orders: 'Order history',
+        'shift-history': 'Shift history',
+        products: 'Products',
+        categories: 'Categories',
+        promotions: 'Promotions',
+        slides: 'Promo Slides',
+        'stock-alerts': 'Stock Alerts',
+        users: 'Cashier accounts',
+        tax: 'Manage tax',
+        reports: 'Reports',
+        online: 'Online orders'
+    };
     const pages = {
+        'super-admin': () => <SuperAdminConsole app={componentApp} />,
+        'super-admin-profile': () => <SuperAdminProfilePage app={componentApp} />,
+        'admin-profile': () => <AdminProfilePage app={componentApp} />,
+        'cashier-profile': () => <CashierProfilePage app={componentApp} />,
         dashboard: () => <DashboardPage app={componentApp} />,
         pos: () => <PosPage app={componentApp} />,
         loyalty: () => <SavePointsPage app={componentApp} />,
         products: () => <ProductsPage app={componentApp} />,
         categories: () => <CategoriesPage app={componentApp} />,
         promotions: () => <PromotionsPage app={componentApp} />,
+        slides: () => <SlidesPage app={componentApp} />,
+        'stock-alerts': () => <StockAlertsPage app={componentApp} />,
         users: () => <UsersPage app={componentApp} />,
         tax: () => <TaxPage app={componentApp} />,
         reports: () => <ReportsPage app={componentApp} />,
@@ -1966,7 +2154,13 @@ function App() {
         online: () => <OnlinePage app={componentApp} />
     };
     function renderNavItem([key, label, Icon]) {
-        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : setActiveView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
+        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : navigateView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
+    }
+    function openRoleProfile() {
+        if (isSuperAdmin && !activeShop) navigateView('super-admin-profile');
+        else if (isAdmin) navigateView('admin-profile');
+        else if (isCashier) navigateView('cashier-profile');
+        else setProfileOpen(true);
     }
     function toggleOnlineSound() {
         unlockAudio();
@@ -2045,8 +2239,11 @@ function App() {
         </div>}
         <aside className={`sidebar${sidebarExpanded ? '' : ' sidebar-compact'}${mobileMenuOpen ? ' sidebar-open' : ''}`}>
             <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}>{sidebarExpanded ? <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />}</button></div>
-            <div className="sidebar-menu"><div className="sidebar-label">{tUI('WORKSPACE')}</div><nav className="side-nav" aria-label={tUI('Main navigation')}>
-                {isAdmin ? <>
+            <div className="sidebar-menu"><div className="sidebar-label">{tUI(isSuperAdmin && !activeShop ? 'PLATFORM' : 'WORKSPACE')}</div><nav className="side-nav" aria-label={tUI('Main navigation')}>
+                {isSuperAdmin && !activeShop ? (
+                    navItems.filter(([, , , scope]) => scope === 'super').map(renderNavItem)
+                ) : isAdmin ? <>
+                    {isSuperAdmin && renderNavItem(navItems.find(([key]) => key === 'super-admin'))}
                     {renderNavItem(navItems.find(([key]) => key === 'pos'))}
                     {renderNavItem(navItems.find(([key]) => key === 'shift'))}
                     {adminNavGroups.map(group => {
@@ -2056,11 +2253,24 @@ function App() {
                             {expandedAdminGroup === group.key && <div className="nav-group-items" id={`nav-group-${group.key}`}>{group.items.map(key => renderNavItem(navItems.find(([itemKey]) => itemKey === key)))}</div>}
                         </div>;
                     })}
-                </> : navItems.filter(([, , , admin]) => !admin).map(renderNavItem)}
-            </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
+                </> : navItems.filter(([, , , admin]) => admin === false).map(renderNavItem)}
+            </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
         {mobileMenuOpen && <div className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} />}
-        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}><header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>Goodday Cafe</span><span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}<div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div><SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={() => setProfileOpen(true)} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+        <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}>
+            {isSuperAdmin && activeShop && (
+                <div className="saas-support-banner" role="status">
+                    <span>
+                        <ShieldCheck size={15} aria-hidden="true" />
+                        {' '}{tUI('Support mode')}: <strong>{activeShop.name}</strong> ({activeShop.plan?.toUpperCase()})
+                    </span>
+                    <button type="button" className="button button-outline button-small" onClick={handleExitShop}>
+                        {tUI('Exit shop view')}
+                    </button>
+                </div>
+            )}
+            <header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>{activeShop?.name || 'Goodday SaaS'}</span>{activeShop?.plan && <span className={`saas-plan-badge saas-topbar-plan${activeShop.plan === 'pro' ? ' is-pro' : ''}`}>{activeShop.plan === 'pro' ? 'Pro' : 'Starter'}</span>}<span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}{(!isSuperAdmin || activeShop) && <div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div>}<SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
         <Modals app={componentApp} />
+        <UpgradePromptModal open={Boolean(upgradePrompt)} info={upgradePrompt} onClose={() => setUpgradePrompt(null)} tUI={tUI} />
     </div>;
 }
 

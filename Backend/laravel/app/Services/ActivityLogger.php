@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Support\ShopContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -23,9 +24,15 @@ class ActivityLogger
         string|int|null $targetId = null,
         array $metadata = [],
         ?Request $request = null,
+        ?int $shopId = null,
     ): void {
         try {
+            $resolvedShopId = $shopId
+                ?? $actor?->shop_id
+                ?? (app()->bound(ShopContext::class) ? app(ShopContext::class)->resolveEffectiveShopId() : null);
+
             ActivityLog::query()->create([
+                'shop_id' => $resolvedShopId,
                 'actor_id' => $actor?->id,
                 'role' => $actor?->role,
                 'action' => mb_substr($action, 0, 64),

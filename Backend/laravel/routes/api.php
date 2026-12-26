@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\KhqrWebhookController;
 use App\Http\Controllers\Api\LoyaltyCampaignController;
 use App\Http\Controllers\Api\LoyaltyCardController;
 use App\Http\Controllers\Api\LoyaltyDashboardController;
@@ -12,6 +13,9 @@ use App\Http\Controllers\Api\LoyaltyVisitController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PromotionController;
 use App\Http\Controllers\Api\RecordExportController;
+use App\Http\Controllers\Api\SlideController;
+use App\Http\Controllers\Api\StockItemController;
+use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\SystemHealthController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Support\Facades\DB;
@@ -40,19 +44,65 @@ Route::get('/health', function () {
         ], 503)->header('Cache-Control', 'no-store, private');
     }
 });
-Route::get('/menu', [PosController::class, 'menu']);
 
-Route::middleware(['auth:sanctum', EnsureAccountIsActive::class])->group(function () {
-    Route::get('/admin/system-health', [SystemHealthController::class, 'snapshot']);
-    Route::get('/admin/system-health/report', [SystemHealthController::class, 'report']);
-    Route::put('/admin/system-health/bot', [SystemHealthController::class, 'saveBot']);
-    Route::post('/admin/system-health/bot/test', [SystemHealthController::class, 'testBot']);
-    Route::post('/admin/system-health/test-alert', [SystemHealthController::class, 'testAlert']);
-    Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+// Public Digital Menu (legacy single-shop + multi-tenant slug routes)
+Route::get('/menu', [PosController::class, 'menu']);
+Route::get('/m/{slug}', [PosController::class, 'publicMenuBySlug'])->middleware('throttle:120,1');
+Route::post('/m/{slug}/orders', [PosController::class, 'publicOrderBySlug'])->middleware('throttle:30,1');
+
+// Pro-gated KHQR auto-verification webhook
+Route::post('/webhooks/khqr/{slug}', [KhqrWebhookController::class, 'verify'])->middleware('throttle:60,1');
+
+Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('/profile', [AuthController::class, 'updateProfile']);
     Route::post('/profile/photo', [AuthController::class, 'uploadProfilePhoto']);
     Route::delete('/profile/photo', [AuthController::class, 'deleteProfilePhoto']);
+
+    // Super Admin Platform Routes
+    Route::prefix('super-admin')->middleware('role:super_admin')->group(function () {
+        Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
+        Route::get('/shops', [SuperAdminController::class, 'indexShops']);
+        Route::post('/shops', [SuperAdminController::class, 'storeShop']);
+        Route::put('/shops/{shop}', [SuperAdminController::class, 'updateShop']);
+        Route::delete('/shops/{shop}', [SuperAdminController::class, 'deleteShop']);
+        Route::post('/shops/{shop}/test-telegram', [SuperAdminController::class, 'testTelegramReport']);
+        Route::get('/telegram-logs', [SuperAdminController::class, 'telegramLogs']);
+        Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
+        Route::get('/settings', [SuperAdminController::class, 'getSettings']);
+        Route::put('/settings', [SuperAdminController::class, 'saveSettings']);
+    });
+
+    // Admin Shop Settings & System Health (admin or super_admin)
+    Route::middleware('role:admin,super_admin')->group(function () {
+        Route::get('/admin/shop', [PosController::class, 'getAdminShop']);
+        Route::put('/admin/shop', [PosController::class, 'updateAdminShop']);
+        Route::get('/admin/system-health', [SystemHealthController::class, 'snapshot']);
+        Route::get('/admin/system-health/report', [SystemHealthController::class, 'report']);
+        Route::put('/admin/system-health/bot', [SystemHealthController::class, 'saveBot']);
+        Route::post('/admin/system-health/bot/test', [SystemHealthController::class, 'testBot']);
+        Route::post('/admin/system-health/test-alert', [SystemHealthController::class, 'testAlert']);
+        Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+        Route::get('/cashiers', [PosController::class, 'cashiers']);
+        Route::post('/cashiers', [PosController::class, 'storeCashier']);
+        Route::put('/cashiers/{userId}', [PosController::class, 'updateCashier']);
+        Route::delete('/cashiers/{userId}', [PosController::class, 'deleteCashier']);
+        Route::put('/settings', [PosController::class, 'saveSettings']);
+        Route::get('/slides', [SlideController::class, 'index']);
+        Route::post('/slides', [SlideController::class, 'store']);
+        Route::put('/slides/{slideId}', [SlideController::class, 'update']);
+        Route::delete('/slides/{slideId}', [SlideController::class, 'destroy']);
+    });
+
+    // Pro-gated Stock Alerts (admin or super_admin with Pro plan)
+    Route::middleware(['role:admin,super_admin', 'plan:pro'])->group(function () {
+        Route::get('/stock-items', [StockItemController::class, 'index']);
+        Route::post('/stock-items', [StockItemController::class, 'store']);
+        Route::put('/stock-items/{itemId}', [StockItemController::class, 'update']);
+        Route::delete('/stock-items/{itemId}', [StockItemController::class, 'destroy']);
+    });
+
     Route::get('/bootstrap', [PosController::class, 'bootstrap']);
     Route::get('/pos/menu', [PosController::class, 'posMenu']);
     Route::get('/categories', [CategoryController::class, 'index']);
@@ -108,10 +158,4 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class])->group(functio
 
     Route::post('/shifts/open', [PosController::class, 'openShift']);
     Route::post('/shifts/close', [PosController::class, 'closeShift']);
-
-    Route::get('/cashiers', [PosController::class, 'cashiers']);
-    Route::post('/cashiers', [PosController::class, 'storeCashier']);
-    Route::put('/cashiers/{userId}', [PosController::class, 'updateCashier']);
-    Route::delete('/cashiers/{userId}', [PosController::class, 'deleteCashier']);
-    Route::put('/settings', [PosController::class, 'saveSettings']);
 });

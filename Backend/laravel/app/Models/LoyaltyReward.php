@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShop;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['loyalty_card_id', 'loyalty_rule_id', 'title', 'type', 'percent', 'reward_product_id', 'source', 'status', 'issued_at', 'used_at', 'order_id', 'notified_at', 'notify_error'])]
+#[Fillable(['shop_id', 'loyalty_card_id', 'loyalty_rule_id', 'title', 'type', 'percent', 'reward_product_id', 'source', 'status', 'issued_at', 'used_at', 'order_id', 'notified_at', 'notify_error'])]
 class LoyaltyReward extends Model
 {
+    use BelongsToShop;
+
     public const STATUS_AVAILABLE = 'available';
 
     public const STATUS_USED = 'used';
