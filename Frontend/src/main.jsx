@@ -1451,6 +1451,9 @@ function App() {
 
                     const pathView = viewFromPathname(window.location.pathname);
                     const isSuper = user.role === 'super_admin';
+                    if (!isSuper) {
+                        setActiveShopId(me.shop?.id ?? null);
+                    }
                     const hasShopContext = Boolean(me.shop?.id || getActiveShopId());
 
                     if (isSuper && !hasShopContext) {
@@ -1709,6 +1712,7 @@ function App() {
             const user = result.user;
             setCurrentUser(user);
             setActiveShop(result.shop || null);
+            setActiveShopId(user.role === 'super_admin' ? null : (result.shop?.id ?? null));
             setPermissions(Array.isArray(result.permissions) ? result.permissions : []);
 
             if (user.role === 'super_admin') {
@@ -1745,6 +1749,12 @@ function App() {
         if (!shop?.id) return;
         setActiveShopId(shop.id);
         setActiveShop(shop);
+        setCart([]);
+        setCustomerName('');
+        setCustomerPhone('');
+        setLoyaltyCard(null);
+        setLoyaltyRewardId(null);
+        orderRequestRef.current = null;
         try {
             const [data, menu] = await Promise.all([api.get('/bootstrap'), api.get('/pos/menu')]);
             setProducts(menu.products);
@@ -1762,6 +1772,11 @@ function App() {
     function handleExitShop() {
         setActiveShopId(null);
         setActiveShop(null);
+        setCart([]);
+        setOpenShift(null);
+        setLoyaltyCard(null);
+        setLoyaltyRewardId(null);
+        orderRequestRef.current = null;
         setView('super-admin');
         window.history.pushState({}, '', '/super-admin');
     }
@@ -1870,6 +1885,7 @@ function App() {
             return;
         }
         const requestFingerprint = JSON.stringify({
+            shopId: activeShop?.id ?? null,
             online,
             name,
             phone: online ? customerPhone.trim() : '',

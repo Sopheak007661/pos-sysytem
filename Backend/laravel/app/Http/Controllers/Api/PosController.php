@@ -204,17 +204,7 @@ class PosController extends Controller
                 $grandTotal = round($subtotal + $tax, 2);
 
                 $createdAt = now();
-                $cafeTime = app(CafeTime::class);
-                $cafeDate = $createdAt->copy()->setTimezone(config('app.cafe_timezone', 'Asia/Phnom_Penh'));
-                [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($cafeDate->toDateString());
-                $prefix = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $shop->slug) ?: 'GD', 0, 3));
-                $invoice = sprintf('%s-%s-%03d', $prefix, $cafeDate->format('Ymd'), CafeOrder::withTrashed()
-                    ->where('created_at', '>=', $dayStart)
-                    ->where('created_at', '<', $nextDayStart)
-                    ->count() + 1);
-                while (CafeOrder::withTrashed()->where('invoice', $invoice)->exists()) {
-                    $invoice = sprintf('%s-%s-%s', $prefix, $createdAt->format('Ymd'), Str::upper(Str::random(5)));
-                }
+                $invoice = $this->generateUniqueInvoice($shop, $createdAt);
 
                 $order = CafeOrder::query()->create([
                     'id' => (string) Str::orderedUuid(),
@@ -403,16 +393,20 @@ class PosController extends Controller
 
     public function storeOrder(Request $request): JsonResponse
     {
-        $user = auth('sanctum')->user();
+        $user = $request->user() ?? auth('sanctum')->user();
         if (! $user) {
             abort(401, 'Sign in is required to place orders.');
         }
         if (! $user->active) {
             abort(403, 'This account has been disabled. Please contact your cafe manager.');
         }
-        if (! in_array($user->role, ['admin', 'cashier'], true)) {
+        if (! in_array($user->role, ['admin', 'cashier', 'super_admin'], true)) {
             abort(403, 'Only admin or cashier accounts can place orders.');
         }
+
+        $shopId = $this->requireShopIdForStaff($request);
+        $shop = Shop::query()->find($shopId);
+        abort_unless($shop !== null, 403, 'Active shop not found.');
 
         $data = $request->validate([
             'orderType' => ['required', Rule::in(['online', 'counter'])],
@@ -433,9 +427,11 @@ class PosController extends Controller
 
         $issuedRewards = collect();
         try {
-            $response = DB::transaction(function () use ($data, $user, &$issuedRewards): JsonResponse {
+            $response = app(ShopContext::class)->runForShop($shopId, function () use ($data, $user, $shop, $shopId, &$issuedRewards): JsonResponse {
+                return DB::transaction(function () use ($data, $user, $shop, $shopId, &$issuedRewards): JsonResponse {
                 if (filled($data['clientRequestId'] ?? null)) {
                     $existingOrder = CafeOrder::query()
+                        ->where('shop_id', $shopId)
                         ->where('client_request_id', $data['clientRequestId'])
                         ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
                         ->first();
@@ -452,6 +448,7 @@ class PosController extends Controller
             $shift = null;
             if ($data['orderType'] === 'counter') {
                 $shift = CafeShift::query()
+                    ->where('shop_id', $shopId)
                     ->where('opened_by', $user->id)
                     ->whereNull('closed_at')
                     ->lockForUpdate()
@@ -515,19 +512,11 @@ class PosController extends Controller
             DB::table('settings')->where('key', 'orderInvoiceLock')->lockForUpdate()->first();
 
             $createdAt = now();
-            $cafeTime = app(CafeTime::class);
-            $cafeDate = $createdAt->copy()->setTimezone(config('app.cafe_timezone', 'Asia/Bangkok'));
-            [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($cafeDate->toDateString());
-            $invoice = sprintf('GD-%s-%03d', $cafeDate->format('Ymd'), CafeOrder::withTrashed()
-                ->where('created_at', '>=', $dayStart)
-                ->where('created_at', '<', $nextDayStart)
-                ->count() + 1);
-            while (CafeOrder::withTrashed()->where('invoice', $invoice)->exists()) {
-                $invoice = sprintf('GD-%s-%s', $createdAt->format('Ymd'), Str::upper(Str::random(5)));
-            }
+            $invoice = $this->generateUniqueInvoice($shop, $createdAt);
 
             $order = CafeOrder::query()->create([
                 'id' => (string) Str::orderedUuid(),
+                'shop_id' => $shopId,
                 'invoice' => $invoice,
                 'client_request_id' => $data['clientRequestId'] ?? null,
                 'user_id' => $data['orderType'] === 'counter' ? $user?->id : null,
@@ -572,24 +561,34 @@ class PosController extends Controller
                     'title' => $reward->title,
                 ])->values()->all(),
             ], 201);
+                });
             });
         } catch (QueryException $error) {
             $sqlState = (string) ($error->errorInfo[0] ?? '');
             $driverCode = (int) ($error->errorInfo[1] ?? 0);
             $isDuplicate = $sqlState === '23000' || $sqlState === '23505' || $driverCode === 1062;
-            if (! $isDuplicate || blank($data['clientRequestId'] ?? null)) {
+            if (! $isDuplicate) {
                 throw $error;
             }
-            $existingOrder = CafeOrder::query()
-                ->where('client_request_id', $data['clientRequestId'])
-                ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
-                ->firstOrFail();
-            $sameRequestOwner = $data['orderType'] === 'online'
-                ? $existingOrder->order_type === 'online' && $existingOrder->customer_name === trim($data['customerName'] ?? '')
-                : $existingOrder->order_type === 'counter' && $existingOrder->user_id === $user?->id;
-            abort_unless($sameRequestOwner, 409, 'This order request was already used. Please start a new order.');
+            if (filled($data['clientRequestId'] ?? null)) {
+                $existingOrder = app(ShopContext::class)->runForShop($shopId, function () use ($shopId, $data): ?CafeOrder {
+                    return CafeOrder::query()
+                        ->where('shop_id', $shopId)
+                        ->where('client_request_id', $data['clientRequestId'])
+                        ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
+                        ->first();
+                });
+                if ($existingOrder) {
+                    $sameRequestOwner = $data['orderType'] === 'online'
+                        ? $existingOrder->order_type === 'online' && $existingOrder->customer_name === trim($data['customerName'] ?? '')
+                        : $existingOrder->order_type === 'counter' && $existingOrder->user_id === $user?->id;
+                    abort_unless($sameRequestOwner, 409, 'This order request was already used. Please start a new order.');
 
-            return response()->json($this->orderData($existingOrder), 200);
+                    return response()->json($this->orderData($existingOrder), 200);
+                }
+            }
+
+            abort(409, 'Could not complete order due to a duplicate invoice or request ID. Please try again.');
         }
         if ($issuedRewards->isNotEmpty()) {
             app(LoyaltyService::class)->notifyRewards($issuedRewards);
@@ -600,10 +599,13 @@ class PosController extends Controller
 
     public function orders(Request $request): JsonResponse
     {
+        $shopId = $this->requireShopIdForStaff($request);
+        $isManager = in_array($request->user()?->role, ['admin', 'super_admin'], true);
         $searchTerms = $this->searchTerms($request);
         [$todayStart, $tomorrowStart] = app(CafeTime::class)->utcBoundsForDate();
         $orders = CafeOrder::query()
-            ->when($request->user()?->role !== 'admin', fn ($query) => $query
+            ->where('shop_id', $shopId)
+            ->when(! $isManager, fn ($query) => $query
                 ->where('created_at', '>=', $todayStart)
                 ->where('created_at', '<', $tomorrowStart))
             ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
@@ -894,13 +896,14 @@ class PosController extends Controller
     public function updateOrder(Request $request, string $orderId): JsonResponse
     {
         $this->managerOnly($request);
-        $existingOrder = CafeOrder::query()->findOrFail($orderId);
+        $shopId = $this->requireShopIdForStaff($request);
+        $existingOrder = CafeOrder::query()->where('shop_id', $shopId)->findOrFail($orderId);
         $data = $request->validate([
             'customerName' => [$existingOrder->order_type === 'online' ? 'required' : 'nullable', 'string', 'max:120'],
             'customerPhone' => ['nullable', 'string', 'max:80'],
             'paymentMethod' => ['required', Rule::in(['Cash', 'Card', 'QR payment', 'Pay at cafe'])],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.productId' => ['nullable', 'string', 'exists:products,id'],
+            'items.*.productId' => ['nullable', 'string', Rule::exists('products', 'id')->where('shop_id', $shopId)],
             'items.*.existingItemId' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
         ]);
@@ -987,13 +990,14 @@ class PosController extends Controller
     public function deleteOrder(Request $request, string $orderId): JsonResponse
     {
         $this->managerOnly($request);
+        $shopId = $this->requireShopIdForStaff($request);
         $data = $request->validate([
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
         $reason = filled($data['reason'] ?? null) ? trim($data['reason']) : null;
 
-        return DB::transaction(function () use ($orderId, $request, $reason): JsonResponse {
-            $order = CafeOrder::query()->with('items')->lockForUpdate()->findOrFail($orderId);
+        return DB::transaction(function () use ($orderId, $shopId, $request, $reason): JsonResponse {
+            $order = CafeOrder::query()->where('shop_id', $shopId)->with('items')->lockForUpdate()->findOrFail($orderId);
             $shiftId = $order->shift_id;
             $snapshot = [
                 'invoice' => $order->invoice,
@@ -1027,22 +1031,25 @@ class PosController extends Controller
 
     public function completeOrder(Request $request, string $orderId): JsonResponse
     {
-        abort_unless(in_array($request->user()?->role, ['admin', 'cashier'], true), 403, 'Only admin or cashier accounts can complete orders.');
-        $order = CafeOrder::query()->findOrFail($orderId);
+        abort_unless(in_array($request->user()?->role, ['admin', 'cashier', 'super_admin'], true), 403, 'Only admin or cashier accounts can complete orders.');
+        $shopId = $this->requireShopIdForStaff($request);
+        $order = CafeOrder::query()->where('shop_id', $shopId)->findOrFail($orderId);
         abort_unless($order->order_type === 'online', 422, 'Only online orders can be marked complete.');
         $order->update(['status' => 'Complete']);
 
         ActivityLogger::record('complete_online_order', $request->user(), 'order', $order->id, [
             'invoice' => $order->invoice,
             'total' => (float) $order->total,
-        ], $request);
+        ], $request, $shopId);
 
         return response()->json($this->orderData($order->refresh()->load('items.product')));
     }
 
     public function openShift(Request $request): JsonResponse
     {
-        return DB::transaction(function () use ($request): JsonResponse {
+        $shopId = $this->requireShopIdForStaff($request);
+
+        return DB::transaction(function () use ($request, $shopId): JsonResponse {
             // Serialize shift creation even when no open shift row exists yet.
             DB::table('settings')->insertOrIgnore([
                 'key' => 'openShiftLock',
@@ -1052,17 +1059,18 @@ class PosController extends Controller
             ]);
             DB::table('settings')->where('key', 'openShiftLock')->lockForUpdate()->first();
 
-            if (CafeShift::query()->where('opened_by', $request->user()->id)->whereNull('closed_at')->exists()) {
+            if (CafeShift::query()->where('shop_id', $shopId)->where('opened_by', $request->user()->id)->whereNull('closed_at')->exists()) {
                 abort(409, 'A shift is already open.');
             }
 
             $shift = CafeShift::query()->create([
                 'id' => (string) Str::orderedUuid(),
+                'shop_id' => $shopId,
                 'opened_by' => $request->user()->id,
                 'opened_at' => now(),
             ]);
 
-            ActivityLogger::record('open_shift', $request->user(), 'shift', $shift->id, [], $request);
+            ActivityLogger::record('open_shift', $request->user(), 'shift', $shift->id, [], $request, $shopId);
 
             return response()->json($this->shiftData($shift), 201);
         });
@@ -1754,6 +1762,38 @@ class PosController extends Controller
     private function managerOnly(Request $request): void
     {
         abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can access that page.');
+    }
+
+    private function generateUniqueInvoice(Shop $shop, \Carbon\CarbonInterface $createdAt): string
+    {
+        $cafeTime = app(CafeTime::class);
+        $cafeDate = $createdAt->copy()->setTimezone(config('app.cafe_timezone', 'Asia/Phnom_Penh'));
+        [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($cafeDate->toDateString());
+
+        $prefix = (int) $shop->id === 1
+            ? 'GD'
+            : strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) $shop->slug) ?: ('S'.$shop->id), 0, 3));
+
+        $nextNumber = CafeOrder::withoutShopScope()
+            ->withTrashed()
+            ->where('shop_id', $shop->id)
+            ->where('created_at', '>=', $dayStart)
+            ->where('created_at', '<', $nextDayStart)
+            ->count() + 1;
+
+        $invoice = sprintf('%s-%s-%03d', $prefix, $cafeDate->format('Ymd'), $nextNumber);
+        $attempt = 0;
+        // Check uniqueness globally so MySQL's orders_invoice_unique index never collides across shops.
+        while (CafeOrder::withoutShopScope()->withTrashed()->where('invoice', $invoice)->exists()) {
+            $attempt++;
+            if ($attempt <= 50) {
+                $invoice = sprintf('%s-%s-%03d', $prefix, $cafeDate->format('Ymd'), $nextNumber + $attempt);
+            } else {
+                $invoice = sprintf('%s-%s-%s', $prefix, $cafeDate->format('Ymd'), Str::upper(Str::random(5)));
+            }
+        }
+
+        return $invoice;
     }
 
     private function requireShopIdForStaff(Request $request): int
