@@ -305,10 +305,24 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
 .danger-text-button:hover { color: #71362e; }
 .danger-icon:hover { background: #fcf0ed; color: #a65c4e; }
 .empty-table { padding: 27px 16px; color: #999b92; font-size: 11px; text-align: center; }
-.date-filter { display: flex; flex-direction: column; gap: 7px; color: #92948b; font-size: 9px; font-weight: 700; letter-spacing: .8px; }
-.date-filter input { height: 36px; padding: 0 10px; border: 1px solid #e8e7e1; border-radius: 7px; background: #fff; color: #5c5f56; font-size: 10px; letter-spacing: 0; }
-.shift-history-filters { display: flex; align-items: flex-end; gap: 12px; }
-.shift-history-filters .search-wrap { width: min(260px, 32vw); }
+.date-filter { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: #92948b; font-size: 9px; font-weight: 700; letter-spacing: .8px; }
+.date-filter input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border: 1px solid #e8e7e1; border-radius: 7px; background: #fff; color: #5c5f56; font-size: 11px; letter-spacing: 0; }
+.date-range-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; min-width: 0; max-width: 100%; }
+.date-range-presets { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 9px; background: #edf5ef; border: 1px solid #d4e8da; height: 36px; box-sizing: border-box; }
+.date-range-pill { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #2b4a37; font-size: 10px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.date-range-pill:hover { background: #dff0e4; }
+.date-range-pill.is-active { background: #0f8a46; color: #fff; box-shadow: 0 2px 6px rgba(15, 138, 70, .24); }
+.date-range-inputs { display: grid; grid-template-columns: repeat(2, minmax(136px, 165px)); gap: 8px; min-width: 0; }
+.report-heading-row { justify-content: flex-end; }
+.shift-history-heading-row { justify-content: flex-end; }
+.shift-history-filters { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 12px; width: 100%; min-width: 0; }
+.shift-history-filters .search-wrap { width: min(260px, 32vw); min-width: 180px; }
+.shift-history-metrics { margin-bottom: 18px; }
+.shift-history-metrics .metric-card small { margin-top: 2px; color: var(--text-secondary); font-size: 10px; }
+:root[data-theme="dark"] .date-range-presets { background: #13241a; border-color: #244030; }
+:root[data-theme="dark"] .date-range-pill { color: #b9e2c6; }
+:root[data-theme="dark"] .date-range-pill:hover { background: #1c3627; }
+:root[data-theme="dark"] .date-range-pill.is-active { background: #16a34a; color: #fff; }
 .shift-detail-row > td { padding: 0 !important; background: #fafbf8; }
 .shift-detail-panel { display: grid; gap: 11px; padding: 18px; }
 .shift-detail-heading, .shift-sale-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #454940; font-size: 11px; }
@@ -1085,10 +1099,14 @@ html:lang(km) h1, html:lang(km) h2, html:lang(km) h3 { font-family: "Khmer OS", 
     .product-toolbar .admin-search { flex-basis: 100%; }
     .product-toolbar .availability-filter { flex: 1; width: auto; }
     .data-table th, .data-table td { padding: 11px 10px; }
-    .date-filter { width: 100%; }
-    .date-filter input { width: 100%; }
+    .date-filter { width: 100%; min-width: 0; }
+    .date-filter input { width: 100%; min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
+    .date-range-filter { width: 100%; flex-direction: column; align-items: stretch; gap: 8px; }
+    .date-range-presets { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+    .date-range-pill { width: 100%; padding: 0 6px; font-size: 11px; }
+    .date-range-inputs { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .shift-history-filters { width: 100%; align-items: stretch; flex-direction: column; }
-    .shift-history-filters .search-wrap { width: 100%; }
+    .shift-history-filters .search-wrap { width: 100%; min-width: 0; }
     .daily-sales-actions { align-items: stretch; flex-direction: column; }
     .toast-message { top: 66px; right: 12px; }
     .order-edit-modal { padding: 18px; }

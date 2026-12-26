@@ -120,11 +120,21 @@ class RecordExportController extends Controller
     public function report(Request $request): StreamedResponse
     {
         $this->managerOnly($request);
-        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
-        [$dayStart, $nextDayStart] = app(CafeTime::class)->utcBoundsForDate($data['date']);
+        $data = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'startDate' => ['nullable', 'date_format:Y-m-d'],
+            'endDate' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $today = now(config('app.cafe_timezone', 'Asia/Bangkok'))->format('Y-m-d');
+        $startDate = $data['startDate'] ?? $data['date'] ?? $today;
+        $endDate = $data['endDate'] ?? $data['date'] ?? $startDate;
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+        [$rangeStart, $rangeEndExclusive] = app(CafeTime::class)->utcBoundsForDateRange($startDate, $endDate);
         $orders = CafeOrder::query()
-            ->where('created_at', '>=', $dayStart)
-            ->where('created_at', '<', $nextDayStart)
+            ->where('created_at', '>=', $rangeStart)
+            ->where('created_at', '<', $rangeEndExclusive)
             ->with('items.product')
             ->lazyById(250);
         $rows = (function () use ($orders): \Generator {
@@ -141,7 +151,11 @@ class RecordExportController extends Controller
             }
         })();
 
-        return $this->csvDownload("orders-{$data['date']}.csv", [
+        $filename = $startDate === $endDate
+            ? "orders-{$startDate}.csv"
+            : "orders-{$startDate}-to-{$endDate}.csv";
+
+        return $this->csvDownload($filename, [
             'id', 'invoice', 'created_at', 'updated_at', 'user_id', 'shift_id', 'customer_name', 'customer_phone',
             'cashier_name', 'payment_method', 'order_type', 'status', 'subtotal', 'tax', 'total',
             'item_id', 'order_item_order_id', 'product_id', 'item_name', 'unit_price', 'original_price',

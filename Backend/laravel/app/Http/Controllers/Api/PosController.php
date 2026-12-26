@@ -447,20 +447,52 @@ class PosController extends Controller
         ]);
     }
 
+    /** @return array{startDate: string, endDate: string, label: string, bounds: array{0: \Carbon\CarbonImmutable, 1: \Carbon\CarbonImmutable}}|null */
+    private function resolveDateRange(Request $request, bool $required = false): ?array
+    {
+        $filters = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'startDate' => ['nullable', 'date_format:Y-m-d'],
+            'endDate' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $startDate = $filters['startDate'] ?? $filters['date'] ?? null;
+        $endDate = $filters['endDate'] ?? $filters['date'] ?? $startDate;
+
+        if ($startDate === null) {
+            if ($required) {
+                $today = now(config('app.cafe_timezone', 'Asia/Bangkok'))->format('Y-m-d');
+                $startDate = $today;
+                $endDate = $today;
+            } else {
+                return null;
+            }
+        }
+
+        if ($endDate === null) {
+            $endDate = $startDate;
+        }
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        return [
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'label' => $startDate === $endDate ? $startDate : "{$startDate} → {$endDate}",
+            'bounds' => app(CafeTime::class)->utcBoundsForDateRange($startDate, $endDate),
+        ];
+    }
+
     public function shifts(Request $request): JsonResponse
     {
         $this->managerOnly($request);
-        $filters = $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d'],
-        ]);
-        $dateBounds = isset($filters['date'])
-            ? app(CafeTime::class)->utcBoundsForDate($filters['date'])
-            : null;
+        $range = $this->resolveDateRange($request, false);
+        $dateBounds = $range['bounds'] ?? null;
         $searchTerms = $this->searchTerms($request);
-        $shifts = CafeShift::query()
+
+        $baseQuery = CafeShift::query()
             ->whereHas('orders')
-            ->with('openedByUser')
-            ->with(['orders' => fn ($query) => $query->with('items.product')->orderBy('created_at')])
             ->when($dateBounds !== null, fn ($query) => $query
                 ->where('opened_at', '>=', $dateBounds[0])
                 ->where('opened_at', '<', $dateBounds[1]))
@@ -471,11 +503,35 @@ class PosController extends Controller
                         ->orWhereHas('orders', fn ($orders) => $orders->where('cashier_name', 'like', "%{$term}%")
                             ->orWhere('invoice', 'like', "%{$term}%")));
                 }
-            }))
+            }));
+
+        $matchingShiftIds = (clone $baseQuery)->select('id');
+        $shiftCount = (clone $baseQuery)->count();
+        $summaryOrders = CafeOrder::query()->whereIn('shift_id', $matchingShiftIds);
+        $summaryItemsSold = (int) DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNull('orders.deleted_at')
+            ->whereIn('orders.shift_id', $matchingShiftIds)
+            ->sum('order_items.quantity');
+
+        $summary = [
+            'shiftCount' => $shiftCount,
+            'orderCount' => (clone $summaryOrders)->count(),
+            'itemsSold' => $summaryItemsSold,
+            'salesTotal' => (float) (clone $summaryOrders)->sum('total'),
+            'cashSales' => (float) (clone $summaryOrders)->where('payment_method', 'Cash')->sum('total'),
+            'qrSales' => (float) (clone $summaryOrders)->where('payment_method', 'QR payment')->sum('total'),
+            'cardSales' => (float) (clone $summaryOrders)->where('payment_method', 'Card')->sum('total'),
+            'cardQrSales' => (float) (clone $summaryOrders)->whereIn('payment_method', ['Card', 'QR payment'])->sum('total'),
+        ];
+
+        $shifts = (clone $baseQuery)
+            ->with('openedByUser')
+            ->with(['orders' => fn ($query) => $query->with('items.product')->orderBy('created_at')])
             ->orderByDesc('opened_at')
             ->paginate(10);
 
-        return response()->json($shifts->through(function (CafeShift $shift): array {
+        $payload = $shifts->through(function (CafeShift $shift): array {
             $orders = $shift->orders;
 
             return [
@@ -484,18 +540,23 @@ class PosController extends Controller
                 'salesTotal' => (float) $orders->sum('total'),
                 'orders' => $orders->map(fn (CafeOrder $order) => $this->orderData($order))->values(),
             ];
-        }));
+        })->toArray();
+
+        $payload['summary'] = $summary;
+        $payload['startDate'] = $range['startDate'] ?? null;
+        $payload['endDate'] = $range['endDate'] ?? null;
+
+        return response()->json($payload);
     }
 
     public function dailyShiftSales(Request $request): JsonResponse
     {
         $this->managerOnly($request);
-        $filters = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
-        $date = $filters['date'];
-        [$dayStart, $nextDayStart] = app(CafeTime::class)->utcBoundsForDate($date);
+        $range = $this->resolveDateRange($request, true);
+        [$rangeStart, $rangeEndExclusive] = $range['bounds'];
         $dailyOrders = CafeOrder::query()
-            ->where('created_at', '>=', $dayStart)
-            ->where('created_at', '<', $nextDayStart)
+            ->where('created_at', '>=', $rangeStart)
+            ->where('created_at', '<', $rangeEndExclusive)
             ->where('order_type', 'counter');
         $totals = (clone $dailyOrders)
             ->selectRaw('count(*) as invoice_count, coalesce(sum(total), 0) as sales_total')
@@ -503,8 +564,8 @@ class PosController extends Controller
         $products = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->whereNull('orders.deleted_at')
-            ->where('orders.created_at', '>=', $dayStart)
-            ->where('orders.created_at', '<', $nextDayStart)
+            ->where('orders.created_at', '>=', $rangeStart)
+            ->where('orders.created_at', '<', $rangeEndExclusive)
             ->where('orders.order_type', 'counter')
             ->select('order_items.product_id', 'order_items.name as product_name')
             ->selectRaw('sum(order_items.quantity) as quantity, sum(order_items.price * order_items.quantity) as sales_total')
@@ -524,7 +585,9 @@ class PosController extends Controller
             ->paginate(5);
 
         return response()->json([
-            'date' => $date,
+            'date' => $range['label'],
+            'startDate' => $range['startDate'],
+            'endDate' => $range['endDate'],
             'invoiceCount' => (int) $totals->invoice_count,
             'salesTotal' => (float) $totals->sales_total,
             'productSalesTotal' => (float) $products->sum('salesTotal'),
@@ -559,22 +622,22 @@ class PosController extends Controller
     public function report(Request $request): JsonResponse
     {
         $this->managerOnly($request);
-        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
-        [$dayStart, $nextDayStart] = app(CafeTime::class)->utcBoundsForDate($data['date']);
+        $range = $this->resolveDateRange($request, true);
+        [$rangeStart, $rangeEndExclusive] = $range['bounds'];
         $orders = CafeOrder::query()
-            ->where('created_at', '>=', $dayStart)
-            ->where('created_at', '<', $nextDayStart);
+            ->where('created_at', '>=', $rangeStart)
+            ->where('created_at', '<', $rangeEndExclusive);
         $reportItems = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->whereNull('orders.deleted_at')
-            ->where('orders.created_at', '>=', $dayStart)
-            ->where('orders.created_at', '<', $nextDayStart);
+            ->where('orders.created_at', '>=', $rangeStart)
+            ->where('orders.created_at', '<', $rangeEndExclusive);
         $discounts = (clone $reportItems)->selectRaw('coalesce(sum(case when coalesce(order_items.original_price, order_items.price) > order_items.price then (coalesce(order_items.original_price, order_items.price) - order_items.price) * order_items.quantity else 0 end), 0) as total')->value('total');
         $productsSold = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->whereNull('orders.deleted_at')
-            ->where('orders.created_at', '>=', $dayStart)
-            ->where('orders.created_at', '<', $nextDayStart)
+            ->where('orders.created_at', '>=', $rangeStart)
+            ->where('orders.created_at', '<', $rangeEndExclusive)
             ->sum('order_items.quantity');
         $recentOrders = (clone $orders)->with('items.product')
             ->orderByDesc('created_at')
@@ -583,6 +646,9 @@ class PosController extends Controller
             ->through(fn (CafeOrder $order) => $this->orderData($order));
 
         return response()->json([
+            'date' => $range['label'],
+            'startDate' => $range['startDate'],
+            'endDate' => $range['endDate'],
             'orderCount' => (clone $orders)->count(),
             'productsSold' => (int) $productsSold,
             'productSubtotal' => (float) (clone $orders)->sum('subtotal'),
