@@ -37,10 +37,17 @@ import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRe
 import { cafeDate } from './utils/cafeDate';
 
 function parseTenantMenuRoute() {
+    const params = new URLSearchParams(window.location.search);
+    const tableCode = (params.get('table') || '').trim();
     const match = window.location.pathname.match(/^\/m\/([a-z0-9-]+)\/?$/i);
-    if (!match) return null;
-    const tableCode = new URLSearchParams(window.location.search).get('table') || '';
-    return { slug: match[1].toLowerCase(), tableCode: tableCode.trim() };
+    if (match) {
+        return { slug: match[1].toLowerCase(), tableCode };
+    }
+    const querySlug = (params.get('shop') || '').trim().toLowerCase();
+    if (params.get('menu') === 'digital' && /^[a-z0-9-]+$/.test(querySlug)) {
+        return { slug: querySlug, tableCode };
+    }
+    return null;
 }
 
 function viewFromPathname(pathname) {

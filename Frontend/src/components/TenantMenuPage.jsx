@@ -6,7 +6,7 @@ import { CategoryFilterBar, CurrencySwitch, LanguageSwitch, Logo, PRODUCT_PAGE_S
 export default function TenantMenuPage({ slug, tableCode, app }) {
     const {
         language, currency, changeCurrency, tUI, changeLanguage, theme, changeTheme,
-        translate, money
+        translate
     } = app;
 
     const [loading, setLoading] = useState(true);
@@ -17,6 +17,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
     const [categoryRecords, setCategoryRecords] = useState([]);
     const [slides, setSlides] = useState([]);
     const [taxRate, setTaxRate] = useState(10);
+    const [exchangeRate, setExchangeRate] = useState(4000);
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
     const [cart, setCart] = useState([]);
@@ -41,6 +42,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                 setCategoryRecords(res.categories || []);
                 setSlides(res.slides || []);
                 setTaxRate(Number(res.settings?.taxRate ?? 10));
+                setExchangeRate(Number(res.settings?.exchangeRate ?? res.shop?.exchangeRate ?? 4000));
             })
             .catch(error => {
                 if (!active) return;
@@ -71,6 +73,15 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
     const subtotal = Math.round(cart.reduce((sum, item) => sum + item.price * item.quantity, 0) * 100) / 100;
     const tax = Math.round(subtotal * Number(taxRate)) / 100;
     const total = Math.round((subtotal + tax) * 100) / 100;
+    const shopMoney = amount => {
+        const value = Number(amount || 0);
+        const safeValue = Number.isFinite(value) ? value : 0;
+        if (currency === 'KHR') {
+            const rate = Number(exchangeRate);
+            return `៛${Math.round(safeValue * (Number.isFinite(rate) && rate > 0 ? rate : 4000)).toLocaleString('en-US')}`;
+        }
+        return safeValue.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+    };
 
     function addToCart(product) {
         if (!product?.available) return;
@@ -146,7 +157,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                         {tUI('Invoice')}: <strong>{confirmation.invoice}</strong>
                         {confirmation.tableCode ? <> · {tUI('Table')} <strong>{confirmation.tableCode}</strong></> : null}
                     </p>
-                    <p className="muted-copy">{tUI('Total')}: <strong>{money(confirmation.total)}</strong></p>
+                    <p className="muted-copy">{tUI('Total')}: <strong>{shopMoney(confirmation.total)}</strong></p>
                     <button type="button" className="button button-primary" onClick={() => setConfirmation(null)}>
                         {tUI('Back to menu')}
                     </button>
@@ -246,7 +257,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                             unavailableLabel={tUI('Sold out')}
                             language={language}
                             translate={translate}
-                            money={money}
+                            money={shopMoney}
                             compact
                         />
                     ))}
@@ -287,7 +298,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                                             <img src={assetUrl(item.image)} alt="" />
                                             <div className="cart-item-copy">
                                                 <strong>{translate(item.name)}</strong>
-                                                <span>{money(item.price)}</span>
+                                                <span>{shopMoney(item.price)}</span>
                                             </div>
                                             <div className="quantity-control">
                                                 <button type="button" onClick={() => changeQuantity(item, -1)}><Minus size={14} /></button>
@@ -302,9 +313,9 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                             )}
 
                             <div className="order-summary digital-menu-summary">
-                                <div className="summary-row"><span>{tUI('Subtotal')}</span><span>{money(subtotal)}</span></div>
-                                <div className="summary-row"><span>{tUI('Tax')} ({taxRate}%)</span><span>{money(tax)}</span></div>
-                                <div className="summary-total"><strong>{tUI('Total')}</strong><strong>{money(total)}</strong></div>
+                                <div className="summary-row"><span>{tUI('Subtotal')}</span><span>{shopMoney(subtotal)}</span></div>
+                                <div className="summary-row"><span>{tUI('Tax')} ({taxRate}%)</span><span>{shopMoney(tax)}</span></div>
+                                <div className="summary-total"><strong>{tUI('Total')}</strong><strong>{shopMoney(total)}</strong></div>
                             </div>
 
                             {tableOrderingEnabled && cart.length > 0 ? (
@@ -319,7 +330,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                                     </label>
                                     {orderError && <p className="field-error">{orderError}</p>}
                                     <button type="submit" className="button button-primary button-wide" disabled={submitting}>
-                                        {submitting ? tUI('Placing order...') : `${tUI('Send Order')} · ${money(total)}`}
+                                        {submitting ? tUI('Placing order...') : `${tUI('Send Order')} · ${shopMoney(total)}`}
                                     </button>
                                 </form>
                             ) : (
@@ -340,7 +351,7 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                 <ShoppingBag size={19} />
                 <span className="customer-mobile-cart-label">{tUI('Cart')}</span>
                 <span className="customer-mobile-cart-count">{cartCount}</span>
-                <strong className="customer-mobile-cart-total">{money(total)}</strong>
+                <strong className="customer-mobile-cart-total">{shopMoney(total)}</strong>
             </button>
 
             <footer className="customer-order-footer no-print">{shop?.name || slug} <span>·</span> {tUI('Made with care')}</footer>
