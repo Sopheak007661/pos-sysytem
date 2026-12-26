@@ -195,6 +195,22 @@ class SuperAdminController extends Controller
 
     public function updateShop(Request $request, Shop $shop): JsonResponse
     {
+        $normalizedInput = [];
+        if ($request->has('adminEmail') && is_string($request->input('adminEmail'))) {
+            $trimmedEmail = Str::lower(trim($request->input('adminEmail')));
+            $normalizedInput['adminEmail'] = $trimmedEmail === '' ? null : $trimmedEmail;
+        }
+        if ($request->has('adminPassword') && is_string($request->input('adminPassword')) && $request->input('adminPassword') === '') {
+            $normalizedInput['adminPassword'] = null;
+        }
+        if ($request->has('adminName') && is_string($request->input('adminName'))) {
+            $trimmedName = trim($request->input('adminName'));
+            $normalizedInput['adminName'] = $trimmedName === '' ? null : $trimmedName;
+        }
+        if ($normalizedInput !== []) {
+            $request->merge($normalizedInput);
+        }
+
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'slug' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/', Rule::unique('shops', 'slug')->ignore($shop->id)],
@@ -207,7 +223,50 @@ class SuperAdminController extends Controller
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'khqrConfig' => ['nullable', 'array'],
+            'adminId' => ['nullable', 'integer'],
+            'adminName' => ['nullable', 'string', 'max:80'],
+            'adminEmail' => ['nullable', 'email', 'max:255'],
+            'adminPassword' => ['nullable', 'string', 'min:6'],
+            'adminActive' => ['sometimes', 'boolean'],
         ]);
+
+        // Resolve target admin strictly within this shop and with role = 'admin' (never super_admin or other tenants).
+        $adminQuery = User::query()
+            ->where('shop_id', $shop->id)
+            ->where('role', 'admin');
+
+        $targetAdmin = null;
+        if (array_key_exists('adminId', $data) && $data['adminId'] !== null) {
+            $targetAdmin = (clone $adminQuery)->where('id', (int) $data['adminId'])->first();
+            if (! $targetAdmin) {
+                return response()->json([
+                    'message' => 'Selected admin account does not belong to this shop.',
+                ], 422);
+            }
+        } elseif (
+            array_key_exists('adminName', $data)
+            || array_key_exists('adminEmail', $data)
+            || array_key_exists('adminPassword', $data)
+            || array_key_exists('adminActive', $data)
+        ) {
+            $targetAdmin = (clone $adminQuery)->orderBy('id')->first();
+        }
+
+        $wantsAdminCreate = $targetAdmin === null
+            && (filled($data['adminEmail'] ?? null) || filled($data['adminPassword'] ?? null));
+
+        if ($targetAdmin !== null && array_key_exists('adminEmail', $data) && filled($data['adminEmail'])) {
+            $request->validate([
+                'adminEmail' => [Rule::unique('users', 'email')->ignore($targetAdmin->id)],
+            ]);
+        }
+
+        if ($wantsAdminCreate) {
+            $request->validate([
+                'adminEmail' => ['required', 'email', 'max:255', 'unique:users,email'],
+                'adminPassword' => ['required', 'string', 'min:6'],
+            ]);
+        }
 
         $updates = [];
         $map = [
@@ -230,26 +289,85 @@ class SuperAdminController extends Controller
             }
         }
 
-        $shop->update($updates);
+        $adminMeta = [
+            'adminUpdated' => false,
+            'adminCreated' => false,
+            'adminPasswordReset' => false,
+        ];
 
-        // If suspended or expired, immediately revoke shop users' tokens.
-        if (isset($updates['status']) && $updates['status'] !== Shop::STATUS_ACTIVE) {
-            $userIds = User::query()->where('shop_id', $shop->id)->pluck('id');
-            if ($userIds->isNotEmpty()) {
-                DB::table('personal_access_tokens')
-                    ->where('tokenable_type', User::class)
-                    ->whereIn('tokenable_id', $userIds)
-                    ->delete();
+        $savedAdmin = DB::transaction(function () use ($shop, $updates, $targetAdmin, $wantsAdminCreate, $data, &$adminMeta): ?User {
+            if ($updates !== []) {
+                $shop->update($updates);
             }
-        }
+
+            $admin = $targetAdmin;
+            if ($admin !== null) {
+                $adminUpdates = [];
+                if (array_key_exists('adminName', $data) && filled($data['adminName'])) {
+                    $adminUpdates['name'] = $data['adminName'];
+                }
+                if (array_key_exists('adminEmail', $data) && filled($data['adminEmail'])) {
+                    $adminUpdates['email'] = $data['adminEmail'];
+                }
+                if (array_key_exists('adminPassword', $data) && filled($data['adminPassword'])) {
+                    $adminUpdates['password'] = $data['adminPassword'];
+                    $adminMeta['adminPasswordReset'] = true;
+                }
+                if (array_key_exists('adminActive', $data)) {
+                    $adminUpdates['active'] = (bool) $data['adminActive'];
+                }
+
+                if ($adminUpdates !== []) {
+                    $admin->update($adminUpdates);
+                    $adminMeta['adminUpdated'] = true;
+
+                    // Revoke existing tokens when password is reset or admin account is disabled.
+                    if ($adminMeta['adminPasswordReset'] || (array_key_exists('active', $adminUpdates) && ! $adminUpdates['active'])) {
+                        $admin->tokens()->delete();
+                    }
+                }
+            } elseif ($wantsAdminCreate) {
+                $admin = User::query()->create([
+                    'name' => filled($data['adminName'] ?? null) ? $data['adminName'] : ($shop->name.' Admin'),
+                    'email' => $data['adminEmail'],
+                    'password' => $data['adminPassword'],
+                    'role' => 'admin',
+                    'shop_id' => $shop->id,
+                    'active' => array_key_exists('adminActive', $data) ? (bool) $data['adminActive'] : true,
+                ]);
+                $adminMeta['adminCreated'] = true;
+            }
+
+            // If suspended or expired, immediately revoke all shop users' tokens.
+            if (isset($updates['status']) && $updates['status'] !== Shop::STATUS_ACTIVE) {
+                $userIds = User::query()->where('shop_id', $shop->id)->pluck('id');
+                if ($userIds->isNotEmpty()) {
+                    DB::table('personal_access_tokens')
+                        ->where('tokenable_type', User::class)
+                        ->whereIn('tokenable_id', $userIds)
+                        ->delete();
+                }
+            }
+
+            return $admin?->refresh();
+        });
 
         ActivityLogger::record('super_admin_updated_shop', $request->user(), 'shop', $shop->id, [
             'changed' => array_keys($updates),
             'plan' => $shop->plan,
             'status' => $shop->status,
+            ...$adminMeta,
         ], $request, (int) $shop->id);
 
-        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+        return response()->json([
+            'shop' => $shop->refresh()->toApiArray(true),
+            'primaryAdmin' => $savedAdmin ? [
+                'id' => $savedAdmin->id,
+                'name' => $savedAdmin->name,
+                'email' => $savedAdmin->email,
+                'active' => (bool) $savedAdmin->active,
+            ] : null,
+        ]);
     }
 
     public function deleteShop(Request $request, Shop $shop): JsonResponse

@@ -21,11 +21,12 @@ function formatDateInput(iso) {
     return String(iso).slice(0, 10);
 }
 
-function ShopStatusBadge({ status }) {
+function ShopStatusBadge({ status, tUI }) {
     const normalized = String(status || 'active').toLowerCase();
+    const label = normalized === 'active' ? 'Active' : normalized === 'suspended' ? 'Suspended' : 'Expired';
     return (
         <span className={`saas-status-badge is-${normalized}`}>
-            {normalized === 'active' ? 'Active' : normalized === 'suspended' ? 'Suspended' : 'Expired'}
+            {tUI ? tUI(label) : label}
         </span>
     );
 }
@@ -73,7 +74,7 @@ export default function SuperAdminConsole({ app }) {
             setTelegramLogs(tgRes?.data || []);
             setAuditLogs(auditRes?.data || []);
         } catch (error) {
-            notify(error.message || 'Unable to load platform data.');
+            notify(error.message || tUI('Unable to load platform data.'));
         } finally {
             setLoading(false);
         }
@@ -96,9 +97,11 @@ export default function SuperAdminConsole({ app }) {
             telegramDailyEnabled: false,
             taxRate: 10,
             exchangeRate: 4000,
+            adminId: null,
             adminName: '',
             adminEmail: '',
-            adminPassword: ''
+            adminPassword: '',
+            adminActive: true
         });
     }
 
@@ -115,7 +118,12 @@ export default function SuperAdminConsole({ app }) {
             telegramChatId: shop.telegramChatId || '',
             telegramDailyEnabled: Boolean(shop.telegramDailyEnabled),
             taxRate: shop.taxRate ?? 10,
-            exchangeRate: shop.exchangeRate ?? 4000
+            exchangeRate: shop.exchangeRate ?? 4000,
+            adminId: shop.primaryAdmin?.id ?? null,
+            adminName: shop.primaryAdmin?.name || '',
+            adminEmail: shop.primaryAdmin?.email || '',
+            adminPassword: '',
+            adminActive: shop.primaryAdmin ? shop.primaryAdmin.active !== false : true
         });
     }
 
@@ -144,6 +152,23 @@ export default function SuperAdminConsole({ app }) {
                 await api.post('/super-admin/shops', payload);
                 notify(tUI('Shop and initial admin account created.'));
             } else {
+                const email = draft.adminEmail.trim().toLowerCase();
+                const name = draft.adminName.trim();
+                const password = draft.adminPassword;
+
+                if (draft.adminId) {
+                    payload.adminId = draft.adminId;
+                    if (name) payload.adminName = name;
+                    if (email) payload.adminEmail = email;
+                    if (password) payload.adminPassword = password;
+                    payload.adminActive = Boolean(draft.adminActive);
+                } else if (email || password) {
+                    payload.adminName = name || `${draft.name.trim()} Admin`;
+                    payload.adminEmail = email;
+                    payload.adminPassword = password;
+                    payload.adminActive = Boolean(draft.adminActive);
+                }
+
                 await api.put(`/super-admin/shops/${draft.id}`, payload);
                 notify(tUI('Shop updated successfully.'));
             }
@@ -151,20 +176,20 @@ export default function SuperAdminConsole({ app }) {
             setDraft(null);
             await loadData();
         } catch (error) {
-            notify(error.message || 'Could not save shop.');
+            notify(error.message || tUI('Could not save shop.'));
         } finally {
             setSaving(false);
         }
     }
 
     async function handleSuspendShop(shop) {
-        if (!window.confirm(`Suspend "${shop.name}" and sign out its staff?`)) return;
+        if (!window.confirm(`${tUI('Suspend')} "${shop.name}" ${tUI('and sign out its staff?')}`)) return;
         try {
             await api.delete(`/super-admin/shops/${shop.id}`);
             notify(tUI('Shop suspended.'));
             await loadData();
         } catch (error) {
-            notify(error.message || 'Could not suspend shop.');
+            notify(error.message || tUI('Could not suspend shop.'));
         }
     }
 
@@ -172,10 +197,11 @@ export default function SuperAdminConsole({ app }) {
         setTestingShopId(shop.id);
         try {
             const res = await api.post(`/super-admin/shops/${shop.id}/test-telegram`);
-            notify(`Telegram test sent for ${shop.name} (${res.status}).`);
+            const statusText = res.status === 'sent' ? tUI('Sent') : res.status === 'failed' ? tUI('Failed') : res.status;
+            notify(`${tUI('Telegram test sent for')} ${shop.name} (${statusText}).`);
             await loadData();
         } catch (error) {
-            notify(error.message || 'Telegram test failed.');
+            notify(error.message || tUI('Telegram test failed.'));
             await loadData();
         } finally {
             setTestingShopId(null);
@@ -304,7 +330,7 @@ export default function SuperAdminConsole({ app }) {
                                                 </div>
                                             </td>
                                             <td><PlanBadge plan={shop.plan} /></td>
-                                            <td><ShopStatusBadge status={shop.status} /></td>
+                                            <td><ShopStatusBadge status={shop.status} tUI={tUI} /></td>
                                             <td>{shop.expiresAt ? formatDateInput(shop.expiresAt) : tUI('Never')}</td>
                                             <td>
                                                 {shop.primaryAdmin ? (
@@ -394,7 +420,7 @@ export default function SuperAdminConsole({ app }) {
                                         <td><strong>{log.shopName || `#${log.shopId}`}</strong></td>
                                         <td>
                                             <span className={`saas-status-badge is-${log.status === 'sent' ? 'active' : 'suspended'}`}>
-                                                {log.status}
+                                                {log.status === 'sent' ? tUI('Sent') : log.status === 'failed' ? tUI('Failed') : log.status}
                                             </span>
                                         </td>
                                         <td>{log.sentAt ? new Date(log.sentAt).toLocaleString() : '—'}</td>
@@ -428,7 +454,7 @@ export default function SuperAdminConsole({ app }) {
                                     <tr key={log.id}>
                                         <td>{log.createdAt ? new Date(log.createdAt).toLocaleString() : '—'}</td>
                                         <td><code className="saas-code-chip">{log.action}</code></td>
-                                        <td>{log.actorName || log.actorEmail || 'System'} <small>({log.role || '—'})</small></td>
+                                        <td>{log.actorName || log.actorEmail || tUI('System')} <small>({log.role ? tUI(log.role) : '—'})</small></td>
                                         <td>{log.shopName || tUI('Platform')}</td>
                                         <td>{log.ipAddress || '—'}</td>
                                     </tr>
@@ -513,22 +539,56 @@ export default function SuperAdminConsole({ app }) {
                                     {tUI('Enable daily Telegram sales report at 22:00 (Asia/Phnom_Penh)')}
                                 </label>
 
-                                {draft.mode === 'create' && (
-                                    <>
-                                        <div className="field-full saas-divider-heading">{tUI('Initial Shop Admin Account')}</div>
-                                        <label className="field-label">
-                                            {tUI('Admin Name')}
-                                            <input className="text-field" value={draft.adminName} onChange={e => setDraft({ ...draft, adminName: e.target.value })} required />
-                                        </label>
-                                        <label className="field-label">
-                                            {tUI('Admin Email')}
-                                            <input className="text-field" type="email" value={draft.adminEmail} onChange={e => setDraft({ ...draft, adminEmail: e.target.value })} required />
-                                        </label>
-                                        <label className="field-label field-full">
-                                            {tUI('Admin Initial Password')}
-                                            <input className="text-field" type="password" minLength={6} value={draft.adminPassword} onChange={e => setDraft({ ...draft, adminPassword: e.target.value })} required />
-                                        </label>
-                                    </>
+                                <div className="field-full saas-divider-heading">
+                                    {draft.mode === 'create' ? tUI('Initial Shop Admin Account') : tUI('Shop Admin Account')}
+                                </div>
+                                {draft.mode === 'edit' && !draft.adminId && (
+                                    <p className="field-full muted-copy">
+                                        {tUI('No admin account yet — enter email and password to create one.')}
+                                    </p>
+                                )}
+                                <label className="field-label">
+                                    {tUI('Admin Name')}
+                                    <input
+                                        className="text-field"
+                                        value={draft.adminName}
+                                        onChange={e => setDraft({ ...draft, adminName: e.target.value })}
+                                        required={draft.mode === 'create' || Boolean(draft.adminId)}
+                                    />
+                                </label>
+                                <label className="field-label">
+                                    {tUI('Admin Email')}
+                                    <input
+                                        className="text-field"
+                                        type="email"
+                                        autoComplete="off"
+                                        value={draft.adminEmail}
+                                        onChange={e => setDraft({ ...draft, adminEmail: e.target.value })}
+                                        required={draft.mode === 'create' || Boolean(draft.adminId) || Boolean(draft.adminPassword)}
+                                    />
+                                </label>
+                                <label className="field-label field-full">
+                                    {draft.mode === 'create' ? tUI('Admin Initial Password') : tUI('New Admin Password')}
+                                    <input
+                                        className="text-field"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        minLength={6}
+                                        value={draft.adminPassword}
+                                        onChange={e => setDraft({ ...draft, adminPassword: e.target.value })}
+                                        placeholder={draft.mode === 'edit' && draft.adminId ? tUI('Leave blank to keep current password') : tUI('At least 6 characters')}
+                                        required={draft.mode === 'create' || (!draft.adminId && Boolean(draft.adminEmail.trim()))}
+                                    />
+                                </label>
+                                {draft.mode === 'edit' && draft.adminId && (
+                                    <label className="checkbox-label field-full">
+                                        <input
+                                            type="checkbox"
+                                            checked={draft.adminActive !== false}
+                                            onChange={e => setDraft({ ...draft, adminActive: e.target.checked })}
+                                        />
+                                        {tUI('Account can sign in')}
+                                    </label>
                                 )}
                             </div>
                             <div className="modal-actions">
