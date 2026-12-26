@@ -159,7 +159,13 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
         <main className="customer-order-shell">
             <header className="customer-order-header no-print">
                 <div className="saas-tenant-brand">
-                    {shop?.logoUrl ? <img src={shop.logoUrl} alt={shop.name} className="saas-tenant-logo" /> : <Logo />}
+                    {shop?.logoUrl ? (
+                        <img src={shop.logoUrl} alt={shop.name || slug} className="saas-tenant-logo" />
+                    ) : (
+                        <span className="brand-mark" aria-hidden="true">
+                            {(shop?.name || slug || 'S').trim().charAt(0).toUpperCase()}
+                        </span>
+                    )}
                     <div>
                         <strong>{shop?.name || slug}</strong>
                         {tableCode && (

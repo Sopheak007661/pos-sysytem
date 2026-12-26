@@ -3,10 +3,10 @@ import { ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Tag, Trash2 } from
 import { assetUrl } from '../services/api';
 
 const HEADER_ASSETS = {
-    khmerFlag: './assets/aistudio/image_4700f4e3.png',
-    englishFlag: './assets/aistudio/image_6a0e6896.png',
-    rielCoin: './assets/aistudio/image_424206d6.png',
-    dollarCoin: './assets/aistudio/image_33e2bb52.png'
+    khmerFlag: '/assets/aistudio/image_4700f4e3.png',
+    englishFlag: '/assets/aistudio/image_6a0e6896.png',
+    rielCoin: '/assets/aistudio/image_424206d6.png',
+    dollarCoin: '/assets/aistudio/image_33e2bb52.png'
 };
 
 export function EditIcon() {
