@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShop;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['code', 'name', 'phone', 'telegram_chat_id', 'note', 'total_visits', 'total_spent', 'cycle_visits', 'cycle_spend', 'created_by'])]
+#[Fillable(['shop_id', 'code', 'name', 'phone', 'telegram_chat_id', 'note', 'total_visits', 'total_spent', 'cycle_visits', 'cycle_spend', 'created_by'])]
 class LoyaltyCard extends Model
 {
+    use BelongsToShop;
+
     private const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
     protected $attributes = [

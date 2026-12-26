@@ -15,12 +15,17 @@ function ProductBarcodeField({ productDraft, tUI }) {
     const [scannerOpen, setScannerOpen] = useState(false);
     const [capturedCode, setCapturedCode] = useState('');
     const inputRef = useRef(null);
+    const closeTimerRef = useRef(null);
 
     useEffect(() => {
         if (!capturedCode) return undefined;
         const timer = window.setTimeout(() => setCapturedCode(''), 2800);
         return () => window.clearTimeout(timer);
     }, [capturedCode]);
+
+    useEffect(() => () => {
+        if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    }, []);
 
     function openScanner() {
         unlockAudio();
@@ -31,7 +36,11 @@ function ProductBarcodeField({ productDraft, tUI }) {
         if (inputRef.current) inputRef.current.value = barcode;
         playBarcodeScanSound();
         setCapturedCode(barcode);
-        setScannerOpen(false);
+        if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = window.setTimeout(() => {
+            closeTimerRef.current = null;
+            setScannerOpen(false);
+        }, 150);
     }
 
     return <>

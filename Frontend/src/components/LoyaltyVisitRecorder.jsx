@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useRef, useState } from 'react';
 import { AlertTriangle, Check, FileText, QrCode, Search } from 'lucide-react';
 import { api } from '../services/api';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
@@ -14,6 +14,15 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
     const [looking, setLooking] = useState(false);
     const [saving, setSaving] = useState(false);
     const [scannerOpen, setScannerOpen] = useState(false);
+    const submitLockRef = useRef(false);
+    const visitRequestRef = useRef({ fingerprint: null, id: null });
+
+    function makeClientRequestId() {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return `lv_${crypto.randomUUID().replace(/-/g, '')}`;
+        }
+        return `lv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    }
 
     async function lookup(rawCode = code) {
         unlockAudio();
@@ -52,6 +61,7 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
 
     async function recordVisit(event) {
         event.preventDefault();
+        if (submitLockRef.current) return;
         if (!card) {
             notify(tUI('Find the customer save points card first.'));
             return;
@@ -61,12 +71,20 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
             notify(tUI('Enter how much the customer spent.'));
             return;
         }
+        const trimmedNote = note.trim() || null;
+        const fingerprint = JSON.stringify({ cardId: card.id, amount: numericAmount, note: trimmedNote });
+        if (visitRequestRef.current.fingerprint !== fingerprint || !visitRequestRef.current.id) {
+            visitRequestRef.current = { fingerprint, id: makeClientRequestId() };
+        }
+        submitLockRef.current = true;
         setSaving(true);
         try {
             const result = await api.post(`/loyalty/cards/${card.id}/visits`, {
                 amount: numericAmount,
-                note: note.trim() || null
+                note: trimmedNote,
+                clientRequestId: visitRequestRef.current.id
             });
+            visitRequestRef.current = { fingerprint: null, id: null };
             setCard(result.card);
             setAmount('');
             setNote('');
@@ -76,6 +94,7 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
         } catch (error) {
             notify(error.message);
         } finally {
+            submitLockRef.current = false;
             setSaving(false);
         }
     }
@@ -148,6 +167,8 @@ export default function LoyaltyVisitRecorder({ tUI, money, notify, onRecorded, o
             <ProductQrScanner
                 tUI={tUI}
                 soundContext="loyalty"
+                scanModes={['qr']}
+                defaultMode="qr"
                 eyebrow="SAVE POINTS"
                 title="Scan save points card QR"
                 help="Place the customer save points QR card in the camera view. It will fill the card code automatically."

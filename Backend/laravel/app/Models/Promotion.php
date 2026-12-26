@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToShop;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-#[Fillable(['name', 'discount_percent', 'active'])]
+#[Fillable(['shop_id', 'name', 'discount_percent', 'active'])]
 class Promotion extends Model
 {
+    use BelongsToShop;
     protected function casts(): array
     {
         return [

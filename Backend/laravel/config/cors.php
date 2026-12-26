@@ -8,13 +8,17 @@ $defaults = [
     env('FRONTEND_URL', 'http://localhost:5173'),
 ];
 
-// Fixed addresses above, plus any extra ones from Railway
-$origins = implode(',', $defaults) . ',' . env('CORS_ALLOWED_ORIGINS', '');
+// Fixed addresses above, plus any extra comma-separated origins from Railway env
+$origins = implode(',', $defaults).','.env('CORS_ALLOWED_ORIGINS', '');
+$patterns = array_values(array_filter(array_map(
+    'trim',
+    explode(',', (string) env('CORS_ALLOWED_ORIGIN_PATTERNS', ''))
+)));
 
 return [
-    'paths' => ['api/*', 'sanctum/csrf-cookie'],
+    'paths' => ['api/*'],
 
-    'allowed_methods' => ['*'],
+    'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
     // Comma-separated list; spaces and trailing slashes are removed
     'allowed_origins' => array_values(array_unique(array_filter(array_map(
@@ -22,13 +26,14 @@ return [
         explode(',', $origins)
     )))),
 
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => $patterns,
 
-    'allowed_headers' => ['*'],
+    'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'X-Requested-With', 'X-Shop-Id'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => ['Content-Disposition'],
 
-    'max_age' => 0,
+    'max_age' => 3600,
 
-    'supports_credentials' => true,
+    // API authenticates via Authorization: Bearer tokens, not cookies.
+    'supports_credentials' => false,
 ];

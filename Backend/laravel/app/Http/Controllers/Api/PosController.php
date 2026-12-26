@@ -11,9 +11,14 @@ use App\Models\LoyaltyReward;
 use App\Models\LoyaltyRule;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Shop;
+use App\Models\Slide;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\LoyaltyService;
 use App\Support\CafeTime;
+use App\Support\ShopContext;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +30,239 @@ use Illuminate\Validation\Rule;
 class PosController extends Controller
 {
     public function menu(): JsonResponse
+    {
+        return response()->json([
+            'products' => Product::query()
+                ->with(['promotions' => fn ($query) => $query->where('active', true)])
+                ->where('available', true)
+                ->orderBy('category')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Product $product) => $this->publicMenuProductData($product)),
+            'categories' => Category::query()->withCount('products')->orderBy('name')->get()->map(
+                fn (Category $category): array => [
+                    'name' => $category->name,
+                    'image' => $category->image && ! str_starts_with($category->image, 'http') ? '/storage/'.ltrim($category->image, '/') : $category->image,
+                    'productCount' => $category->products_count,
+                ]
+            ),
+            'settings' => [
+                'taxRate' => $this->taxRate(),
+                'exchangeRate' => $this->exchangeRate(),
+            ],
+        ]);
+    }
+
+    public function publicMenuBySlug(string $slug): JsonResponse
+    {
+        $shop = Shop::query()->where('slug', $slug)->first();
+        if (! $shop) {
+            return response()->json(['message' => 'Shop not found.'], 404);
+        }
+
+        if (! $shop->isAccessible()) {
+            $isExpired = $shop->isExpired();
+
+            return response()->json([
+                'message' => $isExpired
+                    ? 'This shop menu is temporarily unavailable because its subscription expired.'
+                    : 'This shop menu is currently suspended.',
+                'code' => $isExpired ? 'SHOP_EXPIRED' : 'SHOP_SUSPENDED',
+                'shop' => $shop->toPublicArray(),
+            ], 403);
+        }
+
+        return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop): JsonResponse {
+            $products = Product::query()
+                ->with(['promotions' => fn ($query) => $query->where('active', true)])
+                ->where('available', true)
+                ->orderBy('category')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Product $product) => $this->publicMenuProductData($product));
+
+            $categories = Category::query()->withCount('products')->orderBy('name')->get()->map(
+                fn (Category $category): array => [
+                    'name' => $category->name,
+                    'image' => $category->image && ! str_starts_with($category->image, 'http') ? '/storage/'.ltrim($category->image, '/') : $category->image,
+                    'productCount' => $category->products_count,
+                ]
+            );
+
+            $slides = Slide::query()
+                ->where('active', true)
+                ->orderBy('sort_order')
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (Slide $slide): array => [
+                    'id' => $slide->id,
+                    'title' => $slide->title,
+                    'imageUrl' => $slide->image_url,
+                    'linkUrl' => $slide->link_url,
+                ]);
+
+            return response()->json([
+                'shop' => $shop->toPublicArray(),
+                'tableOrderingEnabled' => $shop->isPro(),
+                'products' => $products,
+                'categories' => $categories,
+                'slides' => $slides,
+                'settings' => [
+                    'taxRate' => $this->taxRate(),
+                    'exchangeRate' => $this->exchangeRate(),
+                ],
+            ]);
+        });
+    }
+
+    public function publicOrderBySlug(Request $request, string $slug): JsonResponse
+    {
+        $shop = Shop::query()->where('slug', $slug)->first();
+        if (! $shop) {
+            return response()->json(['message' => 'Shop not found.'], 404);
+        }
+
+        if (! $shop->isAccessible()) {
+            $isExpired = $shop->isExpired();
+
+            return response()->json([
+                'message' => $isExpired
+                    ? 'Online ordering is disabled because this shop subscription expired.'
+                    : 'Online ordering is currently suspended for this shop.',
+                'code' => $isExpired ? 'SHOP_EXPIRED' : 'SHOP_SUSPENDED',
+            ], 403);
+        }
+
+        $data = $request->validate([
+            'customerName' => ['required', 'string', 'max:120'],
+            'customerPhone' => ['nullable', 'string', 'max:80'],
+            'tableCode' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'clientRequestId' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['required', 'string'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        // Table QR ordering is a Pro-only feature enforced server-side.
+        if (filled($data['tableCode'] ?? null) && ! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Table QR ordering requires the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
+
+        return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop, $data): JsonResponse {
+            return DB::transaction(function () use ($shop, $data): JsonResponse {
+                if (filled($data['clientRequestId'] ?? null)) {
+                    $existing = CafeOrder::query()
+                        ->where('client_request_id', $data['clientRequestId'])
+                        ->with(['items.product'])
+                        ->first();
+                    if ($existing) {
+                        return response()->json($this->publicOrderConfirmation($existing, $shop), 200);
+                    }
+                }
+
+                // Map obfuscated public menu IDs ('m-' + sha256) back to actual products inside this shop only.
+                $availableProducts = Product::query()
+                    ->with(['promotions' => fn ($query) => $query->where('active', true)])
+                    ->where('available', true)
+                    ->get();
+                $productLookup = [];
+                foreach ($availableProducts as $prod) {
+                    $publicId = 'm-'.substr(hash('sha256', 'menu:'.$prod->id), 0, 16);
+                    $productLookup[$publicId] = $prod;
+                    $productLookup[$prod->id] = $prod;
+                }
+
+                $lineItems = [];
+                $subtotal = 0.0;
+                foreach ($data['items'] as $requestedItem) {
+                    $product = $productLookup[$requestedItem['id']] ?? null;
+                    if (! $product) {
+                        abort(422, 'One or more selected menu items are currently unavailable.');
+                    }
+                    $qty = (int) $requestedItem['quantity'];
+                    $pricing = $this->productPricing($product);
+                    $subtotal += $pricing['salePrice'] * $qty;
+                    $lineItems[] = [
+                        'product_id' => $product->id,
+                        'name' => $product->name,
+                        'price' => $pricing['salePrice'],
+                        'quantity' => $qty,
+                        'original_price' => $pricing['originalPrice'],
+                        'promotion_name' => $pricing['promotion']['name'] ?? null,
+                        'discount_percent' => $pricing['promotion']['discountPercent'] ?? null,
+                    ];
+                }
+
+                $subtotal = round($subtotal, 2);
+                $taxRate = $this->taxRate();
+                $tax = round($subtotal * $taxRate / 100, 2);
+                $grandTotal = round($subtotal + $tax, 2);
+
+                $createdAt = now();
+                $cafeTime = app(CafeTime::class);
+                $cafeDate = $createdAt->copy()->setTimezone(config('app.cafe_timezone', 'Asia/Phnom_Penh'));
+                [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($cafeDate->toDateString());
+                $prefix = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $shop->slug) ?: 'GD', 0, 3));
+                $invoice = sprintf('%s-%s-%03d', $prefix, $cafeDate->format('Ymd'), CafeOrder::withTrashed()
+                    ->where('created_at', '>=', $dayStart)
+                    ->where('created_at', '<', $nextDayStart)
+                    ->count() + 1);
+                while (CafeOrder::withTrashed()->where('invoice', $invoice)->exists()) {
+                    $invoice = sprintf('%s-%s-%s', $prefix, $createdAt->format('Ymd'), Str::upper(Str::random(5)));
+                }
+
+                $order = CafeOrder::query()->create([
+                    'id' => (string) Str::orderedUuid(),
+                    'shop_id' => $shop->id,
+                    'invoice' => $invoice,
+                    'client_request_id' => $data['clientRequestId'] ?? null,
+                    'customer_name' => trim($data['customerName']),
+                    'customer_phone' => trim($data['customerPhone'] ?? ''),
+                    'cashier_name' => filled($data['tableCode'] ?? null) ? 'Table '.strtoupper($data['tableCode']) : 'Online customer',
+                    'payment_method' => 'Pay at cafe',
+                    'order_type' => 'online',
+                    'table_code' => filled($data['tableCode'] ?? null) ? strtoupper($data['tableCode']) : null,
+                    'status' => 'New',
+                    'subtotal' => $subtotal,
+                    'tax_rate' => $taxRate,
+                    'tax' => $tax,
+                    'total' => $grandTotal,
+                ]);
+                $order->items()->createMany($lineItems);
+
+                return response()->json($this->publicOrderConfirmation($order->load('items'), $shop), 201);
+            });
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function publicOrderConfirmation(CafeOrder $order, Shop $shop): array
+    {
+        return [
+            'invoice' => $order->invoice,
+            'shopName' => $shop->name,
+            'shopSlug' => $shop->slug,
+            'tableCode' => $order->table_code,
+            'status' => $order->status,
+            'subtotal' => (float) $order->subtotal,
+            'taxRate' => (float) ($order->tax_rate ?? 0),
+            'tax' => (float) $order->tax,
+            'total' => (float) $order->total,
+            'createdAt' => $order->created_at?->toISOString(),
+            'items' => $order->items->map(fn (OrderItem $item): array => [
+                'name' => $item->name,
+                'quantity' => (int) $item->quantity,
+                'price' => (float) $item->price,
+            ])->values(),
+        ];
+    }
+
+    public function posMenu(): JsonResponse
     {
         return response()->json([
             'products' => Product::query()
@@ -54,7 +292,7 @@ class PosController extends Controller
             'user' => app(AuthController::class)->userData($user),
             'openShift' => $this->openShiftData($user),
             'settings' => $this->settingsData(),
-            'dashboard' => $this->dashboardData(),
+            'dashboard' => $this->dashboardData($user),
             'categories' => Category::query()->withCount('products')->orderBy('name')->get()->map(
                 fn (Category $category): array => [
                     'id' => $category->id,
@@ -102,8 +340,13 @@ class PosController extends Controller
         $this->managerOnly($request);
         $total = Product::query()->count();
         $available = Product::query()->where('available', true)->count();
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $categories = DB::table('categories')
-            ->leftJoin('products', 'products.category', '=', 'categories.name')
+            ->leftJoin('products', function ($join) use ($shopId) {
+                $join->on('products.category', '=', 'categories.name')
+                    ->when($shopId !== null, fn ($j) => $j->where('products.shop_id', '=', $shopId));
+            })
+            ->when($shopId !== null, fn ($q) => $q->where('categories.shop_id', $shopId))
             ->selectRaw('categories.name as category, count(products.id) as total, sum(case when products.available = 1 then 1 else 0 end) as available')
             ->groupBy('categories.id', 'categories.name')
             ->orderBy('categories.name')
@@ -160,6 +403,17 @@ class PosController extends Controller
 
     public function storeOrder(Request $request): JsonResponse
     {
+        $user = auth('sanctum')->user();
+        if (! $user) {
+            abort(401, 'Sign in is required to place orders.');
+        }
+        if (! $user->active) {
+            abort(403, 'This account has been disabled. Please contact your cafe manager.');
+        }
+        if (! in_array($user->role, ['admin', 'cashier'], true)) {
+            abort(403, 'Only admin or cashier accounts can place orders.');
+        }
+
         $data = $request->validate([
             'orderType' => ['required', Rule::in(['online', 'counter'])],
             'customerName' => ['nullable', 'string', 'max:120'],
@@ -173,36 +427,27 @@ class PosController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
         ]);
 
-        $user = auth('sanctum')->user();
-        if (! $user) {
-            abort(401, 'Sign in is required to place orders.');
-        }
-        if (! $user->active) {
-            abort(403, 'This account has been disabled. Please contact your cafe manager.');
-        }
-        if (! in_array($user->role, ['admin', 'cashier'], true)) {
-            abort(403, 'Only admin or cashier accounts can place orders.');
-        }
         if ($data['orderType'] === 'online' && blank($data['customerName'] ?? null)) {
             abort(422, 'Please enter your name so the cafe knows who to prepare the order for.');
         }
 
         $issuedRewards = collect();
-        $response = DB::transaction(function () use ($data, $user, &$issuedRewards): JsonResponse {
-            if (filled($data['clientRequestId'] ?? null)) {
-                $existingOrder = CafeOrder::query()
-                    ->where('client_request_id', $data['clientRequestId'])
-                    ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
-                    ->first();
-                if ($existingOrder) {
-                    $sameRequestOwner = $data['orderType'] === 'online'
-                        ? $existingOrder->order_type === 'online' && $existingOrder->customer_name === trim($data['customerName'] ?? '')
-                        : $existingOrder->order_type === 'counter' && $existingOrder->user_id === $user?->id;
-                    abort_unless($sameRequestOwner, 409, 'This order request was already used. Please start a new order.');
+        try {
+            $response = DB::transaction(function () use ($data, $user, &$issuedRewards): JsonResponse {
+                if (filled($data['clientRequestId'] ?? null)) {
+                    $existingOrder = CafeOrder::query()
+                        ->where('client_request_id', $data['clientRequestId'])
+                        ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
+                        ->first();
+                    if ($existingOrder) {
+                        $sameRequestOwner = $data['orderType'] === 'online'
+                            ? $existingOrder->order_type === 'online' && $existingOrder->customer_name === trim($data['customerName'] ?? '')
+                            : $existingOrder->order_type === 'counter' && $existingOrder->user_id === $user?->id;
+                        abort_unless($sameRequestOwner, 409, 'This order request was already used. Please start a new order.');
 
-                    return response()->json($this->orderData($existingOrder), 200);
+                        return response()->json($this->orderData($existingOrder), 200);
+                    }
                 }
-            }
 
             $shift = null;
             if ($data['orderType'] === 'counter') {
@@ -273,11 +518,11 @@ class PosController extends Controller
             $cafeTime = app(CafeTime::class);
             $cafeDate = $createdAt->copy()->setTimezone(config('app.cafe_timezone', 'Asia/Bangkok'));
             [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($cafeDate->toDateString());
-            $invoice = sprintf('GD-%s-%03d', $cafeDate->format('Ymd'), CafeOrder::query()
+            $invoice = sprintf('GD-%s-%03d', $cafeDate->format('Ymd'), CafeOrder::withTrashed()
                 ->where('created_at', '>=', $dayStart)
                 ->where('created_at', '<', $nextDayStart)
                 ->count() + 1);
-            while (CafeOrder::query()->where('invoice', $invoice)->exists()) {
+            while (CafeOrder::withTrashed()->where('invoice', $invoice)->exists()) {
                 $invoice = sprintf('GD-%s-%s', $createdAt->format('Ymd'), Str::upper(Str::random(5)));
             }
 
@@ -298,6 +543,7 @@ class PosController extends Controller
                 'order_type' => $data['orderType'],
                 'status' => $data['orderType'] === 'online' ? 'New' : 'Complete',
                 'subtotal' => $subtotal,
+                'tax_rate' => $taxRate,
                 'tax' => $tax,
                 'total' => $grandTotal,
                 'created_at' => $createdAt,
@@ -326,7 +572,25 @@ class PosController extends Controller
                     'title' => $reward->title,
                 ])->values()->all(),
             ], 201);
-        });
+            });
+        } catch (QueryException $error) {
+            $sqlState = (string) ($error->errorInfo[0] ?? '');
+            $driverCode = (int) ($error->errorInfo[1] ?? 0);
+            $isDuplicate = $sqlState === '23000' || $sqlState === '23505' || $driverCode === 1062;
+            if (! $isDuplicate || blank($data['clientRequestId'] ?? null)) {
+                throw $error;
+            }
+            $existingOrder = CafeOrder::query()
+                ->where('client_request_id', $data['clientRequestId'])
+                ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
+                ->firstOrFail();
+            $sameRequestOwner = $data['orderType'] === 'online'
+                ? $existingOrder->order_type === 'online' && $existingOrder->customer_name === trim($data['customerName'] ?? '')
+                : $existingOrder->order_type === 'counter' && $existingOrder->user_id === $user?->id;
+            abort_unless($sameRequestOwner, 409, 'This order request was already used. Please start a new order.');
+
+            return response()->json($this->orderData($existingOrder), 200);
+        }
         if ($issuedRewards->isNotEmpty()) {
             app(LoyaltyService::class)->notifyRewards($issuedRewards);
         }
@@ -371,8 +635,11 @@ class PosController extends Controller
         $dateBounds = $date ? app(CafeTime::class)->utcBoundsForDate($date) : null;
         $onlineOrders = CafeOrder::query()->where('order_type', 'online')
             ->when($dateBounds, fn ($query) => $query->where('created_at', '>=', $dateBounds[0])->where('created_at', '<', $dateBounds[1]));
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $onlineItems = DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNull('orders.deleted_at')
             ->where('orders.order_type', 'online')
+            ->when($shopId !== null, fn ($query) => $query->where('orders.shop_id', $shopId))
             ->when($dateBounds, fn ($query) => $query->where('orders.created_at', '>=', $dateBounds[0])->where('orders.created_at', '<', $dateBounds[1]));
         $products = (clone $onlineItems)
             ->select('order_items.product_id', 'order_items.name as product_name')
@@ -399,20 +666,52 @@ class PosController extends Controller
         ]);
     }
 
+    /** @return array{startDate: string, endDate: string, label: string, bounds: array{0: \Carbon\CarbonImmutable, 1: \Carbon\CarbonImmutable}}|null */
+    private function resolveDateRange(Request $request, bool $required = false): ?array
+    {
+        $filters = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'startDate' => ['nullable', 'date_format:Y-m-d'],
+            'endDate' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $startDate = $filters['startDate'] ?? $filters['date'] ?? null;
+        $endDate = $filters['endDate'] ?? $filters['date'] ?? $startDate;
+
+        if ($startDate === null) {
+            if ($required) {
+                $today = now(config('app.cafe_timezone', 'Asia/Bangkok'))->format('Y-m-d');
+                $startDate = $today;
+                $endDate = $today;
+            } else {
+                return null;
+            }
+        }
+
+        if ($endDate === null) {
+            $endDate = $startDate;
+        }
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        return [
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'label' => $startDate === $endDate ? $startDate : "{$startDate} → {$endDate}",
+            'bounds' => app(CafeTime::class)->utcBoundsForDateRange($startDate, $endDate),
+        ];
+    }
+
     public function shifts(Request $request): JsonResponse
     {
         $this->managerOnly($request);
-        $filters = $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d'],
-        ]);
-        $dateBounds = isset($filters['date'])
-            ? app(CafeTime::class)->utcBoundsForDate($filters['date'])
-            : null;
+        $range = $this->resolveDateRange($request, false);
+        $dateBounds = $range['bounds'] ?? null;
         $searchTerms = $this->searchTerms($request);
-        $shifts = CafeShift::query()
+
+        $baseQuery = CafeShift::query()
             ->whereHas('orders')
-            ->with('openedByUser')
-            ->with(['orders' => fn ($query) => $query->with('items.product')->orderBy('created_at')])
             ->when($dateBounds !== null, fn ($query) => $query
                 ->where('opened_at', '>=', $dateBounds[0])
                 ->where('opened_at', '<', $dateBounds[1]))
@@ -423,11 +722,37 @@ class PosController extends Controller
                         ->orWhereHas('orders', fn ($orders) => $orders->where('cashier_name', 'like', "%{$term}%")
                             ->orWhere('invoice', 'like', "%{$term}%")));
                 }
-            }))
+            }));
+
+        $matchingShiftIds = (clone $baseQuery)->select('id');
+        $shiftCount = (clone $baseQuery)->count();
+        $summaryOrders = CafeOrder::query()->whereIn('shift_id', $matchingShiftIds);
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
+        $summaryItemsSold = (int) DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNull('orders.deleted_at')
+            ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
+            ->whereIn('orders.shift_id', $matchingShiftIds)
+            ->sum('order_items.quantity');
+
+        $summary = [
+            'shiftCount' => $shiftCount,
+            'orderCount' => (clone $summaryOrders)->count(),
+            'itemsSold' => $summaryItemsSold,
+            'salesTotal' => (float) (clone $summaryOrders)->sum('total'),
+            'cashSales' => (float) (clone $summaryOrders)->where('payment_method', 'Cash')->sum('total'),
+            'qrSales' => (float) (clone $summaryOrders)->where('payment_method', 'QR payment')->sum('total'),
+            'cardSales' => (float) (clone $summaryOrders)->where('payment_method', 'Card')->sum('total'),
+            'cardQrSales' => (float) (clone $summaryOrders)->whereIn('payment_method', ['Card', 'QR payment'])->sum('total'),
+        ];
+
+        $shifts = (clone $baseQuery)
+            ->with('openedByUser')
+            ->with(['orders' => fn ($query) => $query->with('items.product')->orderBy('created_at')])
             ->orderByDesc('opened_at')
             ->paginate(10);
 
-        return response()->json($shifts->through(function (CafeShift $shift): array {
+        $payload = $shifts->through(function (CafeShift $shift): array {
             $orders = $shift->orders;
 
             return [
@@ -436,26 +761,34 @@ class PosController extends Controller
                 'salesTotal' => (float) $orders->sum('total'),
                 'orders' => $orders->map(fn (CafeOrder $order) => $this->orderData($order))->values(),
             ];
-        }));
+        })->toArray();
+
+        $payload['summary'] = $summary;
+        $payload['startDate'] = $range['startDate'] ?? null;
+        $payload['endDate'] = $range['endDate'] ?? null;
+
+        return response()->json($payload);
     }
 
     public function dailyShiftSales(Request $request): JsonResponse
     {
         $this->managerOnly($request);
-        $filters = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
-        $date = $filters['date'];
-        [$dayStart, $nextDayStart] = app(CafeTime::class)->utcBoundsForDate($date);
+        $range = $this->resolveDateRange($request, true);
+        [$rangeStart, $rangeEndExclusive] = $range['bounds'];
         $dailyOrders = CafeOrder::query()
-            ->where('created_at', '>=', $dayStart)
-            ->where('created_at', '<', $nextDayStart)
+            ->where('created_at', '>=', $rangeStart)
+            ->where('created_at', '<', $rangeEndExclusive)
             ->where('order_type', 'counter');
         $totals = (clone $dailyOrders)
             ->selectRaw('count(*) as invoice_count, coalesce(sum(total), 0) as sales_total')
             ->first();
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $products = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->where('orders.created_at', '>=', $dayStart)
-            ->where('orders.created_at', '<', $nextDayStart)
+            ->whereNull('orders.deleted_at')
+            ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
+            ->where('orders.created_at', '>=', $rangeStart)
+            ->where('orders.created_at', '<', $rangeEndExclusive)
             ->where('orders.order_type', 'counter')
             ->select('order_items.product_id', 'order_items.name as product_name')
             ->selectRaw('sum(order_items.quantity) as quantity, sum(order_items.price * order_items.quantity) as sales_total')
@@ -475,7 +808,9 @@ class PosController extends Controller
             ->paginate(5);
 
         return response()->json([
-            'date' => $date,
+            'date' => $range['label'],
+            'startDate' => $range['startDate'],
+            'endDate' => $range['endDate'],
             'invoiceCount' => (int) $totals->invoice_count,
             'salesTotal' => (float) $totals->sales_total,
             'productSalesTotal' => (float) $products->sum('salesTotal'),
@@ -487,9 +822,11 @@ class PosController extends Controller
     public function cashiers(Request $request): JsonResponse
     {
         $this->managerOnly($request);
+        $shopId = $this->requireShopIdForStaff($request);
         $searchTerms = $this->searchTerms($request);
         $cashiers = User::query()
             ->where('role', 'cashier')
+            ->where('shop_id', $shopId)
             ->when($searchTerms !== [], fn ($query) => $query->where(function ($query) use ($searchTerms) {
                 foreach ($searchTerms as $term) {
                     $query->orWhere(fn ($matches) => $matches->where('name', 'like', "%{$term}%")
@@ -509,20 +846,26 @@ class PosController extends Controller
 
     public function report(Request $request): JsonResponse
     {
-        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
-        [$dayStart, $nextDayStart] = app(CafeTime::class)->utcBoundsForDate($data['date']);
+        $this->managerOnly($request);
+        $range = $this->resolveDateRange($request, true);
+        [$rangeStart, $rangeEndExclusive] = $range['bounds'];
         $orders = CafeOrder::query()
-            ->where('created_at', '>=', $dayStart)
-            ->where('created_at', '<', $nextDayStart);
+            ->where('created_at', '>=', $rangeStart)
+            ->where('created_at', '<', $rangeEndExclusive);
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $reportItems = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->where('orders.created_at', '>=', $dayStart)
-            ->where('orders.created_at', '<', $nextDayStart);
+            ->whereNull('orders.deleted_at')
+            ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
+            ->where('orders.created_at', '>=', $rangeStart)
+            ->where('orders.created_at', '<', $rangeEndExclusive);
         $discounts = (clone $reportItems)->selectRaw('coalesce(sum(case when coalesce(order_items.original_price, order_items.price) > order_items.price then (coalesce(order_items.original_price, order_items.price) - order_items.price) * order_items.quantity else 0 end), 0) as total')->value('total');
         $productsSold = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->where('orders.created_at', '>=', $dayStart)
-            ->where('orders.created_at', '<', $nextDayStart)
+            ->whereNull('orders.deleted_at')
+            ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
+            ->where('orders.created_at', '>=', $rangeStart)
+            ->where('orders.created_at', '<', $rangeEndExclusive)
             ->sum('order_items.quantity');
         $recentOrders = (clone $orders)->with('items.product')
             ->orderByDesc('created_at')
@@ -531,6 +874,9 @@ class PosController extends Controller
             ->through(fn (CafeOrder $order) => $this->orderData($order));
 
         return response()->json([
+            'date' => $range['label'],
+            'startDate' => $range['startDate'],
+            'endDate' => $range['endDate'],
             'orderCount' => (clone $orders)->count(),
             'productsSold' => (int) $productsSold,
             'productSubtotal' => (float) (clone $orders)->sum('subtotal'),
@@ -559,7 +905,7 @@ class PosController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
         ]);
 
-        return DB::transaction(function () use ($data, $orderId): JsonResponse {
+        return DB::transaction(function () use ($data, $orderId, $request): JsonResponse {
             $order = CafeOrder::query()->with('items.product')->lockForUpdate()->findOrFail($orderId);
             $lineItems = [];
             $subtotal = 0.0;
@@ -605,16 +951,18 @@ class PosController extends Controller
             }
 
             $subtotal = round($subtotal, 2);
-            $taxRate = $this->taxRate();
+            $taxRate = $order->tax_rate !== null ? (float) $order->tax_rate : $this->taxRate();
             $loyaltyDiscount = min($subtotal, round((float) ($order->loyalty_discount ?? 0), 2));
             $taxable = round(max(0, $subtotal - $loyaltyDiscount), 2);
             $tax = round($taxable * $taxRate / 100, 2);
             $shiftId = $order->shift_id;
+            $previousTotal = (float) $order->total;
             $order->update([
                 'customer_name' => trim($data['customerName'] ?? ''),
                 'customer_phone' => trim($data['customerPhone'] ?? ''),
                 'payment_method' => $data['paymentMethod'],
                 'subtotal' => $subtotal,
+                'tax_rate' => $taxRate,
                 'loyalty_discount' => $loyaltyDiscount,
                 'tax' => $tax,
                 'total' => round($taxable + $tax, 2),
@@ -625,6 +973,13 @@ class PosController extends Controller
             }
             $this->refreshClosedShiftTotals($shiftId);
 
+            ActivityLogger::record('update_order', $request->user(), 'order', $order->id, [
+                'invoice' => $order->invoice,
+                'previousTotal' => $previousTotal,
+                'newTotal' => (float) $order->total,
+                'paymentMethod' => $order->payment_method,
+            ], $request);
+
             return response()->json($this->orderData($order->refresh()->load('items.product')));
         });
     }
@@ -632,23 +987,55 @@ class PosController extends Controller
     public function deleteOrder(Request $request, string $orderId): JsonResponse
     {
         $this->managerOnly($request);
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $reason = filled($data['reason'] ?? null) ? trim($data['reason']) : null;
 
-        return DB::transaction(function () use ($orderId): JsonResponse {
-            $order = CafeOrder::query()->lockForUpdate()->findOrFail($orderId);
+        return DB::transaction(function () use ($orderId, $request, $reason): JsonResponse {
+            $order = CafeOrder::query()->with('items')->lockForUpdate()->findOrFail($orderId);
             $shiftId = $order->shift_id;
+            $snapshot = [
+                'invoice' => $order->invoice,
+                'orderType' => $order->order_type,
+                'paymentMethod' => $order->payment_method,
+                'subtotal' => (float) $order->subtotal,
+                'tax' => (float) $order->tax,
+                'total' => (float) $order->total,
+                'customerName' => $order->customer_name,
+                'cashierName' => $order->cashier_name,
+                'itemCount' => (int) $order->items->sum('quantity'),
+                'reason' => $reason,
+            ];
+
+            $order->forceFill([
+                'status' => 'Void',
+                'voided_at' => now(),
+                'voided_by' => $request->user()->id,
+                'void_reason' => $reason,
+            ])->save();
+
             app(LoyaltyService::class)->revertOrderEffects($order);
             $order->delete();
             $this->refreshClosedShiftTotals($shiftId);
 
-            return response()->json(['message' => 'Order removed.']);
+            ActivityLogger::record('void_order', $request->user(), 'order', $order->id, $snapshot, $request);
+
+            return response()->json(['message' => 'Order voided.']);
         });
     }
 
     public function completeOrder(Request $request, string $orderId): JsonResponse
     {
+        abort_unless(in_array($request->user()?->role, ['admin', 'cashier'], true), 403, 'Only admin or cashier accounts can complete orders.');
         $order = CafeOrder::query()->findOrFail($orderId);
         abort_unless($order->order_type === 'online', 422, 'Only online orders can be marked complete.');
         $order->update(['status' => 'Complete']);
+
+        ActivityLogger::record('complete_online_order', $request->user(), 'order', $order->id, [
+            'invoice' => $order->invoice,
+            'total' => (float) $order->total,
+        ], $request);
 
         return response()->json($this->orderData($order->refresh()->load('items.product')));
     }
@@ -675,37 +1062,73 @@ class PosController extends Controller
                 'opened_at' => now(),
             ]);
 
+            ActivityLogger::record('open_shift', $request->user(), 'shift', $shift->id, [], $request);
+
             return response()->json($this->shiftData($shift), 201);
         });
     }
 
     public function closeShift(Request $request): JsonResponse
     {
-        return DB::transaction(function () use ($request): JsonResponse {
+        $force = $request->boolean('force');
+
+        return DB::transaction(function () use ($request, $force): JsonResponse {
             $shift = CafeShift::query()
                 ->where('opened_by', $request->user()->id)
                 ->whereNull('closed_at')
                 ->lockForUpdate()
                 ->firstOrFail();
-            $totals = CafeOrder::query()->where('shift_id', $shift->id)
-                ->selectRaw('count(*) as order_count, coalesce(sum(total), 0) as sales_total')
-                ->first();
 
-            if ((int) $totals->order_count === 0) {
+            $unsettledOnlineCount = CafeOrder::query()
+                ->where('order_type', 'online')
+                ->where('status', 'New')
+                ->count();
+            if ($unsettledOnlineCount > 0 && ! $force) {
+                return response()->json([
+                    'message' => 'There are unsettled online orders. Complete them before closing the shift, or confirm closing anyway.',
+                    'unsettledOnlineCount' => $unsettledOnlineCount,
+                    'requiresConfirmation' => true,
+                ], 409);
+            }
+
+            $breakdown = $this->calculateShiftBreakdown($shift->id);
+
+            if ($breakdown['order_count'] === 0 && $breakdown['void_count'] === 0) {
                 $shift->delete();
+                ActivityLogger::record('close_shift', $request->user(), 'shift', $shift->id, [
+                    'recorded' => false,
+                    'unsettledOnlineCount' => $unsettledOnlineCount,
+                    'forced' => $force,
+                ], $request);
 
-                return response()->json(['recorded' => false]);
+                return response()->json([
+                    'recorded' => false,
+                    'unsettledOnlineCount' => $unsettledOnlineCount,
+                ]);
             }
 
             $shift->update([
                 'closed_at' => now(),
-                'order_count' => $totals->order_count,
-                'sales_total' => $totals->sales_total,
+                ...$breakdown,
             ]);
+
+            ActivityLogger::record('close_shift', $request->user(), 'shift', $shift->id, [
+                'recorded' => true,
+                'orderCount' => $breakdown['order_count'],
+                'salesTotal' => $breakdown['sales_total'],
+                'cashTotal' => $breakdown['cash_total'],
+                'cardTotal' => $breakdown['card_total'],
+                'qrTotal' => $breakdown['qr_total'],
+                'voidCount' => $breakdown['void_count'],
+                'voidTotal' => $breakdown['void_total'],
+                'unsettledOnlineCount' => $unsettledOnlineCount,
+                'forced' => $force,
+            ], $request);
 
             return response()->json([
                 ...$this->shiftData($shift->refresh()),
                 'recorded' => true,
+                'unsettledOnlineCount' => $unsettledOnlineCount,
             ]);
         });
     }
@@ -713,6 +1136,7 @@ class PosController extends Controller
     public function storeCashier(Request $request): JsonResponse
     {
         $this->managerOnly($request);
+        $shopId = $this->requireShopIdForStaff($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -720,7 +1144,12 @@ class PosController extends Controller
             'active' => ['sometimes', 'boolean'],
         ]);
         $data['role'] = 'cashier';
+        $data['shop_id'] = $shopId;
         $user = User::query()->create($data);
+
+        ActivityLogger::record('create_cashier', $request->user(), 'user', $user->id, [
+            'email' => $user->email,
+        ], $request, $shopId);
 
         return response()->json(app(AuthController::class)->userData($user), 201);
     }
@@ -728,17 +1157,37 @@ class PosController extends Controller
     public function updateCashier(Request $request, int $userId): JsonResponse
     {
         $this->managerOnly($request);
-        $user = User::query()->where('role', 'cashier')->findOrFail($userId);
+        $shopId = $this->requireShopIdForStaff($request);
+        $user = User::query()->where('role', 'cashier')->where('shop_id', $shopId)->findOrFail($userId);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'password' => ['nullable', 'string', 'min:6'],
             'active' => ['required', 'boolean'],
         ]);
-        if (blank($data['password'] ?? null)) {
+        $passwordChanged = filled($data['password'] ?? null);
+        $wasDisabled = $user->active && ! $data['active'];
+        $statusChanged = (bool) $user->active !== (bool) $data['active'];
+        if (! $passwordChanged) {
             unset($data['password']);
         }
         $user->update($data);
+
+        if ($passwordChanged || $wasDisabled) {
+            $user->tokens()->delete();
+        }
+
+        if ($passwordChanged) {
+            ActivityLogger::record('reset_cashier_password', $request->user(), 'user', $user->id, [
+                'tokensRevoked' => true,
+            ], $request, $shopId);
+        }
+        if ($statusChanged) {
+            ActivityLogger::record('toggle_cashier_status', $request->user(), 'user', $user->id, [
+                'active' => (bool) $data['active'],
+                'tokensRevoked' => $wasDisabled,
+            ], $request, $shopId);
+        }
 
         return response()->json(app(AuthController::class)->userData($user->refresh()));
     }
@@ -746,9 +1195,83 @@ class PosController extends Controller
     public function deleteCashier(Request $request, int $userId): JsonResponse
     {
         $this->managerOnly($request);
-        User::query()->where('role', 'cashier')->findOrFail($userId)->delete();
+        $shopId = $this->requireShopIdForStaff($request);
+        $user = User::query()->where('role', 'cashier')->where('shop_id', $shopId)->findOrFail($userId);
+        $user->tokens()->delete();
+        $user->forceFill(['active' => false])->save();
+        $user->delete();
+
+        ActivityLogger::record('deactivate_cashier', $request->user(), 'user', $user->id, [
+            'email' => $user->email,
+        ], $request, $shopId);
 
         return response()->json(['message' => 'Cashier removed.']);
+    }
+
+    public function getAdminShop(Request $request): JsonResponse
+    {
+        $this->managerOnly($request);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        abort_unless($shop, 404, 'No active shop found.');
+
+        return response()->json(['shop' => $shop->toApiArray(true)]);
+    }
+
+    public function updateAdminShop(Request $request): JsonResponse
+    {
+        $this->managerOnly($request);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        abort_unless($shop, 404, 'No active shop found.');
+
+        // Admins cannot change plan, status, or expires_at.
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            'telegramChatId' => ['nullable', 'string', 'max:80'],
+            'telegramDailyEnabled' => ['sometimes', 'boolean'],
+        ]);
+
+        // Telegram daily report settings require Pro plan for non-super_admin users.
+        $isChangingTelegram = array_key_exists('telegramDailyEnabled', $data) || array_key_exists('telegramChatId', $data);
+        if ($isChangingTelegram && ! $request->user()->isSuperAdmin() && ! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Telegram daily reports require the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
+
+        $updates = [];
+        if (array_key_exists('name', $data)) {
+            $updates['name'] = $data['name'];
+        }
+        if (array_key_exists('logoUrl', $data)) {
+            $updates['logo_url'] = $data['logoUrl'];
+        }
+        if (array_key_exists('taxRate', $data)) {
+            $updates['tax_rate'] = round((float) $data['taxRate'], 2);
+        }
+        if (array_key_exists('exchangeRate', $data)) {
+            $updates['exchange_rate'] = round((float) $data['exchangeRate'], 2);
+        }
+        if (array_key_exists('telegramChatId', $data)) {
+            $updates['telegram_chat_id'] = $data['telegramChatId'];
+        }
+        if (array_key_exists('telegramDailyEnabled', $data)) {
+            $updates['telegram_daily_enabled'] = (bool) $data['telegramDailyEnabled'];
+        }
+
+        if ($updates !== []) {
+            $shop->update($updates);
+            ActivityLogger::record('admin_updated_shop', $request->user(), 'shop', $shop->id, [
+                'changed' => array_keys($updates),
+            ], $request, (int) $shop->id);
+        }
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
     }
 
     public function saveSettings(Request $request): JsonResponse
@@ -759,6 +1282,7 @@ class PosController extends Controller
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
         if (array_key_exists('telegramBotUsername', $data)) {
             DB::table('settings')->updateOrInsert(
                 ['key' => 'telegramBotUsername'],
@@ -766,15 +1290,23 @@ class PosController extends Controller
             );
         }
         if (array_key_exists('taxRate', $data)) {
+            $val = round((float) $data['taxRate'], 2);
+            if ($shop) {
+                $shop->update(['tax_rate' => $val]);
+            }
             DB::table('settings')->updateOrInsert(
                 ['key' => 'taxRate'],
-                ['value' => (string) round((float) $data['taxRate'], 2), 'updated_at' => now(), 'created_at' => now()],
+                ['value' => (string) $val, 'updated_at' => now(), 'created_at' => now()],
             );
         }
         if (array_key_exists('exchangeRate', $data)) {
+            $val = round((float) $data['exchangeRate'], 2);
+            if ($shop) {
+                $shop->update(['exchange_rate' => $val]);
+            }
             DB::table('settings')->updateOrInsert(
                 ['key' => 'exchangeRate'],
-                ['value' => (string) round((float) $data['exchangeRate'], 2), 'updated_at' => now(), 'created_at' => now()],
+                ['value' => (string) $val, 'updated_at' => now(), 'created_at' => now()],
             );
         }
 
@@ -792,12 +1324,13 @@ class PosController extends Controller
             ]);
         }
 
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
-            'category' => ['required', 'string', Rule::exists('categories', 'name')],
+            'category' => ['required', 'string', Rule::exists('categories', 'name')->when($shopId !== null, fn ($r) => $r->where('shop_id', $shopId))],
             'description' => ['nullable', 'string', 'max:120'],
             'price' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
-            'imageUrl' => ['nullable', 'url', 'max:2048'],
+            'imageUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
             'available' => ['required', 'boolean'],
             'barcode' => ['nullable', 'digits:13', Rule::unique('products', 'barcode')->ignore($product?->id, 'id')],
@@ -834,6 +1367,23 @@ class PosController extends Controller
         }
     }
 
+    private function publicMenuProductData(Product $product): array
+    {
+        $pricing = $this->productPricing($product);
+
+        return [
+            'id' => 'm-'.substr(hash('sha256', 'menu:'.$product->id), 0, 16),
+            'name' => $product->name,
+            'category' => $product->category,
+            'description' => $product->description,
+            'price' => (float) $product->price,
+            'salePrice' => $pricing['promotion'] ? $pricing['salePrice'] : null,
+            'promotion' => $pricing['promotion'],
+            'image' => $product->image && ! str_starts_with($product->image, 'http') ? '/storage/'.ltrim($product->image, '/') : $product->image,
+            'available' => (bool) $product->available,
+        ];
+    }
+
     private function productData(Product $product): array
     {
         $pricing = $this->productPricing($product);
@@ -867,6 +1417,9 @@ class PosController extends Controller
             'paymentMethod' => $order->payment_method,
             'cashierName' => $order->cashier_name,
             'orderType' => $order->order_type,
+            'tableCode' => $order->table_code,
+            'khqrReference' => $order->khqr_reference,
+            'paymentVerifiedAt' => $order->payment_verified_at?->toISOString(),
             'status' => $order->status,
             'shiftId' => $order->shift_id,
             'items' => $order->items->map(fn (OrderItem $item) => [
@@ -885,6 +1438,7 @@ class PosController extends Controller
                 'updatedAt' => $item->updated_at?->toISOString(),
             ])->values(),
             'subtotal' => (float) $order->subtotal,
+            'taxRate' => $order->tax_rate === null ? null : (float) $order->tax_rate,
             'tax' => (float) $order->tax,
             'total' => (float) $order->total,
             'loyaltyDiscount' => (float) ($order->loyalty_discount ?? 0),
@@ -1002,6 +1556,11 @@ class PosController extends Controller
             'closedAt' => $shift->closed_at?->toISOString(),
             'orderCount' => $shift->order_count,
             'salesTotal' => (float) $shift->sales_total,
+            'cashTotal' => (float) ($shift->cash_total ?? 0),
+            'cardTotal' => (float) ($shift->card_total ?? 0),
+            'qrTotal' => (float) ($shift->qr_total ?? 0),
+            'voidCount' => (int) ($shift->void_count ?? 0),
+            'voidTotal' => (float) ($shift->void_total ?? 0),
         ];
     }
 
@@ -1016,6 +1575,11 @@ class PosController extends Controller
 
     private function exchangeRate(): float
     {
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        if ($shop && $shop->exchange_rate !== null) {
+            return round(max(0.01, min(1000000, (float) $shop->exchange_rate)), 2);
+        }
+
         $value = DB::table('settings')->where('key', 'exchangeRate')->value('value');
         $exchangeRate = is_numeric($value) ? (float) $value : 4000.0;
 
@@ -1024,14 +1588,21 @@ class PosController extends Controller
 
     private function taxRate(): float
     {
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        if ($shop && $shop->tax_rate !== null) {
+            return round(max(0, min(100, (float) $shop->tax_rate)), 2);
+        }
+
         $value = DB::table('settings')->where('key', 'taxRate')->value('value');
         $taxRate = is_numeric($value) ? (float) $value : 10.0;
 
         return round(max(0, min(100, $taxRate)), 2);
     }
 
-    private function dashboardData(): array
+    private function dashboardData(User $user): array
     {
+        $isAdmin = in_array($user->role, ['admin', 'super_admin'], true);
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $cafeTime = app(CafeTime::class);
         $cafeTimezone = config('app.cafe_timezone', 'Asia/Bangkok');
         $localNow = now($cafeTimezone);
@@ -1042,52 +1613,70 @@ class PosController extends Controller
             ->where('created_at', '<', $tomorrowStart);
         $todayItems = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNull('orders.deleted_at')
+            ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
             ->where('orders.created_at', '>=', $todayStart)
             ->where('orders.created_at', '<', $tomorrowStart);
         $todayDiscounts = (clone $todayItems)->selectRaw('coalesce(sum(case when coalesce(order_items.original_price, order_items.price) > order_items.price then (coalesce(order_items.original_price, order_items.price) - order_items.price) * order_items.quantity else 0 end), 0) as total')->value('total');
-        $sevenDaysAgo = $localNow->copy()->subDays(6)->toDateString();
-        [$sevenDayStart] = $cafeTime->utcBoundsForDate($sevenDaysAgo);
-        $lastSevenDays = collect(range(6, 0))->map(function (int $daysAgo) use ($cafeTime, $localNow): array {
-            $date = $localNow->copy()->subDays($daysAgo)->toDateString();
-            [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($date);
-            $sales = CafeOrder::query()
-                ->where('created_at', '>=', $dayStart)
-                ->where('created_at', '<', $nextDayStart)
-                ->sum('total');
 
-            return ['date' => $date, 'sales' => (float) $sales];
-        })->values();
-        $bestSellers = DB::table('order_items')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
-            ->where('orders.created_at', '>=', $sevenDayStart)
-            ->selectRaw('order_items.product_id as id, order_items.name, coalesce(max(products.image), \'\') as image, max(order_items.price) as price, sum(order_items.quantity) as quantity, sum(order_items.price * order_items.quantity) as revenue')
-            ->groupBy('order_items.product_id', 'order_items.name')
-            ->orderByDesc('quantity')
-            ->limit(5)
-            ->get()
-            ->map(fn ($item): array => [
-                'id' => $item->id ?? $item->name,
-                'name' => $item->name,
-                'image' => $item->image,
-                'price' => (float) $item->price,
-                'quantity' => (int) $item->quantity,
-                'revenue' => (float) $item->revenue,
-            ]);
-        $salesByCategory = DB::table('order_items')
-            ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
-            ->selectRaw("coalesce(nullif(products.category, ''), 'Uncategorized') as category, sum(order_items.quantity) as quantity, sum(order_items.price * order_items.quantity) as revenue")
-            ->groupByRaw("coalesce(nullif(products.category, ''), 'Uncategorized')")
-            ->orderByDesc('revenue')
-            ->get()
-            ->map(fn ($item): array => [
-                'category' => $item->category,
-                'quantity' => (int) $item->quantity,
-                'revenue' => (float) $item->revenue,
-            ]);
-        $allOrders = CafeOrder::query()
-            ->selectRaw('count(*) as order_count, coalesce(sum(total), 0) as sales_total')
-            ->first();
+        $lastSevenDays = collect();
+        $bestSellers = collect();
+        $salesByCategory = collect();
+        $totalSales = 0.0;
+        $totalOrderCount = 0;
+
+        if ($isAdmin) {
+            $sevenDaysAgo = $localNow->copy()->subDays(6)->toDateString();
+            [$sevenDayStart] = $cafeTime->utcBoundsForDate($sevenDaysAgo);
+            $lastSevenDays = collect(range(6, 0))->map(function (int $daysAgo) use ($cafeTime, $localNow): array {
+                $date = $localNow->copy()->subDays($daysAgo)->toDateString();
+                [$dayStart, $nextDayStart] = $cafeTime->utcBoundsForDate($date);
+                $sales = CafeOrder::query()
+                    ->where('created_at', '>=', $dayStart)
+                    ->where('created_at', '<', $nextDayStart)
+                    ->sum('total');
+
+                return ['date' => $date, 'sales' => (float) $sales];
+            })->values();
+            $bestSellers = DB::table('order_items')
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
+                ->whereNull('orders.deleted_at')
+                ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
+                ->where('orders.created_at', '>=', $sevenDayStart)
+                ->selectRaw('order_items.product_id as id, order_items.name, coalesce(max(products.image), \'\') as image, max(order_items.price) as price, sum(order_items.quantity) as quantity, sum(order_items.price * order_items.quantity) as revenue')
+                ->groupBy('order_items.product_id', 'order_items.name')
+                ->orderByDesc('quantity')
+                ->limit(5)
+                ->get()
+                ->map(fn ($item): array => [
+                    'id' => $item->id ?? $item->name,
+                    'name' => $item->name,
+                    'image' => $item->image,
+                    'price' => (float) $item->price,
+                    'quantity' => (int) $item->quantity,
+                    'revenue' => (float) $item->revenue,
+                ]);
+            $salesByCategory = DB::table('order_items')
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
+                ->whereNull('orders.deleted_at')
+                ->when($shopId !== null, fn ($q) => $q->where('orders.shop_id', $shopId))
+                ->selectRaw("coalesce(nullif(products.category, ''), 'Uncategorized') as category, sum(order_items.quantity) as quantity, sum(order_items.price * order_items.quantity) as revenue")
+                ->groupByRaw("coalesce(nullif(products.category, ''), 'Uncategorized')")
+                ->orderByDesc('revenue')
+                ->get()
+                ->map(fn ($item): array => [
+                    'category' => $item->category,
+                    'quantity' => (int) $item->quantity,
+                    'revenue' => (float) $item->revenue,
+                ]);
+            $allOrders = CafeOrder::query()
+                ->selectRaw('count(*) as order_count, coalesce(sum(total), 0) as sales_total')
+                ->first();
+            $totalSales = (float) $allOrders->sales_total;
+            $totalOrderCount = (int) $allOrders->order_count;
+        }
 
         return [
             'todayDate' => $today,
@@ -1100,8 +1689,8 @@ class PosController extends Controller
             'todayQrSales' => (float) (clone $todayOrders)->where('payment_method', 'QR payment')->sum('total'),
             'todayCardSales' => (float) (clone $todayOrders)->where('payment_method', 'Card')->sum('total'),
             'todayDiscounts' => (float) $todayDiscounts,
-            'totalSales' => (float) $allOrders->sales_total,
-            'totalOrderCount' => (int) $allOrders->order_count,
+            'totalSales' => $totalSales,
+            'totalOrderCount' => $totalOrderCount,
             'newOnlineCount' => CafeOrder::query()->where('order_type', 'online')->where('status', 'New')->count(),
             'latestOnlineOrders' => CafeOrder::query()
                 ->where('order_type', 'online')
@@ -1119,6 +1708,35 @@ class PosController extends Controller
         ];
     }
 
+    /**
+     * @return array{order_count: int, sales_total: float, cash_total: float, card_total: float, qr_total: float, void_count: int, void_total: float}
+     */
+    private function calculateShiftBreakdown(string $shiftId): array
+    {
+        $totals = CafeOrder::query()->where('shift_id', $shiftId)
+            ->selectRaw("
+                count(*) as order_count,
+                coalesce(sum(total), 0) as sales_total,
+                coalesce(sum(case when payment_method = 'Cash' then total else 0 end), 0) as cash_total,
+                coalesce(sum(case when payment_method = 'Card' then total else 0 end), 0) as card_total,
+                coalesce(sum(case when payment_method = 'QR payment' then total else 0 end), 0) as qr_total
+            ")
+            ->first();
+        $voids = CafeOrder::onlyTrashed()->where('shift_id', $shiftId)
+            ->selectRaw('count(*) as void_count, coalesce(sum(total), 0) as void_total')
+            ->first();
+
+        return [
+            'order_count' => (int) ($totals->order_count ?? 0),
+            'sales_total' => round((float) ($totals->sales_total ?? 0), 2),
+            'cash_total' => round((float) ($totals->cash_total ?? 0), 2),
+            'card_total' => round((float) ($totals->card_total ?? 0), 2),
+            'qr_total' => round((float) ($totals->qr_total ?? 0), 2),
+            'void_count' => (int) ($voids->void_count ?? 0),
+            'void_total' => round((float) ($voids->void_total ?? 0), 2),
+        ];
+    }
+
     private function refreshClosedShiftTotals(?string $shiftId): void
     {
         if (! $shiftId) {
@@ -1130,18 +1748,27 @@ class PosController extends Controller
             return;
         }
 
-        $totals = CafeOrder::query()->where('shift_id', $shiftId)
-            ->selectRaw('count(*) as order_count, coalesce(sum(total), 0) as sales_total')
-            ->first();
-        $shift->update([
-            'order_count' => $totals->order_count,
-            'sales_total' => $totals->sales_total,
-        ]);
+        $shift->update($this->calculateShiftBreakdown($shiftId));
     }
 
     private function managerOnly(Request $request): void
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can access that page.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can access that page.');
+    }
+
+    private function requireShopIdForStaff(Request $request): int
+    {
+        $user = $request->user();
+        if ($user && $user->isSuperAdmin()) {
+            $shopId = app(ShopContext::class)->resolveEffectiveShopId();
+            abort_unless($shopId !== null, 422, 'Select a shop context (X-Shop-Id) before managing staff.');
+
+            return $shopId;
+        }
+
+        abort_unless($user && $user->shop_id !== null, 403, 'No shop assigned to this account.');
+
+        return (int) $user->shop_id;
     }
 
     /** @return list<string> */

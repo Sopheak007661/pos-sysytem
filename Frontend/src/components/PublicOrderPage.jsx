@@ -52,7 +52,7 @@ export default function PublicOrderPage({ app }) {
     const {
         onlineConfirmation, language, currency, changeCurrency, tUI, changeLanguage,
         getTelegramBotUrl, notify, filteredProducts, addToCart, translate, money,
-        search, setSearch, category, setCategory, categories, categoryRecords, categoriesLabel, products, cartCount, taxRate
+        search, setSearch, category, setCategory, categories, categoryRecords, categoriesLabel, products, cartCount, total, taxRate
     } = app;
     const [cartOpen, setCartOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -118,7 +118,7 @@ export default function PublicOrderPage({ app }) {
                 </button>
                 {!onlineConfirmation && <button
                     type="button"
-                    className={`customer-cart-button${cartCount > 0 ? ' has-items' : ''}`}
+                    className={`customer-cart-button customer-cart-header-btn${cartCount > 0 ? ' has-items' : ''}`}
                     onClick={() => { setHistoryOpen(false); setCartOpen(true); }}
                     aria-label={`${tUI('Your order')} (${cartCount})`}
                     title={tUI('Your order')}
@@ -247,6 +247,17 @@ export default function PublicOrderPage({ app }) {
                 </div>
             </section>
         </div>}
+        {!onlineConfirmation && <button
+            type="button"
+            className={`customer-mobile-cart-bar no-print${cartCount > 0 ? ' has-items' : ' is-empty'}`}
+            onClick={() => { setHistoryOpen(false); setCartOpen(true); }}
+            aria-label={`${tUI('Your order')}, ${cartCount} ${tUI('items')}`}
+        >
+            <ShoppingBag size={19} strokeWidth={2} aria-hidden="true" />
+            <span className="customer-mobile-cart-label">{tUI('Cart')}</span>
+            <span className="customer-mobile-cart-count">{cartCount}</span>
+            <strong className="customer-mobile-cart-total">{money(total)}</strong>
+        </button>}
         <footer className="customer-order-footer no-print">Goodday Cafe <span>·</span> {tUI('Made with care')}</footer>
     </main>;
 }

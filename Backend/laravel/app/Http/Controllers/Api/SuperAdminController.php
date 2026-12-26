@@ -1,0 +1,378 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\CafeOrder;
+use App\Models\Shop;
+use App\Models\TelegramReportLog;
+use App\Models\User;
+use App\Services\ActivityLogger;
+use App\Services\TelegramDailyReportService;
+use App\Support\CafeTime;
+use App\Support\ShopContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class SuperAdminController extends Controller
+{
+    public function dashboard(): JsonResponse
+    {
+        $shops = Shop::query()->get();
+        $totalShops = $shops->count();
+        $activeShops = $shops->filter(fn (Shop $s) => $s->isAccessible())->count();
+        $suspendedShops = $shops->where('status', Shop::STATUS_SUSPENDED)->count();
+        $expiredShops = $shops->filter(fn (Shop $s) => $s->status !== Shop::STATUS_SUSPENDED && $s->isExpired())->count();
+        $expiringSoonShops = $shops->filter(function (Shop $s): bool {
+            return $s->isAccessible()
+                && $s->expires_at !== null
+                && $s->expires_at->isFuture()
+                && $s->expires_at->lte(now()->addDays(7));
+        })->count();
+
+        $today = now(TelegramDailyReportService::TIMEZONE)->toDateString();
+        [$todayStart, $tomorrowStart] = app(CafeTime::class)->utcBoundsForDate($today);
+
+        $ordersToday = app(ShopContext::class)->runWithoutScope(function () use ($todayStart, $tomorrowStart): int {
+            return CafeOrder::query()
+                ->where('created_at', '>=', $todayStart)
+                ->where('created_at', '<', $tomorrowStart)
+                ->count();
+        });
+
+        $salesTodayUsd = app(ShopContext::class)->runWithoutScope(function () use ($todayStart, $tomorrowStart): float {
+            return round((float) CafeOrder::query()
+                ->where('created_at', '>=', $todayStart)
+                ->where('created_at', '<', $tomorrowStart)
+                ->sum('total'), 2);
+        });
+
+        return response()->json([
+            'totalShops' => $totalShops,
+            'activeShops' => $activeShops,
+            'suspendedShops' => $suspendedShops,
+            'expiredShops' => $expiredShops,
+            'expiringSoonShops' => $expiringSoonShops,
+            'proShops' => $shops->where('plan', Shop::PLAN_PRO)->count(),
+            'starterShops' => $shops->where('plan', Shop::PLAN_STARTER)->count(),
+            'ordersToday' => $ordersToday,
+            'salesTodayUsd' => $salesTodayUsd,
+            'recentTelegramLogs' => TelegramReportLog::query()
+                ->with('shop:id,name,slug')
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get()
+                ->map(fn (TelegramReportLog $log): array => [
+                    'id' => $log->id,
+                    'shopId' => $log->shop_id,
+                    'shopName' => $log->shop?->name,
+                    'shopSlug' => $log->shop?->slug,
+                    'reportDate' => $log->report_date?->toDateString(),
+                    'status' => $log->status,
+                    'error' => $log->error,
+                    'sentAt' => $log->sent_at?->toISOString(),
+                ]),
+        ]);
+    }
+
+    public function indexShops(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $plan = trim((string) $request->query('plan', ''));
+        $status = trim((string) $request->query('status', ''));
+
+        $shops = Shop::query()
+            ->withCount(['users', 'products', 'orders'])
+            ->when($search !== '', fn ($q) => $q->where(function ($sub) use ($search) {
+                $sub->where('name', 'like', "%{$search}%")
+                    ->orWhere('slug', 'like', "%{$search}%");
+            }))
+            ->when(in_array($plan, [Shop::PLAN_STARTER, Shop::PLAN_PRO], true), fn ($q) => $q->where('plan', $plan))
+            ->when(in_array($status, [Shop::STATUS_ACTIVE, Shop::STATUS_SUSPENDED, Shop::STATUS_EXPIRED], true), fn ($q) => $q->where('status', $status))
+            ->orderByDesc('id')
+            ->get();
+
+        $adminsByShop = User::query()
+            ->where('role', 'admin')
+            ->whereIn('shop_id', $shops->pluck('id'))
+            ->get(['id', 'name', 'email', 'shop_id', 'active'])
+            ->groupBy('shop_id');
+
+        return response()->json([
+            'data' => $shops->map(function (Shop $shop) use ($adminsByShop): array {
+                $primaryAdmin = ($adminsByShop->get($shop->id) ?? collect())->first();
+
+                return [
+                    ...$shop->toApiArray(true),
+                    'usersCount' => (int) $shop->users_count,
+                    'productsCount' => (int) $shop->products_count,
+                    'ordersCount' => (int) $shop->orders_count,
+                    'primaryAdmin' => $primaryAdmin ? [
+                        'id' => $primaryAdmin->id,
+                        'name' => $primaryAdmin->name,
+                        'email' => $primaryAdmin->email,
+                        'active' => (bool) $primaryAdmin->active,
+                    ] : null,
+                ];
+            })->values(),
+        ]);
+    }
+
+    public function storeShop(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'slug' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/', 'unique:shops,slug'],
+            'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'plan' => ['required', Rule::in([Shop::PLAN_STARTER, Shop::PLAN_PRO])],
+            'status' => ['sometimes', Rule::in([Shop::STATUS_ACTIVE, Shop::STATUS_SUSPENDED, Shop::STATUS_EXPIRED])],
+            'expiresAt' => ['nullable', 'date'],
+            'telegramChatId' => ['nullable', 'string', 'max:80'],
+            'telegramDailyEnabled' => ['sometimes', 'boolean'],
+            'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            'khqrConfig' => ['nullable', 'array'],
+            // Initial shop admin created in one flow
+            'adminName' => ['required', 'string', 'max:80'],
+            'adminEmail' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'adminPassword' => ['required', 'string', 'min:6'],
+        ]);
+
+        $slug = filled($data['slug'] ?? null)
+            ? Str::lower($data['slug'])
+            : Str::slug($data['name']);
+        if ($slug === '') {
+            $slug = 'shop-'.Str::lower(Str::random(6));
+        }
+        $baseSlug = $slug;
+        $counter = 2;
+        while (Shop::query()->where('slug', $slug)->exists()) {
+            $slug = $baseSlug.'-'.$counter++;
+        }
+
+        $result = DB::transaction(function () use ($data, $slug): array {
+            $shop = Shop::query()->create([
+                'slug' => $slug,
+                'name' => $data['name'],
+                'logo_url' => $data['logoUrl'] ?? null,
+                'plan' => $data['plan'],
+                'status' => $data['status'] ?? Shop::STATUS_ACTIVE,
+                'expires_at' => $data['expiresAt'] ?? null,
+                'telegram_chat_id' => $data['telegramChatId'] ?? null,
+                'telegram_daily_enabled' => (bool) ($data['telegramDailyEnabled'] ?? false),
+                'tax_rate' => $data['taxRate'] ?? 10.0,
+                'exchange_rate' => $data['exchangeRate'] ?? 4000.0,
+                'khqr_config' => $data['khqrConfig'] ?? null,
+            ]);
+
+            $admin = User::query()->create([
+                'name' => $data['adminName'],
+                'email' => $data['adminEmail'],
+                'password' => $data['adminPassword'],
+                'role' => 'admin',
+                'shop_id' => $shop->id,
+                'active' => true,
+            ]);
+
+            return ['shop' => $shop, 'admin' => $admin];
+        });
+
+        ActivityLogger::record('super_admin_created_shop', $request->user(), 'shop', $result['shop']->id, [
+            'slug' => $result['shop']->slug,
+            'plan' => $result['shop']->plan,
+            'adminEmail' => $result['admin']->email,
+        ], $request, (int) $result['shop']->id);
+
+        return response()->json([
+            'shop' => $result['shop']->toApiArray(true),
+            'admin' => app(AuthController::class)->userData($result['admin']),
+        ], 201);
+    }
+
+    public function updateShop(Request $request, Shop $shop): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'slug' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/', Rule::unique('shops', 'slug')->ignore($shop->id)],
+            'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'plan' => ['sometimes', 'required', Rule::in([Shop::PLAN_STARTER, Shop::PLAN_PRO])],
+            'status' => ['sometimes', 'required', Rule::in([Shop::STATUS_ACTIVE, Shop::STATUS_SUSPENDED, Shop::STATUS_EXPIRED])],
+            'expiresAt' => ['nullable', 'date'],
+            'telegramChatId' => ['nullable', 'string', 'max:80'],
+            'telegramDailyEnabled' => ['sometimes', 'boolean'],
+            'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            'khqrConfig' => ['nullable', 'array'],
+        ]);
+
+        $updates = [];
+        $map = [
+            'name' => 'name',
+            'slug' => 'slug',
+            'logoUrl' => 'logo_url',
+            'plan' => 'plan',
+            'status' => 'status',
+            'expiresAt' => 'expires_at',
+            'telegramChatId' => 'telegram_chat_id',
+            'telegramDailyEnabled' => 'telegram_daily_enabled',
+            'taxRate' => 'tax_rate',
+            'exchangeRate' => 'exchange_rate',
+            'khqrConfig' => 'khqr_config',
+        ];
+
+        foreach ($map as $inputKey => $column) {
+            if (array_key_exists($inputKey, $data)) {
+                $updates[$column] = $data[$inputKey];
+            }
+        }
+
+        $shop->update($updates);
+
+        // If suspended or expired, immediately revoke shop users' tokens.
+        if (isset($updates['status']) && $updates['status'] !== Shop::STATUS_ACTIVE) {
+            $userIds = User::query()->where('shop_id', $shop->id)->pluck('id');
+            if ($userIds->isNotEmpty()) {
+                DB::table('personal_access_tokens')
+                    ->where('tokenable_type', User::class)
+                    ->whereIn('tokenable_id', $userIds)
+                    ->delete();
+            }
+        }
+
+        ActivityLogger::record('super_admin_updated_shop', $request->user(), 'shop', $shop->id, [
+            'changed' => array_keys($updates),
+            'plan' => $shop->plan,
+            'status' => $shop->status,
+        ], $request, (int) $shop->id);
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+    }
+
+    public function deleteShop(Request $request, Shop $shop): JsonResponse
+    {
+        // Soft-disable / suspend safely rather than wiping historical orders accidentally.
+        $shop->update(['status' => Shop::STATUS_SUSPENDED]);
+        $userIds = User::query()->where('shop_id', $shop->id)->pluck('id');
+        if ($userIds->isNotEmpty()) {
+            DB::table('personal_access_tokens')
+                ->where('tokenable_type', User::class)
+                ->whereIn('tokenable_id', $userIds)
+                ->delete();
+        }
+
+        ActivityLogger::record('super_admin_suspended_shop', $request->user(), 'shop', $shop->id, [
+            'slug' => $shop->slug,
+        ], $request, (int) $shop->id);
+
+        return response()->json(['message' => 'Shop suspended and active staff sessions revoked.', 'shop' => $shop->refresh()->toApiArray(true)]);
+    }
+
+    public function testTelegramReport(Request $request, Shop $shop, TelegramDailyReportService $service): JsonResponse
+    {
+        $log = $service->sendForShop($shop);
+
+        ActivityLogger::record('super_admin_test_telegram', $request->user(), 'shop', $shop->id, [
+            'status' => $log->status,
+            'error' => $log->error,
+        ], $request, (int) $shop->id);
+
+        $statusCode = $log->status === 'sent' ? 200 : 422;
+
+        return response()->json([
+            'status' => $log->status,
+            'error' => $log->error,
+            'sentAt' => $log->sent_at?->toISOString(),
+            'summary' => $log->payload_summary,
+        ], $statusCode);
+    }
+
+    public function telegramLogs(Request $request): JsonResponse
+    {
+        $shopId = $request->query('shopId');
+
+        $logs = TelegramReportLog::query()
+            ->with('shop:id,name,slug')
+            ->when(is_numeric($shopId), fn ($q) => $q->where('shop_id', (int) $shopId))
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (TelegramReportLog $log): array => [
+                'id' => $log->id,
+                'shopId' => $log->shop_id,
+                'shopName' => $log->shop?->name,
+                'shopSlug' => $log->shop?->slug,
+                'reportDate' => $log->report_date?->toDateString(),
+                'status' => $log->status,
+                'error' => $log->error,
+                'summary' => $log->payload_summary,
+                'sentAt' => $log->sent_at?->toISOString(),
+            ]);
+
+        return response()->json(['data' => $logs]);
+    }
+
+    public function auditLogs(Request $request): JsonResponse
+    {
+        $shopId = $request->query('shopId');
+        $logs = ActivityLog::query()
+            ->with(['actor:id,name,email,role', 'shop:id,name,slug'])
+            ->when(is_numeric($shopId), fn ($q) => $q->where('shop_id', (int) $shopId))
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (ActivityLog $log): array => [
+                'id' => $log->id,
+                'shopId' => $log->shop_id,
+                'shopName' => $log->shop?->name,
+                'action' => $log->action,
+                'role' => $log->role,
+                'actorName' => $log->actor?->name,
+                'actorEmail' => $log->actor?->email,
+                'targetType' => $log->target_type,
+                'targetId' => $log->target_id,
+                'metadata' => $log->metadata,
+                'ipAddress' => $log->ip_address,
+                'createdAt' => $log->created_at?->toISOString(),
+            ]);
+
+        return response()->json(['data' => $logs]);
+    }
+
+    public function getSettings(): JsonResponse
+    {
+        return response()->json([
+            'platformName' => DB::table('settings')->where('key', 'platformName')->value('value') ?? 'Goodday SaaS POS',
+            'supportContact' => DB::table('settings')->where('key', 'supportContact')->value('value') ?? '',
+            'defaultTrialDays' => (int) (DB::table('settings')->where('key', 'defaultTrialDays')->value('value') ?? 30),
+            'telegramConfigured' => filled(env('TELEGRAM_BOT_TOKEN')),
+        ]);
+    }
+
+    public function saveSettings(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'platformName' => ['nullable', 'string', 'max:120'],
+            'supportContact' => ['nullable', 'string', 'max:180'],
+            'defaultTrialDays' => ['nullable', 'integer', 'min:1', 'max:365'],
+        ]);
+
+        foreach (['platformName', 'supportContact', 'defaultTrialDays'] as $key) {
+            if (array_key_exists($key, $data)) {
+                DB::table('settings')->updateOrInsert(
+                    ['key' => $key],
+                    ['value' => (string) ($data[$key] ?? ''), 'updated_at' => now(), 'created_at' => now()],
+                );
+            }
+        }
+
+        ActivityLogger::record('super_admin_updated_settings', $request->user(), 'platform', null, [
+            'keys' => array_keys($data),
+        ], $request);
+
+        return $this->getSettings();
+    }
+}

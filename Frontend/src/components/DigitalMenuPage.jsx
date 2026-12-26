@@ -77,7 +77,7 @@ export default function DigitalMenuPage({ app }) {
                 <ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} />
                 <button
                     type="button"
-                    className={`customer-cart-button${cartCount > 0 ? ' has-items' : ''}`}
+                    className={`customer-cart-button customer-cart-header-btn${cartCount > 0 ? ' has-items' : ''}`}
                     onClick={() => setCartOpen(true)}
                     aria-label={`${tUI('Your order')} (${cartCount})`}
                     title={tUI('Your order')}
@@ -225,6 +225,18 @@ export default function DigitalMenuPage({ app }) {
                 </div>
             )}
         </section>
+
+        <button
+            type="button"
+            className={`customer-mobile-cart-bar no-print${cartCount > 0 ? ' has-items' : ' is-empty'}`}
+            onClick={() => setCartOpen(true)}
+            aria-label={`${tUI('Your order')}, ${cartCount} ${tUI('items')}`}
+        >
+            <ShoppingBag size={19} strokeWidth={2} aria-hidden="true" />
+            <span className="customer-mobile-cart-label">{tUI('Cart')}</span>
+            <span className="customer-mobile-cart-count">{cartCount}</span>
+            <strong className="customer-mobile-cart-total">{money(total)}</strong>
+        </button>
 
         <footer className="customer-order-footer no-print">Goodday Cafe <span>·</span> {tUI('Made with care')}</footer>
     </main>;

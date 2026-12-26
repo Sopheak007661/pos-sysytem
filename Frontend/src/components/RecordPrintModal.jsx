@@ -145,16 +145,79 @@ function buildRecordSummary(type, record, tUI, money, locale) {
 }
 
 function OrderSummaryTable({ orders, tUI, money }) {
-    return <div className="table-scroll"><table className="data-table record-order-summary-table"><thead><tr><th>{tUI('INVOICE')}</th><th>{tUI('PRODUCT')}</th><th>{tUI('QUANTITY')}</th><th>{tUI('Unit price')}</th><th>{tUI('Line total')}</th><th>{tUI('Tax')}</th><th>{tUI('Total')}</th></tr></thead><tbody>
-        {orders.flatMap(order => {
-            const items = order.items?.length ? order.items : [{ name: '—', quantity: 0, price: 0 }];
-            return items.map((item, index) => <tr key={`${order.id}-${index}`}>
-                {index === 0 && <td rowSpan={items.length} className="invoice-number">{order.invoice}</td>}
-                <td>{tUI(item.name)}</td><td>{item.quantity}</td><td>{money(item.price)}</td><td>{money(item.price * item.quantity)}</td>
-                {index === 0 && <><td rowSpan={items.length}>{money(order.tax)}</td><td rowSpan={items.length} className="table-price">{money(order.total)}</td></>}
-            </tr>);
-        })}
-    </tbody></table></div>;
+    return <div className="record-order-summary-responsive">
+        <div className="table-scroll record-order-table-wrap">
+            <table className="data-table record-order-summary-table">
+                <colgroup>
+                    <col className="col-w-invoice" />
+                    <col className="col-w-product" />
+                    <col className="col-w-qty" />
+                    <col className="col-w-unit" />
+                    <col className="col-w-line" />
+                    <col className="col-w-tax" />
+                    <col className="col-w-total" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th className="col-invoice">{tUI('INVOICE')}</th>
+                        <th className="col-product">{tUI('PRODUCT')}</th>
+                        <th className="col-qty">{tUI('QUANTITY')}</th>
+                        <th className="col-num">{tUI('Unit price')}</th>
+                        <th className="col-num">{tUI('Line total')}</th>
+                        <th className="col-num">{tUI('Tax')}</th>
+                        <th className="col-num">{tUI('Total')}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {orders.flatMap((order, orderIndex) => {
+                        const items = order.items?.length ? order.items : [{ name: '—', quantity: 0, price: 0 }];
+                        const stripeClass = orderIndex % 2 === 1 ? ' is-striped' : '';
+                        return items.map((item, index) => {
+                            const isFirst = index === 0;
+                            const isLast = index === items.length - 1;
+                            const rowClass = [
+                                stripeClass.trim(),
+                                isFirst ? 'order-group-start' : 'order-group-inner',
+                                isLast ? 'order-group-end' : ''
+                            ].filter(Boolean).join(' ');
+                            return <tr key={`${order.id}-${index}`} className={rowClass}>
+                                {isFirst && <td rowSpan={items.length} className="invoice-number col-invoice">{order.invoice}</td>}
+                                <td className="col-product">{tUI(item.name)}</td>
+                                <td className="col-qty">{item.quantity}</td>
+                                <td className="col-num">{money(item.price)}</td>
+                                <td className="col-num">{money(item.price * item.quantity)}</td>
+                                {isFirst && <>
+                                    <td rowSpan={items.length} className="col-num">{money(order.tax)}</td>
+                                    <td rowSpan={items.length} className="table-price col-num">{money(order.total)}</td>
+                                </>}
+                            </tr>;
+                        });
+                    })}
+                </tbody>
+            </table>
+        </div>
+        <div className="record-order-mobile-list" aria-label={tUI('Order items')}>
+            {orders.map(order => {
+                const items = order.items?.length ? order.items : [{ name: '—', quantity: 0, price: 0 }];
+                return <article className="record-order-mobile-card" key={order.id ?? order.invoice}>
+                    <div className="record-order-mobile-head">
+                        <strong className="invoice-number">{order.invoice}</strong>
+                        <strong className="table-price">{money(order.total)}</strong>
+                    </div>
+                    <ul className="record-order-mobile-items">
+                        {items.map((item, index) => <li key={`${order.id}-m-${index}`}>
+                            <span className="record-order-mobile-name">{item.quantity} × {tUI(item.name)}</span>
+                            <span className="record-order-mobile-price">{money(item.price * item.quantity)}</span>
+                        </li>)}
+                    </ul>
+                    <div className="record-order-mobile-foot">
+                        <span>{tUI('Tax')}: <strong>{money(order.tax)}</strong></span>
+                        <span>{tUI('Total')}: <strong>{money(order.total)}</strong></span>
+                    </div>
+                </article>;
+            })}
+        </div>
+    </div>;
 }
 
 export default function RecordPrintModal({ recordToPrint, tUI, money, language, onClose }) {
@@ -219,7 +282,7 @@ export default function RecordPrintModal({ recordToPrint, tUI, money, language, 
                 </div>
                 <button className="icon-button no-print" onClick={onClose} aria-label={tUI('Close')}>×</button>
             </div>
-            {summary && type === 'order' && !isInlineOrderHeader && <div className="record-order-summary-totals">{summaryHeader?.date && <p className="record-print-page-meta">{tUI('REPORT DATE')}: {new Date(summaryHeader.date + 'T12:00:00').toLocaleDateString(locale)}</p>}<div><span>{tUI('Products sold')}</span><strong>{orderSummary.productsSold ?? 0}</strong></div><div><span>{tUI('Subtotal')}</span><strong>{money(orderSummary.productSubtotal ?? 0)}</strong></div><div><span>{tUI('Tax')}</span><strong>{money(orderSummary.tax ?? 0)}</strong></div><div><span>{tUI('Total')}</span><strong>{money(orderSummary.totalSales ?? 0)}</strong></div><div><span>{tUI('Cash')}</span><strong>{money(orderSummary.cashSales ?? 0)}</strong></div><div><span>{tUI('QR payment')}</span><strong>{money(orderSummary.qrSales ?? 0)}</strong></div><div><span>{tUI('Card')}</span><strong>{money(orderSummary.cardSales ?? 0)}</strong></div><div><span>{tUI('Discount')}</span><strong>{money(orderSummary.discounts ?? 0)}</strong></div></div>}
+            {summary && type === 'order' && !isInlineOrderHeader && <div className="record-order-summary-totals">{summaryHeader?.date && <p className="record-print-page-meta">{tUI('REPORT DATE')}: {/^\d{4}-\d{2}-\d{2}$/.test(summaryHeader.date) ? new Date(summaryHeader.date + 'T12:00:00').toLocaleDateString(locale) : summaryHeader.date}</p>}<div><span>{tUI('Products sold')}</span><strong>{orderSummary.productsSold ?? 0}</strong></div><div><span>{tUI('Subtotal')}</span><strong>{money(orderSummary.productSubtotal ?? 0)}</strong></div><div><span>{tUI('Tax')}</span><strong>{money(orderSummary.tax ?? 0)}</strong></div><div><span>{tUI('Total')}</span><strong>{money(orderSummary.totalSales ?? 0)}</strong></div><div><span>{tUI('Cash')}</span><strong>{money(orderSummary.cashSales ?? 0)}</strong></div><div><span>{tUI('QR payment')}</span><strong>{money(orderSummary.qrSales ?? 0)}</strong></div><div><span>{tUI('Card')}</span><strong>{money(orderSummary.cardSales ?? 0)}</strong></div><div><span>{tUI('Discount')}</span><strong>{money(orderSummary.discounts ?? 0)}</strong></div></div>}
             {summary && type === 'order' ? <section className="record-order-summary-table-section"><h3>{tUI('Order items')}</h3><OrderSummaryTable orders={records} tUI={tUI} money={money} /></section> : entries.map((entry, index) => <article className="record-print-entry" key={entry.record.id ?? index}>
                 {isPagePrint && <h3 className="record-print-entry-title">{entry.recordTitle}</h3>}
                 {summary ? <dl className="record-print-fields record-summary-fields">
