@@ -34,7 +34,7 @@ class OrderOtpService
         );
 
         if ($channel === Shop::OTP_TELEGRAM) {
-            $token = (string) (config('services.telegram.bot_token') ?: env('TELEGRAM_BOT_TOKEN', ''));
+            $token = app(TelegramMessenger::class)->botToken($shop) ?? '';
             $chatId = trim((string) ($shop->telegram_chat_id ?? ''));
             if ($token === '' || $chatId === '') {
                 throw new RuntimeException('Telegram OTP delivery is not configured for this shop.');

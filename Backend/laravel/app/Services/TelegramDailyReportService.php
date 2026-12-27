@@ -122,7 +122,31 @@ class TelegramDailyReportService
         $summary = $this->buildSummary($shop, $date);
         $message = $this->formatMessage($summary);
         $chatId = trim((string) $shop->telegram_chat_id);
-        $botToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+        $botToken = trim((string) ($shop->decryptedTelegramBotToken() ?? ''));
+        if ($botToken === '') {
+            $platformStored = DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value');
+            if (filled($platformStored)) {
+                try {
+                    $botToken = trim((string) \Illuminate\Support\Facades\Crypt::decryptString((string) $platformStored));
+                } catch (Throwable) {
+                    $botToken = '';
+                }
+            }
+        }
+        if ($botToken === '') {
+            $botToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+        }
+
+        if (! $shop->telegram_bot_enabled) {
+            return TelegramReportLog::query()->create([
+                'shop_id' => $shop->id,
+                'report_date' => $date,
+                'status' => 'failed',
+                'error' => 'Telegram bot has not been enabled by Super Admin for this shop.',
+                'payload_summary' => $summary,
+                'sent_at' => now(),
+            ]);
+        }
 
         if ($chatId === '') {
             return TelegramReportLog::query()->create([
@@ -140,7 +164,7 @@ class TelegramDailyReportService
                 'shop_id' => $shop->id,
                 'report_date' => $date,
                 'status' => 'failed',
-                'error' => 'TELEGRAM_BOT_TOKEN is not configured on the server.',
+                'error' => 'No Telegram bot token configured by Super Admin or server env.',
                 'payload_summary' => $summary,
                 'sent_at' => now(),
             ]);

@@ -1,14 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { Crown, ExternalLink, Save, Store } from 'lucide-react';
-import { api } from '../services/api';
+import React, { useEffect, useRef, useState } from 'react';
+import { Crown, ExternalLink, Image as ImageIcon, Save, ShieldCheck, Store, Trash2, Upload } from 'lucide-react';
+import { api, assetUrl } from '../services/api';
+import UserAvatar from './UserAvatar';
+
+function isValidImageInput(value) {
+    const trimmed = String(value || '').trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith('/storage/')) return true;
+    try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
 
 export default function AdminProfilePage({ app }) {
     const { currentUser, activeShop, profileSaved, onShopUpdated, onUpgradeClick, notify, tUI } = app;
-    const isPro = activeShop?.plan === 'pro' || currentUser?.role === 'super_admin';
+    const isSuperAdmin = currentUser?.role === 'super_admin';
+    const isPro = activeShop?.plan === 'pro' || isSuperAdmin;
 
     const [profile, setProfile] = useState({
         name: currentUser?.name || '',
         email: currentUser?.email || '',
+        profileImageUrl: currentUser?.profileImage || '',
         currentPassword: '',
         password: '',
         password_confirmation: ''
@@ -24,14 +39,39 @@ export default function AdminProfilePage({ app }) {
         telegramChatId: '',
         telegramDailyEnabled: false
     });
+    const [shopSnapshot, setShopSnapshot] = useState(activeShop || null);
     const [savingProfile, setSavingProfile] = useState(false);
+    const [savingProfilePhoto, setSavingProfilePhoto] = useState(false);
     const [savingShop, setSavingShop] = useState(false);
+    const [savingLogo, setSavingLogo] = useState(false);
+    const [photoPreview, setPhotoPreview] = useState('');
+    const [logoPreview, setLogoPreview] = useState('');
+    const [logoImgFailed, setLogoImgFailed] = useState(false);
+    const photoPreviewRef = useRef('');
+    const logoPreviewRef = useRef('');
+    const photoInputRef = useRef(null);
+    const logoInputRef = useRef(null);
+
+    useEffect(() => () => {
+        if (photoPreviewRef.current) URL.revokeObjectURL(photoPreviewRef.current);
+        if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
+    }, []);
+
+    useEffect(() => {
+        setProfile(prev => ({
+            ...prev,
+            name: currentUser?.name || prev.name,
+            email: currentUser?.email || prev.email,
+            profileImageUrl: currentUser?.profileImage || ''
+        }));
+    }, [currentUser?.id, currentUser?.profileImage]);
 
     useEffect(() => {
         api.get('/admin/shop')
             .then(res => {
                 const s = res?.shop;
                 if (!s) return;
+                setShopSnapshot(s);
                 setShopForm({
                     name: s.name || '',
                     logoUrl: s.logoUrl || '',
@@ -48,13 +88,119 @@ export default function AdminProfilePage({ app }) {
             .catch(() => {});
     }, []);
 
+    const effectiveLogoUrl = logoPreview || (isValidImageInput(shopForm.logoUrl) ? assetUrl(shopForm.logoUrl) : '');
+    useEffect(() => setLogoImgFailed(false), [effectiveLogoUrl]);
+
+    const effectiveProfileUrl = photoPreview || (isValidImageInput(profile.profileImageUrl) ? profile.profileImageUrl.trim() : currentUser?.profileImage);
+
+    function setLocalPhotoPreview(file) {
+        if (photoPreviewRef.current) URL.revokeObjectURL(photoPreviewRef.current);
+        photoPreviewRef.current = file ? URL.createObjectURL(file) : '';
+        setPhotoPreview(photoPreviewRef.current);
+    }
+
+    function setLocalLogoPreview(file) {
+        if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
+        logoPreviewRef.current = file ? URL.createObjectURL(file) : '';
+        setLogoPreview(logoPreviewRef.current);
+    }
+
+    async function handleUploadProfilePhoto(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setLocalPhotoPreview(file);
+        const formData = new FormData();
+        formData.append('profileImage', file);
+        setSavingProfilePhoto(true);
+        try {
+            const updated = await api.postForm('/profile/photo', formData);
+            profileSaved(updated);
+            setProfile(prev => ({ ...prev, profileImageUrl: updated?.profileImage || '' }));
+            setLocalPhotoPreview(null);
+            notify(tUI('Profile picture updated.'));
+        } catch (error) {
+            setLocalPhotoPreview(null);
+            notify(error.message || 'Could not upload photo.');
+        } finally {
+            setSavingProfilePhoto(false);
+            if (photoInputRef.current) photoInputRef.current.value = '';
+        }
+    }
+
+    async function handleRemoveProfilePhoto() {
+        setSavingProfilePhoto(true);
+        try {
+            const updated = await api.delete('/profile/photo');
+            profileSaved(updated);
+            setProfile(prev => ({ ...prev, profileImageUrl: '' }));
+            setLocalPhotoPreview(null);
+            notify(tUI('Profile picture removed.'));
+        } catch (error) {
+            notify(error.message || 'Could not remove photo.');
+        } finally {
+            setSavingProfilePhoto(false);
+        }
+    }
+
+    async function handleUploadShopLogo(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setLocalLogoPreview(file);
+        const formData = new FormData();
+        formData.append('logo', file);
+        setSavingLogo(true);
+        try {
+            const res = await api.postForm('/admin/shop/logo', formData);
+            const updatedShop = res?.shop;
+            if (updatedShop) {
+                setShopSnapshot(updatedShop);
+                setShopForm(prev => ({ ...prev, logoUrl: updatedShop.logoUrl || '' }));
+                onShopUpdated?.(updatedShop);
+            }
+            setLocalLogoPreview(null);
+            notify(tUI('Shop logo uploaded.'));
+        } catch (error) {
+            setLocalLogoPreview(null);
+            notify(error.message || 'Could not upload shop logo.');
+        } finally {
+            setSavingLogo(false);
+            if (logoInputRef.current) logoInputRef.current.value = '';
+        }
+    }
+
+    async function handleRemoveShopLogo() {
+        setSavingLogo(true);
+        try {
+            const res = await api.delete('/admin/shop/logo');
+            const updatedShop = res?.shop;
+            if (updatedShop) {
+                setShopSnapshot(updatedShop);
+                setShopForm(prev => ({ ...prev, logoUrl: '' }));
+                onShopUpdated?.(updatedShop);
+            } else {
+                setShopForm(prev => ({ ...prev, logoUrl: '' }));
+            }
+            setLocalLogoPreview(null);
+            notify(tUI('Shop logo removed.'));
+        } catch (error) {
+            notify(error.message || 'Could not remove shop logo.');
+        } finally {
+            setSavingLogo(false);
+        }
+    }
+
     async function saveProfile(event) {
         event.preventDefault();
+        if (!isValidImageInput(profile.profileImageUrl)) {
+            notify(tUI('Please enter a valid http(s):// or /storage/ image URL.'));
+            return;
+        }
         setSavingProfile(true);
         try {
             const payload = {
                 name: profile.name.trim(),
-                email: profile.email.trim().toLowerCase()
+                email: profile.email.trim().toLowerCase(),
+                profileImageUrl: profile.profileImageUrl.trim()
             };
             if (profile.password) {
                 payload.currentPassword = profile.currentPassword;
@@ -63,7 +209,13 @@ export default function AdminProfilePage({ app }) {
             }
             const updated = await api.put('/profile', payload);
             profileSaved(updated);
-            setProfile(prev => ({ ...prev, currentPassword: '', password: '', password_confirmation: '' }));
+            setProfile(prev => ({
+                ...prev,
+                profileImageUrl: updated?.profileImage || '',
+                currentPassword: '',
+                password: '',
+                password_confirmation: ''
+            }));
             notify(tUI('Profile updated.'));
         } catch (error) {
             notify(error.message || 'Could not update profile.');
@@ -74,6 +226,10 @@ export default function AdminProfilePage({ app }) {
 
     async function saveShop(event) {
         event.preventDefault();
+        if (!isValidImageInput(shopForm.logoUrl)) {
+            notify(tUI('Please enter a valid http(s):// or /storage/ image URL.'));
+            return;
+        }
         setSavingShop(true);
         try {
             const payload = {
@@ -85,12 +241,15 @@ export default function AdminProfilePage({ app }) {
                 requirePhoneOtp: Boolean(shopForm.requirePhoneOtp),
                 otpChannel: shopForm.requirePhoneOtp ? (shopForm.otpChannel || 'none') : (shopForm.otpChannel || 'none')
             };
-            if (isPro) {
+            if (isSuperAdmin) {
                 payload.telegramChatId = shopForm.telegramChatId.trim() || null;
                 payload.telegramDailyEnabled = Boolean(shopForm.telegramDailyEnabled);
             }
             const res = await api.put('/admin/shop', payload);
-            if (res?.shop) onShopUpdated?.(res.shop);
+            if (res?.shop) {
+                setShopSnapshot(res.shop);
+                onShopUpdated?.(res.shop);
+            }
             notify(tUI('Shop branding and settings saved.'));
         } catch (error) {
             notify(error.message || 'Could not update shop settings.');
@@ -98,6 +257,9 @@ export default function AdminProfilePage({ app }) {
             setSavingShop(false);
         }
     }
+
+    const botUsername = String(shopSnapshot?.telegramBotUsername || activeShop?.telegramBotUsername || '').replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '');
+    const botReady = Boolean(shopSnapshot?.telegramBotReady || activeShop?.telegramBotReady);
 
     return (
         <section className="saas-profile-page">
@@ -117,6 +279,44 @@ export default function AdminProfilePage({ app }) {
             <div className="saas-profile-grid">
                 <form className="panel-card saas-form-card" onSubmit={saveProfile}>
                     <h2>{tUI('Admin Account')}</h2>
+                    <div className="profile-photo-row">
+                        <UserAvatar
+                            user={{ ...currentUser, profileImage: effectiveProfileUrl }}
+                            className="profile-photo-avatar"
+                        />
+                        <div className="saas-media-meta">
+                            <strong>{tUI('Profile Photo')}</strong>
+                            <p className="profile-photo-hint">{tUI('Upload JPG, PNG, or WebP (max 2 MB) or paste an image link below.')}</p>
+                            <div className="profile-photo-controls">
+                                <label className="button button-outline button-small">
+                                    <Upload size={14} /> {tUI(savingProfilePhoto ? 'Saving...' : 'Upload Photo')}
+                                    <input
+                                        ref={photoInputRef}
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={handleUploadProfilePhoto}
+                                        disabled={savingProfilePhoto}
+                                        hidden
+                                    />
+                                </label>
+                                {(currentUser?.profileImage || profile.profileImageUrl) && (
+                                    <button type="button" className="button button-outline button-small" onClick={handleRemoveProfilePhoto} disabled={savingProfilePhoto}>
+                                        <Trash2 size={14} /> {tUI('Remove')}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                    <label className="field-label">
+                        {tUI('Photo URL (optional)')}
+                        <input
+                            className="text-field"
+                            type="text"
+                            value={profile.profileImageUrl}
+                            onChange={e => setProfile({ ...profile, profileImageUrl: e.target.value })}
+                            placeholder="https://... or /storage/..."
+                        />
+                    </label>
                     <label className="field-label">
                         {tUI('Full Name')}
                         <input className="text-field" value={profile.name} onChange={e => setProfile({ ...profile, name: e.target.value })} required />
@@ -151,13 +351,50 @@ export default function AdminProfilePage({ app }) {
                             {activeShop?.plan === 'pro' ? 'Pro' : 'Starter'}
                         </span>
                     </div>
+                    <div className="saas-logo-upload-row">
+                        <div className="saas-logo-preview">
+                            {effectiveLogoUrl && !logoImgFailed ? (
+                                <img src={effectiveLogoUrl} alt={shopForm.name || 'Shop logo'} onError={() => setLogoImgFailed(true)} />
+                            ) : (
+                                <ImageIcon size={22} strokeWidth={1.6} aria-hidden="true" />
+                            )}
+                        </div>
+                        <div className="saas-media-meta">
+                            <strong>{tUI('Shop Logo')}</strong>
+                            <p className="profile-photo-hint">{tUI('Upload JPG, PNG, or WebP (max 2 MB) or enter a Logo URL.')}</p>
+                            <div className="profile-photo-controls">
+                                <label className="button button-outline button-small">
+                                    <Upload size={14} /> {tUI(savingLogo ? 'Saving...' : 'Upload Logo')}
+                                    <input
+                                        ref={logoInputRef}
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={handleUploadShopLogo}
+                                        disabled={savingLogo}
+                                        hidden
+                                    />
+                                </label>
+                                {(shopSnapshot?.logoUrl || shopForm.logoUrl) && (
+                                    <button type="button" className="button button-outline button-small" onClick={handleRemoveShopLogo} disabled={savingLogo}>
+                                        <Trash2 size={14} /> {tUI('Remove Logo')}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
                     <label className="field-label">
                         {tUI('Shop Name')}
                         <input className="text-field" value={shopForm.name} onChange={e => setShopForm({ ...shopForm, name: e.target.value })} required />
                     </label>
                     <label className="field-label">
                         {tUI('Logo URL')}
-                        <input className="text-field" type="url" value={shopForm.logoUrl} onChange={e => setShopForm({ ...shopForm, logoUrl: e.target.value })} placeholder="https://..." />
+                        <input
+                            className="text-field"
+                            type="text"
+                            value={shopForm.logoUrl}
+                            onChange={e => setShopForm({ ...shopForm, logoUrl: e.target.value })}
+                            placeholder="https://... or /storage/..."
+                        />
                     </label>
                     <div className="form-grid">
                         <label className="field-label">
@@ -212,8 +449,11 @@ export default function AdminProfilePage({ app }) {
                         <div className="saas-card-head">
                             <Crown size={16} />
                             <strong>{tUI('Telegram Daily Report (22:00 ICT)')}</strong>
+                            <span className={`saas-status-badge is-${botReady ? 'active' : 'neutral'}`}>
+                                {tUI(botReady ? 'Bot Ready' : 'Waiting for Super Admin')}
+                            </span>
                         </div>
-                        {isPro ? (
+                        {isSuperAdmin ? (
                             <>
                                 <label className="field-label">
                                     {tUI('Telegram Chat ID')}
@@ -225,11 +465,32 @@ export default function AdminProfilePage({ app }) {
                                 </label>
                             </>
                         ) : (
-                            <div className="saas-locked-notice">
-                                <span>{tUI('Upgrade to Pro to enable automated Telegram daily sales reports.')}</span>
-                                <button type="button" className="button button-outline button-small" onClick={() => onUpgradeClick?.({ message: 'Automated Telegram daily reports require the Pro plan.' })}>
-                                    {tUI('See Pro Features')}
-                                </button>
+                            <div className="saas-bot-status">
+                                <p className="muted-copy icon-text-inline">
+                                    <ShieldCheck size={15} aria-hidden="true" />
+                                    <span>{tUI('Managed by Super Admin. Shop admins cannot change bot settings.')}</span>
+                                </p>
+                                {botReady ? (
+                                    <div className="saas-bot-ready-row">
+                                        {botUsername && (
+                                            <a href={`https://t.me/${botUsername}`} target="_blank" rel="noreferrer" className="saas-slug-link">
+                                                @{botUsername} <ExternalLink size={12} />
+                                            </a>
+                                        )}
+                                        <span className={`saas-tg-pill${shopForm.telegramDailyEnabled ? ' is-on' : ''}`}>
+                                            {tUI('Daily Report')}: {shopForm.telegramDailyEnabled ? tUI('On') : tUI('Off')}
+                                        </span>
+                                    </div>
+                                ) : !isPro ? (
+                                    <div className="saas-locked-notice">
+                                        <span>{tUI('Upgrade to Pro to enable automated Telegram daily sales reports.')}</span>
+                                        <button type="button" className="button button-outline button-small" onClick={() => onUpgradeClick?.({ message: 'Automated Telegram daily reports require the Pro plan.' })}>
+                                            {tUI('See Pro Features')}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <p className="muted-copy">{tUI('Your Telegram bot is waiting for Super Admin activation.')}</p>
+                                )}
                             </div>
                         )}
                     </div>

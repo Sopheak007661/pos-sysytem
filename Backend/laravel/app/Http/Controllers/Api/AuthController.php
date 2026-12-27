@@ -121,6 +121,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+            'profileImageUrl' => ['nullable', 'string', 'max:500'],
             'currentPassword' => ['nullable', 'string', 'required_with:password'],
             'password' => ['nullable', 'string', 'min:6', 'confirmed'],
         ]);
@@ -137,7 +138,31 @@ class AuthController extends Controller
             $passwordChanged = true;
         }
 
-        $user->fill(['name' => $data['name'], 'email' => $data['email']]);
+        $attributes = ['name' => $data['name'], 'email' => $data['email']];
+        if (array_key_exists('profileImageUrl', $data)) {
+            $rawUrl = trim((string) ($data['profileImageUrl'] ?? ''));
+            if ($rawUrl === '') {
+                $oldPath = $user->profile_image;
+                $attributes['profile_image'] = null;
+                if ($oldPath && ! preg_match('#^https?://#i', $oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            } elseif (preg_match('#^https?://#i', $rawUrl) && filter_var($rawUrl, FILTER_VALIDATE_URL)) {
+                $oldPath = $user->profile_image;
+                $attributes['profile_image'] = $rawUrl;
+                if ($oldPath && $oldPath !== $rawUrl && ! preg_match('#^https?://#i', $oldPath)) {
+                    Storage::disk('public')->delete($oldPath);
+                }
+            } elseif (str_starts_with($rawUrl, '/storage/')) {
+                $attributes['profile_image'] = ltrim(substr($rawUrl, strlen('/storage/')), '/');
+            } else {
+                throw ValidationException::withMessages([
+                    'profileImageUrl' => ['Profile image link must start with http:// or https://.'],
+                ]);
+            }
+        }
+
+        $user->fill($attributes);
         $user->save();
 
         if ($passwordChanged) {
@@ -165,7 +190,7 @@ class AuthController extends Controller
         $user->profile_image = $path;
         $user->save();
 
-        if ($oldPath && $oldPath !== $path && ! Storage::disk('public')->delete($oldPath)) {
+        if ($oldPath && $oldPath !== $path && ! preg_match('#^https?://#i', $oldPath) && ! Storage::disk('public')->delete($oldPath)) {
             Log::warning('Unable to delete the previous profile picture.', ['user_id' => $user->id, 'path' => $oldPath]);
         }
 
@@ -179,7 +204,7 @@ class AuthController extends Controller
         $user->profile_image = null;
         $user->save();
 
-        if ($oldPath && ! Storage::disk('public')->delete($oldPath)) {
+        if ($oldPath && ! preg_match('#^https?://#i', $oldPath) && ! Storage::disk('public')->delete($oldPath)) {
             Log::warning('Unable to delete a removed profile picture.', ['user_id' => $user->id, 'path' => $oldPath]);
         }
 
@@ -224,6 +249,12 @@ class AuthController extends Controller
 
     public function userData(User $user): array
     {
+        $profileImage = $user->profile_image
+            ? (preg_match('#^https?://#i', $user->profile_image)
+                ? $user->profile_image
+                : '/storage/'.ltrim($user->profile_image, '/'))
+            : null;
+
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -231,7 +262,7 @@ class AuthController extends Controller
             'role' => $user->role,
             'shopId' => $user->shop_id,
             'active' => (bool) $user->active,
-            'profileImage' => $user->profile_image ? '/storage/'.ltrim($user->profile_image, '/') : null,
+            'profileImage' => $profileImage,
         ];
     }
 

@@ -14,6 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'status',
     'expires_at',
     'telegram_chat_id',
+    'telegram_bot_token',
+    'telegram_bot_username',
+    'telegram_bot_id',
+    'telegram_bot_enabled',
     'telegram_daily_enabled',
     'allow_online_order',
     'require_phone_otp',
@@ -40,10 +44,16 @@ class Shop extends Model
 
     public const OTP_TELEGRAM = 'telegram';
 
+    /** @var list<string> */
+    protected $hidden = [
+        'telegram_bot_token',
+    ];
+
     protected function casts(): array
     {
         return [
             'expires_at' => 'datetime',
+            'telegram_bot_enabled' => 'boolean',
             'telegram_daily_enabled' => 'boolean',
             'allow_online_order' => 'boolean',
             'require_phone_otp' => 'boolean',
@@ -51,6 +61,44 @@ class Shop extends Model
             'tax_rate' => 'float',
             'exchange_rate' => 'float',
         ];
+    }
+
+    public function decryptedTelegramBotToken(): ?string
+    {
+        $stored = $this->telegram_bot_token;
+        if (blank($stored)) {
+            return null;
+        }
+
+        try {
+            $token = \Illuminate\Support\Facades\Crypt::decryptString((string) $stored);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $trimmed = trim((string) $token);
+
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    public function hasTelegramBotToken(): bool
+    {
+        return filled($this->telegram_bot_token);
+    }
+
+    public function isTelegramBotReady(): bool
+    {
+        if (! $this->telegram_bot_enabled) {
+            return false;
+        }
+
+        if ($this->hasTelegramBotToken()) {
+            return true;
+        }
+
+        $platformToken = \Illuminate\Support\Facades\DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value');
+
+        return filled($platformToken) || filled(env('TELEGRAM_BOT_TOKEN'));
     }
 
     public function isExpired(): bool
@@ -114,6 +162,9 @@ class Shop extends Model
             'allowOnlineOrder' => (bool) $this->allow_online_order,
             'requirePhoneOtp' => (bool) $this->require_phone_otp,
             'otpChannel' => $this->otp_channel ?: self::OTP_NONE,
+            'telegramBotEnabled' => (bool) $this->telegram_bot_enabled,
+            'telegramBotReady' => $this->isTelegramBotReady(),
+            'telegramBotUsername' => $this->telegram_bot_username ?: null,
         ];
     }
 
@@ -129,6 +180,7 @@ class Shop extends Model
             'require_phone_otp' => (bool) $this->require_phone_otp,
             'otp_channel' => $this->otp_channel ?: self::OTP_NONE,
             'hasTelegramChatId' => filled($this->telegram_chat_id),
+            'hasTelegramBotToken' => $this->hasTelegramBotToken(),
             'hasKhqrConfig' => ! empty($this->khqr_config),
             'permissions' => $this->permissions(),
             'createdAt' => $this->created_at?->toISOString(),
@@ -138,6 +190,8 @@ class Shop extends Model
         if ($includeSecrets) {
             $data['telegram_chat_id'] = $this->telegram_chat_id;
             $data['telegramChatId'] = $this->telegram_chat_id;
+            $data['telegramBotId'] = $this->telegram_bot_id ?: null;
+            $data['telegram_bot_id'] = $this->telegram_bot_id ?: null;
             $data['khqr_config'] = $this->khqr_config;
             $data['khqrConfig'] = $this->khqr_config;
         }

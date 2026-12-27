@@ -59,17 +59,19 @@ class LoyaltyRuleController extends Controller
     public function settings(Request $request, TelegramMessenger $telegram): JsonResponse
     {
         $this->managerOnly($request);
+        $shop = app(\App\Support\ShopContext::class)->resolveEffectiveShop();
 
         return response()->json([
-            'botConfigured' => $telegram->isConfigured(),
-            'usingDedicatedBot' => filled(DB::table('settings')->where('key', 'loyalty_bot_token')->value('value')),
-            'botUsername' => (string) (DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? ''),
+            'botConfigured' => $telegram->isConfigured($shop),
+            'managedBySuperAdmin' => true,
+            'usingDedicatedBot' => (bool) ($shop?->hasTelegramBotToken() ?? false),
+            'botUsername' => (string) ($shop?->telegram_bot_username ?: (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? '')),
         ]);
     }
 
     public function saveSettings(Request $request, TelegramMessenger $telegram): JsonResponse
     {
-        $this->managerOnly($request);
+        abort_unless($request->user()?->role === 'super_admin', 403, 'Telegram bot settings are managed by Super Admin.');
         $data = $request->validate(['botToken' => ['nullable', 'string', 'max:200']]);
         if (filled($data['botToken'] ?? null)) {
             DB::table('settings')->updateOrInsert(
@@ -80,8 +82,9 @@ class LoyaltyRuleController extends Controller
 
         return response()->json([
             'botConfigured' => $telegram->isConfigured(),
+            'managedBySuperAdmin' => true,
             'usingDedicatedBot' => filled(DB::table('settings')->where('key', 'loyalty_bot_token')->value('value')),
-            'botUsername' => (string) (DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? ''),
+            'botUsername' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? ''),
         ]);
     }
 

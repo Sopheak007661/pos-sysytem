@@ -69,9 +69,14 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::get('/shops', [SuperAdminController::class, 'indexShops']);
         Route::post('/shops', [SuperAdminController::class, 'storeShop']);
         Route::put('/shops/{shop}', [SuperAdminController::class, 'updateShop']);
+        Route::post('/shops/{shop}/logo', [SuperAdminController::class, 'uploadShopLogo']);
+        Route::delete('/shops/{shop}/logo', [SuperAdminController::class, 'deleteShopLogo']);
         Route::delete('/shops/{shop}', [SuperAdminController::class, 'deleteShop']);
         Route::post('/shops/{shop}/clear-logins', [SuperAdminController::class, 'clearShopLogins']);
         Route::post('/clear-all-logins', [SuperAdminController::class, 'clearAllLogins']);
+        Route::get('/bots', [SuperAdminController::class, 'indexBots']);
+        Route::put('/shops/{shop}/bot', [SuperAdminController::class, 'saveShopBot']);
+        Route::post('/shops/{shop}/bot/verify', [SuperAdminController::class, 'verifyShopBot']);
         Route::post('/shops/{shop}/test-telegram', [SuperAdminController::class, 'testTelegramReport']);
         Route::get('/telegram-logs', [SuperAdminController::class, 'telegramLogs']);
         Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
@@ -83,6 +88,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
     Route::middleware('role:admin,super_admin')->group(function () {
         Route::get('/admin/shop', [PosController::class, 'getAdminShop']);
         Route::put('/admin/shop', [PosController::class, 'updateAdminShop']);
+        Route::post('/admin/shop/logo', [PosController::class, 'uploadAdminShopLogo']);
+        Route::delete('/admin/shop/logo', [PosController::class, 'deleteAdminShopLogo']);
         Route::get('/admin/system-health', [SystemHealthController::class, 'snapshot']);
         Route::get('/admin/system-health/report', [SystemHealthController::class, 'report']);
         Route::put('/admin/system-health/bot', [SystemHealthController::class, 'saveBot']);

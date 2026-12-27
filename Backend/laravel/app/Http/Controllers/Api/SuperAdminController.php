@@ -14,7 +14,10 @@ use App\Support\CafeTime;
 use App\Support\ShopContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -127,11 +130,15 @@ class SuperAdminController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'slug' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/', 'unique:shops,slug'],
-            'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'logoUrl' => ['nullable', 'string', 'max:500'],
             'plan' => ['required', Rule::in([Shop::PLAN_STARTER, Shop::PLAN_PRO])],
             'status' => ['sometimes', Rule::in([Shop::STATUS_ACTIVE, Shop::STATUS_SUSPENDED, Shop::STATUS_EXPIRED])],
             'expiresAt' => ['nullable', 'date'],
             'telegramChatId' => ['nullable', 'string', 'max:80'],
+            'telegramBotToken' => ['nullable', 'string', 'max:255'],
+            'telegramBotUsername' => ['nullable', 'string', 'max:64'],
+            'telegramBotId' => ['nullable', 'string', 'max:64'],
+            'telegramBotEnabled' => ['sometimes', 'boolean'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
             'requirePhoneOtp' => ['sometimes', 'boolean'],
@@ -165,14 +172,22 @@ class SuperAdminController extends Controller
         }
 
         $result = DB::transaction(function () use ($data, $slug): array {
+            $rawLogo = trim((string) ($data['logoUrl'] ?? ''));
+            $safeLogo = ($rawLogo !== '' && (str_starts_with($rawLogo, '/storage/') || (preg_match('#^https?://#i', $rawLogo) && filter_var($rawLogo, FILTER_VALIDATE_URL)))) ? $rawLogo : null;
+            $botToken = trim((string) ($data['telegramBotToken'] ?? ''));
+            $botUsername = ltrim(trim((string) ($data['telegramBotUsername'] ?? '')), '@');
             $shop = Shop::query()->create([
                 'slug' => $slug,
                 'name' => $data['name'],
-                'logo_url' => $data['logoUrl'] ?? null,
+                'logo_url' => $safeLogo,
                 'plan' => $data['plan'],
                 'status' => $data['status'] ?? Shop::STATUS_ACTIVE,
                 'expires_at' => $data['expiresAt'] ?? null,
                 'telegram_chat_id' => $data['telegramChatId'] ?? null,
+                'telegram_bot_token' => $botToken !== '' ? Crypt::encryptString($botToken) : null,
+                'telegram_bot_username' => $botUsername !== '' ? $botUsername : null,
+                'telegram_bot_id' => filled($data['telegramBotId'] ?? null) ? trim((string) $data['telegramBotId']) : null,
+                'telegram_bot_enabled' => (bool) ($data['telegramBotEnabled'] ?? false),
                 'telegram_daily_enabled' => (bool) ($data['telegramDailyEnabled'] ?? false),
                 'allow_online_order' => (bool) ($data['allowOnlineOrder'] ?? false),
                 'require_phone_otp' => (bool) ($data['requirePhoneOtp'] ?? false),
@@ -227,11 +242,16 @@ class SuperAdminController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'slug' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/', Rule::unique('shops', 'slug')->ignore($shop->id)],
-            'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'logoUrl' => ['nullable', 'string', 'max:500'],
             'plan' => ['sometimes', 'required', Rule::in([Shop::PLAN_STARTER, Shop::PLAN_PRO])],
             'status' => ['sometimes', 'required', Rule::in([Shop::STATUS_ACTIVE, Shop::STATUS_SUSPENDED, Shop::STATUS_EXPIRED])],
             'expiresAt' => ['nullable', 'date'],
             'telegramChatId' => ['nullable', 'string', 'max:80'],
+            'telegramBotToken' => ['nullable', 'string', 'max:255'],
+            'clearTelegramBotToken' => ['sometimes', 'boolean'],
+            'telegramBotUsername' => ['nullable', 'string', 'max:64'],
+            'telegramBotId' => ['nullable', 'string', 'max:64'],
+            'telegramBotEnabled' => ['sometimes', 'boolean'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
             'requirePhoneOtp' => ['sometimes', 'boolean'],
@@ -301,11 +321,11 @@ class SuperAdminController extends Controller
         $map = [
             'name' => 'name',
             'slug' => 'slug',
-            'logoUrl' => 'logo_url',
             'plan' => 'plan',
             'status' => 'status',
             'expiresAt' => 'expires_at',
             'telegramChatId' => 'telegram_chat_id',
+            'telegramBotEnabled' => 'telegram_bot_enabled',
             'telegramDailyEnabled' => 'telegram_daily_enabled',
             'allowOnlineOrder' => 'allow_online_order',
             'requirePhoneOtp' => 'require_phone_otp',
@@ -319,6 +339,29 @@ class SuperAdminController extends Controller
             if (array_key_exists($inputKey, $data)) {
                 $updates[$column] = $data[$inputKey];
             }
+        }
+        if (array_key_exists('logoUrl', $data)) {
+            $rawLogo = trim((string) ($data['logoUrl'] ?? ''));
+            if ($rawLogo === '') {
+                $updates['logo_url'] = null;
+            } elseif (str_starts_with($rawLogo, '/storage/') || (preg_match('#^https?://#i', $rawLogo) && filter_var($rawLogo, FILTER_VALIDATE_URL))) {
+                $updates['logo_url'] = $rawLogo;
+            } else {
+                return response()->json(['message' => 'Logo URL must start with http:// or https://.'], 422);
+            }
+        }
+        if (array_key_exists('telegramBotUsername', $data)) {
+            $cleanedUser = ltrim(trim((string) ($data['telegramBotUsername'] ?? '')), '@');
+            $updates['telegram_bot_username'] = $cleanedUser !== '' ? $cleanedUser : null;
+        }
+        if (array_key_exists('telegramBotId', $data)) {
+            $cleanedId = trim((string) ($data['telegramBotId'] ?? ''));
+            $updates['telegram_bot_id'] = $cleanedId !== '' ? $cleanedId : null;
+        }
+        if ((bool) ($data['clearTelegramBotToken'] ?? false)) {
+            $updates['telegram_bot_token'] = null;
+        } elseif (filled($data['telegramBotToken'] ?? null)) {
+            $updates['telegram_bot_token'] = Crypt::encryptString(trim((string) $data['telegramBotToken']));
         }
 
         $adminMeta = [
@@ -615,13 +658,176 @@ class SuperAdminController extends Controller
         ]);
     }
 
+    public function uploadShopLogo(Request $request, Shop $shop): JsonResponse
+    {
+        $request->validate([
+            'logo' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $oldUrl = $shop->logo_url;
+        $path = $request->file('logo')->store('shops', 'public');
+        if (! $path) {
+            return response()->json(['message' => 'Unable to save the shop logo.'], 500);
+        }
+
+        $shop->logo_url = '/storage/'.ltrim($path, '/');
+        $shop->save();
+
+        if ($oldUrl && str_starts_with($oldUrl, '/storage/')) {
+            Storage::disk('public')->delete(ltrim(substr($oldUrl, strlen('/storage/')), '/'));
+        }
+
+        ActivityLogger::record('super_admin_uploaded_shop_logo', $request->user(), 'shop', $shop->id, [], $request, (int) $shop->id);
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+    }
+
+    public function deleteShopLogo(Request $request, Shop $shop): JsonResponse
+    {
+        $oldUrl = $shop->logo_url;
+        $shop->logo_url = null;
+        $shop->save();
+
+        if ($oldUrl && str_starts_with($oldUrl, '/storage/')) {
+            Storage::disk('public')->delete(ltrim(substr($oldUrl, strlen('/storage/')), '/'));
+        }
+
+        ActivityLogger::record('super_admin_deleted_shop_logo', $request->user(), 'shop', $shop->id, [], $request, (int) $shop->id);
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+    }
+
+    public function indexBots(): JsonResponse
+    {
+        $shops = Shop::query()->orderByDesc('id')->get();
+        $platformConfigured = filled(DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value'))
+            || filled(env('TELEGRAM_BOT_TOKEN'));
+
+        return response()->json([
+            'platformBot' => [
+                'configured' => $platformConfigured,
+                'hasCustomToken' => filled(DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value')),
+                'botUsername' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? ''),
+                'botId' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_id')->value('value') ?? ''),
+            ],
+            'data' => $shops->map(fn (Shop $shop): array => $shop->toApiArray(true))->values(),
+        ]);
+    }
+
+    public function saveShopBot(Request $request, Shop $shop): JsonResponse
+    {
+        $data = $request->validate([
+            'telegramBotToken' => ['nullable', 'string', 'max:255'],
+            'clearTelegramBotToken' => ['sometimes', 'boolean'],
+            'telegramBotUsername' => ['nullable', 'string', 'max:64'],
+            'telegramBotId' => ['nullable', 'string', 'max:64'],
+            'telegramChatId' => ['nullable', 'string', 'max:80'],
+            'telegramBotEnabled' => ['sometimes', 'boolean'],
+            'telegramDailyEnabled' => ['sometimes', 'boolean'],
+        ]);
+
+        $updates = [];
+        if (array_key_exists('telegramBotUsername', $data)) {
+            $cleaned = ltrim(trim((string) ($data['telegramBotUsername'] ?? '')), '@');
+            $updates['telegram_bot_username'] = $cleaned !== '' ? $cleaned : null;
+        }
+        if (array_key_exists('telegramBotId', $data)) {
+            $cleaned = trim((string) ($data['telegramBotId'] ?? ''));
+            $updates['telegram_bot_id'] = $cleaned !== '' ? $cleaned : null;
+        }
+        if (array_key_exists('telegramChatId', $data)) {
+            $cleaned = trim((string) ($data['telegramChatId'] ?? ''));
+            $updates['telegram_chat_id'] = $cleaned !== '' ? $cleaned : null;
+        }
+        if (array_key_exists('telegramBotEnabled', $data)) {
+            $updates['telegram_bot_enabled'] = (bool) $data['telegramBotEnabled'];
+        }
+        if (array_key_exists('telegramDailyEnabled', $data)) {
+            $updates['telegram_daily_enabled'] = (bool) $data['telegramDailyEnabled'];
+        }
+        if ((bool) ($data['clearTelegramBotToken'] ?? false)) {
+            $updates['telegram_bot_token'] = null;
+        } elseif (filled($data['telegramBotToken'] ?? null)) {
+            $updates['telegram_bot_token'] = Crypt::encryptString(trim((string) $data['telegramBotToken']));
+        }
+
+        if ($updates !== []) {
+            $shop->update($updates);
+            ActivityLogger::record('super_admin_updated_shop_bot', $request->user(), 'shop', $shop->id, [
+                'changed' => array_keys($updates),
+            ], $request, (int) $shop->id);
+        }
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+    }
+
+    public function verifyShopBot(Request $request, Shop $shop): JsonResponse
+    {
+        $token = $shop->decryptedTelegramBotToken();
+        if (! $token) {
+            $platformStored = DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value');
+            if (filled($platformStored)) {
+                try {
+                    $token = trim((string) Crypt::decryptString((string) $platformStored));
+                } catch (\Throwable) {
+                    $token = null;
+                }
+            }
+        }
+        if (! $token) {
+            $envToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+            $token = $envToken !== '' ? $envToken : null;
+        }
+        if (! $token) {
+            return response()->json(['message' => 'No Telegram bot token is configured for this shop or platform default.'], 422);
+        }
+
+        try {
+            $response = Http::timeout(10)->get("https://api.telegram.org/bot{$token}/getMe");
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Could not connect to Telegram API.'], 502);
+        }
+
+        if (! $response->successful() || ! $response->json('ok')) {
+            return response()->json([
+                'message' => mb_substr((string) ($response->json('description') ?: 'Telegram rejected the bot token.'), 0, 240),
+            ], 422);
+        }
+
+        $username = (string) ($response->json('result.username') ?? '');
+        $botId = (string) ($response->json('result.id') ?? '');
+        $updates = [];
+        if ($username !== '') {
+            $updates['telegram_bot_username'] = $username;
+        }
+        if ($botId !== '') {
+            $updates['telegram_bot_id'] = $botId;
+        }
+        if ($updates !== []) {
+            $shop->update($updates);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'botId' => $botId,
+            'botUsername' => $username,
+            'firstName' => (string) ($response->json('result.first_name') ?? ''),
+            'shop' => $shop->refresh()->toApiArray(true),
+        ]);
+    }
+
     public function getSettings(): JsonResponse
     {
+        $hasDbToken = filled(DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value'));
+
         return response()->json([
             'platformName' => DB::table('settings')->where('key', 'platformName')->value('value') ?? 'Goodday SaaS POS',
             'supportContact' => DB::table('settings')->where('key', 'supportContact')->value('value') ?? '',
             'defaultTrialDays' => (int) (DB::table('settings')->where('key', 'defaultTrialDays')->value('value') ?? 30),
-            'telegramConfigured' => filled(env('TELEGRAM_BOT_TOKEN')),
+            'telegramConfigured' => $hasDbToken || filled(env('TELEGRAM_BOT_TOKEN')),
+            'hasCustomTelegramToken' => $hasDbToken,
+            'telegramBotUsername' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? ''),
+            'telegramBotId' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_id')->value('value') ?? ''),
         ]);
     }
 
@@ -631,6 +837,10 @@ class SuperAdminController extends Controller
             'platformName' => ['nullable', 'string', 'max:120'],
             'supportContact' => ['nullable', 'string', 'max:180'],
             'defaultTrialDays' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'telegramBotToken' => ['nullable', 'string', 'max:255'],
+            'clearTelegramBotToken' => ['sometimes', 'boolean'],
+            'telegramBotUsername' => ['nullable', 'string', 'max:64'],
+            'telegramBotId' => ['nullable', 'string', 'max:64'],
         ]);
 
         foreach (['platformName', 'supportContact', 'defaultTrialDays'] as $key) {
@@ -640,6 +850,27 @@ class SuperAdminController extends Controller
                     ['value' => (string) ($data[$key] ?? ''), 'updated_at' => now(), 'created_at' => now()],
                 );
             }
+        }
+
+        if ((bool) ($data['clearTelegramBotToken'] ?? false)) {
+            DB::table('settings')->where('key', 'platform_telegram_bot_token')->delete();
+        } elseif (filled($data['telegramBotToken'] ?? null)) {
+            DB::table('settings')->updateOrInsert(
+                ['key' => 'platform_telegram_bot_token'],
+                ['value' => Crypt::encryptString(trim((string) $data['telegramBotToken'])), 'updated_at' => now(), 'created_at' => now()],
+            );
+        }
+        if (array_key_exists('telegramBotUsername', $data)) {
+            DB::table('settings')->updateOrInsert(
+                ['key' => 'platform_telegram_bot_username'],
+                ['value' => ltrim(trim((string) ($data['telegramBotUsername'] ?? '')), '@'), 'updated_at' => now(), 'created_at' => now()],
+            );
+        }
+        if (array_key_exists('telegramBotId', $data)) {
+            DB::table('settings')->updateOrInsert(
+                ['key' => 'platform_telegram_bot_id'],
+                ['value' => trim((string) ($data['telegramBotId'] ?? '')), 'updated_at' => now(), 'created_at' => now()],
+            );
         }
 
         ActivityLogger::record('super_admin_updated_settings', $request->user(), 'platform', null, [

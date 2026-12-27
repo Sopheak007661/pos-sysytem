@@ -17,7 +17,32 @@ export function DeleteIcon() {
     return <Trash2 className="ui-icon record-action-icon" size={16} strokeWidth={1.85} aria-hidden="true" />;
 }
 
-export function Logo({ light = false }) {
+export function Logo({ light = false, shop = null }) {
+    const [imgFailed, setImgFailed] = useState(false);
+    const logoSrc = shop?.logoUrl ? assetUrl(shop.logoUrl) : '';
+    useEffect(() => setImgFailed(false), [logoSrc]);
+
+    if (shop) {
+        const initial = String(shop.name || 'S').trim().charAt(0).toUpperCase() || 'S';
+        return (
+            <div className={`brand brand-shop${light ? ' brand-light' : ''}`}>
+                {logoSrc && !imgFailed ? (
+                    <span className="brand-mark brand-mark-image">
+                        <img
+                            src={logoSrc}
+                            alt={shop.name || 'Shop logo'}
+                            className="brand-logo-img"
+                            onError={() => setImgFailed(true)}
+                        />
+                    </span>
+                ) : (
+                    <span className="brand-mark">{initial}</span>
+                )}
+                <span className="brand-shop-name">{shop.name || 'goodday cafe'}</span>
+            </div>
+        );
+    }
+
     return <div className={`brand${light ? ' brand-light' : ''}`}><span className="brand-mark">C</span><span>goodday<span className="brand-muted"> cafe</span></span></div>;
 }
 

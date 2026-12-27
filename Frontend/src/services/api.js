@@ -67,8 +67,22 @@ export function setToken(token) {
 
 export function assetUrl(path) {
     if (!path) return '';
+    const trimmed = String(path).trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('blob:')) return trimmed;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+        try {
+            const parsed = new URL(trimmed);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                return parsed.href;
+            }
+            return '';
+        } catch {
+            return '';
+        }
+    }
     const apiOrigin = new URL(API_BASE_URL, window.location.origin).origin;
-    return new URL(path, `${apiOrigin}/`).href;
+    return new URL(trimmed, `${apiOrigin}/`).href;
 }
 
 function buildApiError(response, data) {

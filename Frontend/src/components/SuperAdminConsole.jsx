@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     Activity,
     AlertTriangle,
+    Bot,
     Building2,
     CheckCircle2,
     ExternalLink,
+    Image as ImageIcon,
     LogOut,
     Pencil,
     Plus,
@@ -13,11 +15,39 @@ import {
     RotateCcw,
     Send,
     ShieldAlert,
+    ShieldCheck,
     Store,
     Trash2,
+    Upload,
     X
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, assetUrl } from '../services/api';
+
+function isValidImageInput(value) {
+    const trimmed = String(value || '').trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith('/storage/')) return true;
+    try {
+        const parsed = new URL(trimmed);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
+
+function ShopLogoThumb({ logoUrl, name }) {
+    const [failed, setFailed] = useState(false);
+    const src = logoUrl ? assetUrl(logoUrl) : '';
+    useEffect(() => setFailed(false), [src]);
+    if (src && !failed) {
+        return <img src={src} alt={name || 'Shop logo'} className="saas-shop-thumb" onError={() => setFailed(true)} />;
+    }
+    return (
+        <span className="saas-shop-thumb saas-shop-thumb-fallback" aria-hidden="true">
+            {String(name || 'S').trim().charAt(0).toUpperCase() || 'S'}
+        </span>
+    );
+}
 
 function formatDateInput(iso) {
     if (!iso) return '';
@@ -44,11 +74,12 @@ function PlanBadge({ plan }) {
 }
 
 export default function SuperAdminConsole({ app }) {
-    const { notify, tUI, onEnterShop } = app;
+    const { notify, tUI, onEnterShop, openRoleProfile } = app;
     const [tab, setTab] = useState('shops');
     const [loading, setLoading] = useState(true);
     const [stats, setStats] = useState(null);
     const [shops, setShops] = useState([]);
+    const [botDirectory, setBotDirectory] = useState({ platformBot: null, shops: [] });
     const [telegramLogs, setTelegramLogs] = useState([]);
     const [auditLogs, setAuditLogs] = useState([]);
     const [auditSummary, setAuditSummary] = useState({
@@ -73,6 +104,26 @@ export default function SuperAdminConsole({ app }) {
     const [draft, setDraft] = useState(null);
     const [saving, setSaving] = useState(false);
     const [testingShopId, setTestingShopId] = useState(null);
+    const [verifyingShopId, setVerifyingShopId] = useState(null);
+    const [botDraft, setBotDraft] = useState(null);
+    const [savingBot, setSavingBot] = useState(false);
+    const [pendingLogoFile, setPendingLogoFile] = useState(null);
+    const [logoPreview, setLogoPreview] = useState('');
+    const [logoBusy, setLogoBusy] = useState(false);
+    const logoPreviewRef = useRef('');
+    const modalLogoInputRef = useRef(null);
+
+    useEffect(() => () => {
+        if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
+    }, []);
+
+    function clearModalLogoPreview() {
+        if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
+        logoPreviewRef.current = '';
+        setLogoPreview('');
+        setPendingLogoFile(null);
+        if (modalLogoInputRef.current) modalLogoInputRef.current.value = '';
+    }
 
     function buildAuditQuery(overrides = {}) {
         const params = new URLSearchParams();
@@ -130,16 +181,23 @@ export default function SuperAdminConsole({ app }) {
             if (planFilter) params.set('plan', planFilter);
             if (statusFilter) params.set('status', statusFilter);
 
-            const [dash, shopRes, tgRes, auditRes] = await Promise.all([
+            const [dash, shopRes, tgRes, auditRes, botsRes] = await Promise.all([
                 api.get('/super-admin/dashboard'),
                 api.get(`/super-admin/shops${params.toString() ? `?${params.toString()}` : ''}`),
                 api.get('/super-admin/telegram-logs'),
-                api.get(`/super-admin/audit-logs${buildAuditQuery()}`)
+                api.get(`/super-admin/audit-logs${buildAuditQuery()}`),
+                api.get('/super-admin/bots').catch(() => null)
             ]);
             setStats(dash);
             setShops(shopRes?.data || []);
             setTelegramLogs(tgRes?.data || []);
             setAuditLogs(auditRes?.data || []);
+            if (botsRes) {
+                setBotDirectory({
+                    platformBot: botsRes.platformBot || null,
+                    shops: botsRes.shops || botsRes.data || []
+                });
+            }
             if (auditRes?.summary) {
                 setAuditSummary(auditRes.summary);
             } else {
@@ -172,6 +230,7 @@ export default function SuperAdminConsole({ app }) {
     }, [auditShopFilter, auditFromDate, auditToDate, auditScope]);
 
     function openCreateModal() {
+        clearModalLogoPreview();
         setDraft({
             mode: 'create',
             name: '',
@@ -182,6 +241,12 @@ export default function SuperAdminConsole({ app }) {
             expiresAt: '',
             telegramChatId: '',
             telegramDailyEnabled: false,
+            telegramBotToken: '',
+            telegramBotUsername: '',
+            telegramBotId: '',
+            telegramBotEnabled: false,
+            hasTelegramBotToken: false,
+            clearTelegramBotToken: false,
             allowOnlineOrder: false,
             requirePhoneOtp: false,
             otpChannel: 'none',
@@ -196,6 +261,7 @@ export default function SuperAdminConsole({ app }) {
     }
 
     function openEditModal(shop) {
+        clearModalLogoPreview();
         setDraft({
             mode: 'edit',
             id: shop.id,
@@ -207,6 +273,12 @@ export default function SuperAdminConsole({ app }) {
             expiresAt: formatDateInput(shop.expiresAt),
             telegramChatId: shop.telegramChatId || '',
             telegramDailyEnabled: Boolean(shop.telegramDailyEnabled),
+            telegramBotToken: '',
+            telegramBotUsername: shop.telegramBotUsername || '',
+            telegramBotId: shop.telegramBotId || '',
+            telegramBotEnabled: Boolean(shop.telegramBotEnabled),
+            hasTelegramBotToken: Boolean(shop.hasTelegramBotToken),
+            clearTelegramBotToken: false,
             allowOnlineOrder: Boolean(shop.allowOnlineOrder),
             requirePhoneOtp: Boolean(shop.requirePhoneOtp),
             otpChannel: shop.otpChannel || 'none',
@@ -220,9 +292,69 @@ export default function SuperAdminConsole({ app }) {
         });
     }
 
+    function closeDraftModal() {
+        clearModalLogoPreview();
+        setDraft(null);
+    }
+
+    async function handleModalLogoUpload(event) {
+        const file = event.target.files?.[0];
+        if (!file || !draft) return;
+        if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
+        logoPreviewRef.current = URL.createObjectURL(file);
+        setLogoPreview(logoPreviewRef.current);
+
+        if (draft.mode === 'create') {
+            setPendingLogoFile(file);
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('logo', file);
+        setLogoBusy(true);
+        try {
+            const res = await api.postForm(`/super-admin/shops/${draft.id}/logo`, formData);
+            const nextLogo = res?.shop?.logoUrl || res?.logoUrl || '';
+            setDraft(prev => prev ? { ...prev, logoUrl: nextLogo } : prev);
+            clearModalLogoPreview();
+            notify(tUI('Shop logo uploaded.'));
+            await loadData();
+        } catch (error) {
+            clearModalLogoPreview();
+            notify(error.message || tUI('Could not upload shop logo.'));
+        } finally {
+            setLogoBusy(false);
+        }
+    }
+
+    async function handleModalLogoRemove() {
+        if (!draft) return;
+        if (draft.mode === 'create') {
+            clearModalLogoPreview();
+            setDraft(prev => prev ? { ...prev, logoUrl: '' } : prev);
+            return;
+        }
+        setLogoBusy(true);
+        try {
+            await api.delete(`/super-admin/shops/${draft.id}/logo`);
+            clearModalLogoPreview();
+            setDraft(prev => prev ? { ...prev, logoUrl: '' } : prev);
+            notify(tUI('Shop logo removed.'));
+            await loadData();
+        } catch (error) {
+            notify(error.message || tUI('Could not remove shop logo.'));
+        } finally {
+            setLogoBusy(false);
+        }
+    }
+
     async function handleSaveShop(event) {
         event.preventDefault();
         if (!draft || saving) return;
+        if (!isValidImageInput(draft.logoUrl)) {
+            notify(tUI('Please enter a valid http(s):// or /storage/ image URL.'));
+            return;
+        }
         setSaving(true);
         try {
             const payload = {
@@ -234,18 +366,34 @@ export default function SuperAdminConsole({ app }) {
                 expiresAt: draft.expiresAt ? `${draft.expiresAt}T23:59:59+07:00` : null,
                 telegramChatId: draft.telegramChatId.trim() || null,
                 telegramDailyEnabled: Boolean(draft.telegramDailyEnabled),
+                telegramBotUsername: String(draft.telegramBotUsername || '').trim().replace(/^@/, '') || null,
+                telegramBotId: String(draft.telegramBotId || '').trim() || null,
+                telegramBotEnabled: Boolean(draft.telegramBotEnabled),
                 allowOnlineOrder: Boolean(draft.allowOnlineOrder),
                 requirePhoneOtp: Boolean(draft.requirePhoneOtp),
                 otpChannel: draft.otpChannel || 'none',
                 taxRate: Number(draft.taxRate || 0),
                 exchangeRate: Number(draft.exchangeRate || 4000)
             };
+            if (draft.clearTelegramBotToken) {
+                payload.clearTelegramBotToken = true;
+            } else if (draft.telegramBotToken?.trim()) {
+                payload.telegramBotToken = draft.telegramBotToken.trim();
+            }
 
             if (draft.mode === 'create') {
                 payload.adminName = draft.adminName.trim();
                 payload.adminEmail = draft.adminEmail.trim().toLowerCase();
                 payload.adminPassword = draft.adminPassword;
-                await api.post('/super-admin/shops', payload);
+                const created = await api.post('/super-admin/shops', payload);
+                const newShopId = created?.shop?.id ?? created?.id;
+                if (pendingLogoFile && newShopId) {
+                    const formData = new FormData();
+                    formData.append('logo', pendingLogoFile);
+                    await api.postForm(`/super-admin/shops/${newShopId}/logo`, formData).catch(err => {
+                        notify(err.message || tUI('Shop created, but logo upload failed.'));
+                    });
+                }
                 notify(tUI('Shop and initial admin account created.'));
             } else {
                 const email = draft.adminEmail.trim().toLowerCase();
@@ -269,12 +417,81 @@ export default function SuperAdminConsole({ app }) {
                 notify(tUI('Shop updated successfully.'));
             }
 
-            setDraft(null);
+            closeDraftModal();
             await loadData();
         } catch (error) {
             notify(error.message || tUI('Could not save shop.'));
         } finally {
             setSaving(false);
+        }
+    }
+
+    function openBotModal(shop) {
+        setBotDraft({
+            id: shop.id,
+            name: shop.name || '',
+            slug: shop.slug || '',
+            logoUrl: shop.logoUrl || '',
+            telegramBotToken: '',
+            hasTelegramBotToken: Boolean(shop.hasTelegramBotToken),
+            clearTelegramBotToken: false,
+            telegramBotUsername: shop.telegramBotUsername || '',
+            telegramBotId: shop.telegramBotId || '',
+            telegramChatId: shop.telegramChatId || '',
+            telegramBotEnabled: Boolean(shop.telegramBotEnabled),
+            telegramDailyEnabled: Boolean(shop.telegramDailyEnabled)
+        });
+    }
+
+    async function handleSaveBot(event) {
+        event.preventDefault();
+        if (!botDraft || savingBot) return;
+        setSavingBot(true);
+        try {
+            const payload = {
+                telegramBotUsername: String(botDraft.telegramBotUsername || '').trim().replace(/^@/, '') || null,
+                telegramBotId: String(botDraft.telegramBotId || '').trim() || null,
+                telegramChatId: String(botDraft.telegramChatId || '').trim() || null,
+                telegramBotEnabled: Boolean(botDraft.telegramBotEnabled),
+                telegramDailyEnabled: Boolean(botDraft.telegramDailyEnabled)
+            };
+            if (botDraft.clearTelegramBotToken) {
+                payload.clearTelegramBotToken = true;
+            } else if (botDraft.telegramBotToken?.trim()) {
+                payload.telegramBotToken = botDraft.telegramBotToken.trim();
+            }
+            await api.put(`/super-admin/shops/${botDraft.id}/bot`, payload);
+            notify(tUI('Shop bot settings saved.'));
+            setBotDraft(null);
+            await loadData();
+        } catch (error) {
+            notify(error.message || tUI('Could not save shop bot settings.'));
+        } finally {
+            setSavingBot(false);
+        }
+    }
+
+    async function handleVerifyBot(shop) {
+        setVerifyingShopId(shop.id);
+        try {
+            const res = await api.post(`/super-admin/shops/${shop.id}/bot/verify`, {});
+            const username = res?.bot?.username || res?.shop?.telegramBotUsername || '';
+            const botId = res?.bot?.id || res?.shop?.telegramBotId || '';
+            if (botDraft && botDraft.id === shop.id) {
+                setBotDraft(prev => prev ? {
+                    ...prev,
+                    telegramBotUsername: username || prev.telegramBotUsername,
+                    telegramBotId: botId ? String(botId) : prev.telegramBotId
+                } : prev);
+            }
+            notify(username
+                ? `${tUI('Bot verified')}: @${username}${botId ? ` (ID: ${botId})` : ''}`
+                : tUI('Bot verified.'));
+            await loadData();
+        } catch (error) {
+            notify(error.message || tUI('Could not verify Telegram bot.'));
+        } finally {
+            setVerifyingShopId(null);
         }
     }
 
@@ -444,6 +661,9 @@ export default function SuperAdminConsole({ app }) {
                 <button type="button" role="tab" aria-selected={tab === 'shops'} className={`saas-tab${tab === 'shops' ? ' active' : ''}`} onClick={() => setTab('shops')}>
                     <Store size={15} /> {tUI('Shops')} ({shops.length})
                 </button>
+                <button type="button" role="tab" aria-selected={tab === 'bots'} className={`saas-tab${tab === 'bots' ? ' active' : ''}`} onClick={() => setTab('bots')}>
+                    <Bot size={15} /> {tUI('Bot Service')} ({botDirectory.shops.length || shops.length})
+                </button>
                 <button type="button" role="tab" aria-selected={tab === 'telegram'} className={`saas-tab${tab === 'telegram' ? ' active' : ''}`} onClick={() => setTab('telegram')}>
                     <Send size={15} /> {tUI('Telegram Logs')} ({telegramLogs.length})
                 </button>
@@ -495,13 +715,16 @@ export default function SuperAdminConsole({ app }) {
                                     {filteredShops.map(shop => (
                                         <tr key={shop.id}>
                                             <td>
-                                                <div className="saas-shop-cell">
-                                                    <strong>{shop.name}</strong>
-                                                    <small>
-                                                        <a href={`/m/${shop.slug}`} target="_blank" rel="noreferrer" className="saas-slug-link">
-                                                            /m/{shop.slug} <ExternalLink size={11} />
-                                                        </a>
-                                                    </small>
+                                                <div className="saas-shop-identity">
+                                                    <ShopLogoThumb logoUrl={shop.logoUrl} name={shop.name} />
+                                                    <div className="saas-shop-cell">
+                                                        <strong>{shop.name}</strong>
+                                                        <small>
+                                                            <a href={`/m/${shop.slug}`} target="_blank" rel="noreferrer" className="saas-slug-link">
+                                                                /m/{shop.slug} <ExternalLink size={11} />
+                                                            </a>
+                                                        </small>
+                                                    </div>
                                                 </div>
                                             </td>
                                             <td><PlanBadge plan={shop.plan} /></td>
@@ -519,8 +742,12 @@ export default function SuperAdminConsole({ app }) {
                                             </td>
                                             <td>{shop.ordersCount ?? 0}</td>
                                             <td>
-                                                <span className={`saas-tg-pill${shop.telegramDailyEnabled && shop.hasTelegramChatId ? ' is-on' : ''}`}>
-                                                    {shop.telegramDailyEnabled && shop.hasTelegramChatId ? tUI('On') : tUI('Off')}
+                                                <span className={`saas-tg-pill${shop.telegramBotEnabled || (shop.telegramDailyEnabled && shop.hasTelegramChatId) ? ' is-on' : ''}`}>
+                                                    {shop.telegramBotReady
+                                                        ? tUI('Ready')
+                                                        : shop.telegramDailyEnabled && shop.hasTelegramChatId
+                                                            ? tUI('On')
+                                                            : tUI('Off')}
                                                 </span>
                                             </td>
                                             <td>
@@ -584,6 +811,137 @@ export default function SuperAdminConsole({ app }) {
                     </div>
                 </>
             )}
+
+            {tab === 'bots' && (() => {
+                const platformBot = botDirectory.platformBot;
+                const botRows = botDirectory.shops.length > 0 ? botDirectory.shops : shops;
+                return (
+                    <div className="saas-bot-service">
+                        <div className="panel-card saas-bot-summary">
+                            <div className="saas-bot-summary-main">
+                                <span className="metric-icon metric-green"><Bot size={20} /></span>
+                                <div>
+                                    <div className="saas-card-head">
+                                        <h3>{tUI('Platform Default Bot')}</h3>
+                                        <span className={`saas-status-badge is-${platformBot?.configured ? 'active' : 'neutral'}`}>
+                                            {tUI(platformBot?.configured ? 'Configured' : 'Not configured')}
+                                        </span>
+                                    </div>
+                                    <p className="muted-copy">
+                                        {platformBot?.username ? `@${String(platformBot.username).replace(/^@/, '')}` : tUI('No global username set')}
+                                        {platformBot?.botId ? ` · ID: ${platformBot.botId}` : ''}
+                                        {' · '}{tUI('Shops without a dedicated bot token will fall back to this bot when enabled.')}
+                                    </p>
+                                </div>
+                            </div>
+                            <button type="button" className="button button-outline button-small" onClick={() => openRoleProfile?.()}>
+                                {tUI('Edit in Owner Profile')}
+                            </button>
+                        </div>
+
+                        <div className="table-card">
+                            <div className="table-scroll">
+                                <table className="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>{tUI('SHOP')}</th>
+                                            <th>{tUI('BOT USERNAME / ID')}</th>
+                                            <th>{tUI('TOKEN SOURCE')}</th>
+                                            <th>{tUI('CHAT ID')}</th>
+                                            <th>{tUI('STATUS')}</th>
+                                            <th>{tUI('DAILY REPORT')}</th>
+                                            <th>{tUI('ACTIONS')}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {botRows.map(shop => {
+                                            const tokenSource = shop.hasTelegramBotToken
+                                                ? tUI('Custom Token')
+                                                : platformBot?.configured
+                                                    ? tUI('Default Bot')
+                                                    : tUI('Missing');
+                                            const isReady = Boolean(shop.telegramBotEnabled);
+                                            const hasToken = Boolean(shop.hasTelegramBotToken || platformBot?.configured);
+                                            return (
+                                                <tr key={shop.id}>
+                                                    <td>
+                                                        <div className="saas-shop-identity">
+                                                            <ShopLogoThumb logoUrl={shop.logoUrl} name={shop.name} />
+                                                            <div className="saas-shop-cell">
+                                                                <strong>{shop.name}</strong>
+                                                                <small>/m/{shop.slug}</small>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <div className="saas-shop-cell">
+                                                            <span>
+                                                                {shop.telegramBotUsername
+                                                                    ? `@${String(shop.telegramBotUsername).replace(/^@/, '')}`
+                                                                    : tUI('Default Bot')}
+                                                            </span>
+                                                            <small>{shop.telegramBotId ? `ID: ${shop.telegramBotId}` : '—'}</small>
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <span className={`saas-status-badge is-${shop.hasTelegramBotToken ? 'active' : platformBot?.configured ? 'neutral' : 'suspended'}`}>
+                                                            {tokenSource}
+                                                        </span>
+                                                    </td>
+                                                    <td>{shop.telegramChatId || '—'}</td>
+                                                    <td>
+                                                        <span className={`saas-status-badge is-${isReady ? 'active' : 'neutral'}`}>
+                                                            {tUI(isReady ? 'Ready' : 'Disabled')}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <span className={`saas-tg-pill${shop.telegramDailyEnabled && shop.hasTelegramChatId ? ' is-on' : ''}`}>
+                                                            {shop.telegramDailyEnabled && shop.hasTelegramChatId ? tUI('On') : tUI('Off')}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <div className="row-actions">
+                                                            <button
+                                                                type="button"
+                                                                className="button button-primary button-small"
+                                                                onClick={() => openBotModal(shop)}
+                                                            >
+                                                                <Bot size={14} /> {tUI('Configure Bot')}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="button button-outline button-small"
+                                                                onClick={() => handleVerifyBot(shop)}
+                                                                disabled={verifyingShopId === shop.id || !hasToken}
+                                                                title={tUI('Verify Bot')}
+                                                            >
+                                                                <ShieldCheck size={14} /> {verifyingShopId === shop.id ? tUI('Checking...') : tUI('Verify')}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="icon-button"
+                                                                onClick={() => handleTestTelegram(shop)}
+                                                                disabled={testingShopId === shop.id || !shop.hasTelegramChatId}
+                                                                title={tUI('Test Telegram Report')}
+                                                                aria-label={tUI('Test Telegram Report')}
+                                                            >
+                                                                <Send size={15} />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {!loading && botRows.length === 0 && (
+                                <div className="empty-table">{tUI('No shops yet.')}</div>
+                            )}
+                        </div>
+                    </div>
+                );
+            })()}
 
             {tab === 'telegram' && (
                 <div className="table-card">
@@ -783,7 +1141,7 @@ export default function SuperAdminConsole({ app }) {
                     className="modal-backdrop saas-modal-backdrop"
                     role="dialog"
                     aria-modal="true"
-                    onMouseDown={event => { if (event.target === event.currentTarget) setDraft(null); }}
+                    onMouseDown={event => { if (event.target === event.currentTarget) closeDraftModal(); }}
                 >
                     <section className="modal-card saas-shop-modal">
                         <div className="modal-heading">
@@ -791,12 +1149,43 @@ export default function SuperAdminConsole({ app }) {
                                 <span className="eyebrow">{draft.mode === 'create' ? tUI('ONBOARD TENANT') : tUI('UPDATE TENANT')}</span>
                                 <h2>{draft.mode === 'create' ? tUI('Create New Shop') : `${tUI('Edit')} ${draft.name}`}</h2>
                             </div>
-                            <button type="button" className="icon-button" onClick={() => setDraft(null)}>
+                            <button type="button" className="icon-button" onClick={closeDraftModal}>
                                 <X size={18} />
                             </button>
                         </div>
                         <form onSubmit={handleSaveShop}>
                             <div className="form-grid">
+                                <div className="field-full saas-logo-upload-row">
+                                    <div className="saas-logo-preview">
+                                        {(logoPreview || (isValidImageInput(draft.logoUrl) && draft.logoUrl)) ? (
+                                            <img src={logoPreview || assetUrl(draft.logoUrl)} alt={draft.name || 'Shop logo'} />
+                                        ) : (
+                                            <ImageIcon size={22} strokeWidth={1.6} aria-hidden="true" />
+                                        )}
+                                    </div>
+                                    <div className="saas-media-meta">
+                                        <strong>{tUI('Shop Logo')}</strong>
+                                        <p className="profile-photo-hint">{tUI('Upload JPG, PNG, or WebP (max 2 MB) or enter a Logo URL.')}</p>
+                                        <div className="profile-photo-controls">
+                                            <label className="button button-outline button-small">
+                                                <Upload size={14} /> {tUI(logoBusy ? 'Saving...' : 'Upload Logo')}
+                                                <input
+                                                    ref={modalLogoInputRef}
+                                                    type="file"
+                                                    accept="image/jpeg,image/png,image/webp"
+                                                    onChange={handleModalLogoUpload}
+                                                    disabled={logoBusy || saving}
+                                                    hidden
+                                                />
+                                            </label>
+                                            {(logoPreview || draft.logoUrl) && (
+                                                <button type="button" className="button button-outline button-small" onClick={handleModalLogoRemove} disabled={logoBusy || saving}>
+                                                    <Trash2 size={14} /> {tUI('Remove Logo')}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
                                 <label className="field-label">
                                     {tUI('Shop Name')}
                                     <input className="text-field" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} required />
@@ -826,7 +1215,7 @@ export default function SuperAdminConsole({ app }) {
                                 </label>
                                 <label className="field-label">
                                     {tUI('Logo URL (optional)')}
-                                    <input className="text-field" type="url" value={draft.logoUrl} onChange={e => setDraft({ ...draft, logoUrl: e.target.value })} placeholder="https://..." />
+                                    <input className="text-field" type="text" value={draft.logoUrl} onChange={e => setDraft({ ...draft, logoUrl: e.target.value })} placeholder="https://... or /storage/..." />
                                 </label>
                                 <label className="field-label">
                                     {tUI('Tax Rate (%)')}
@@ -836,9 +1225,55 @@ export default function SuperAdminConsole({ app }) {
                                     {tUI('Exchange Rate (KHR / 1 USD)')}
                                     <input className="text-field" type="number" step="1" min="1" value={draft.exchangeRate} onChange={e => setDraft({ ...draft, exchangeRate: e.target.value })} />
                                 </label>
+
+                                <div className="field-full saas-divider-heading">
+                                    {tUI('Telegram Bot Service (Super Admin Only)')}
+                                </div>
+                                <label className="field-label field-full">
+                                    {tUI('Bot Token (optional — blank uses saved or platform default)')}
+                                    <input
+                                        className="text-field"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        disabled={draft.clearTelegramBotToken}
+                                        value={draft.telegramBotToken}
+                                        onChange={e => setDraft({ ...draft, telegramBotToken: e.target.value })}
+                                        placeholder={draft.hasTelegramBotToken ? tUI('Leave blank to keep saved token') : tUI('Paste Telegram bot token')}
+                                    />
+                                </label>
+                                {draft.mode === 'edit' && draft.hasTelegramBotToken && (
+                                    <label className="checkbox-label field-full">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(draft.clearTelegramBotToken)}
+                                            onChange={e => setDraft({
+                                                ...draft,
+                                                clearTelegramBotToken: e.target.checked,
+                                                telegramBotToken: e.target.checked ? '' : draft.telegramBotToken
+                                            })}
+                                        />
+                                        {tUI('Remove dedicated bot token (use platform default)')}
+                                    </label>
+                                )}
+                                <label className="field-label">
+                                    {tUI('Bot Username')}
+                                    <input className="text-field" value={draft.telegramBotUsername} onChange={e => setDraft({ ...draft, telegramBotUsername: e.target.value })} placeholder="your_shop_bot" />
+                                </label>
+                                <label className="field-label">
+                                    {tUI('Bot ID')}
+                                    <input className="text-field" value={draft.telegramBotId} onChange={e => setDraft({ ...draft, telegramBotId: e.target.value })} placeholder="123456789" />
+                                </label>
                                 <label className="field-label field-full">
                                     {tUI('Telegram Chat ID (Pro Daily Report)')}
                                     <input className="text-field" value={draft.telegramChatId} onChange={e => setDraft({ ...draft, telegramChatId: e.target.value })} placeholder="-1001234567890" />
+                                </label>
+                                <label className="checkbox-label field-full">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(draft.telegramBotEnabled)}
+                                        onChange={e => setDraft({ ...draft, telegramBotEnabled: e.target.checked })}
+                                    />
+                                    {tUI('Bot Ready (allow this shop to use the configured Telegram bot)')}
                                 </label>
                                 <label className="checkbox-label field-full">
                                     <input
@@ -938,9 +1373,120 @@ export default function SuperAdminConsole({ app }) {
                                 )}
                             </div>
                             <div className="modal-actions">
-                                <button type="button" className="button button-outline" onClick={() => setDraft(null)}>{tUI('Cancel')}</button>
-                                <button type="submit" className="button button-primary" disabled={saving}>
+                                <button type="button" className="button button-outline" onClick={closeDraftModal}>{tUI('Cancel')}</button>
+                                <button type="submit" className="button button-primary" disabled={saving || logoBusy}>
                                     {saving ? tUI('Saving...') : (draft.mode === 'create' ? tUI('Create Shop & Admin') : tUI('Save Changes'))}
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            )}
+
+            {botDraft && (
+                <div
+                    className="modal-backdrop saas-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    onMouseDown={event => { if (event.target === event.currentTarget) setBotDraft(null); }}
+                >
+                    <section className="modal-card saas-bot-modal">
+                        <div className="modal-heading">
+                            <div className="saas-shop-identity">
+                                <ShopLogoThumb logoUrl={botDraft.logoUrl} name={botDraft.name} />
+                                <div>
+                                    <span className="eyebrow">{tUI('BOT SERVICE')}</span>
+                                    <h2>{tUI('Configure Bot')} — {botDraft.name}</h2>
+                                </div>
+                            </div>
+                            <button type="button" className="icon-button" onClick={() => setBotDraft(null)}>
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveBot}>
+                            <div className="form-grid">
+                                <label className="field-label field-full">
+                                    {tUI('Bot Token')}
+                                    <input
+                                        className="text-field"
+                                        type="password"
+                                        autoComplete="new-password"
+                                        disabled={botDraft.clearTelegramBotToken}
+                                        value={botDraft.telegramBotToken}
+                                        onChange={e => setBotDraft({ ...botDraft, telegramBotToken: e.target.value })}
+                                        placeholder={botDraft.hasTelegramBotToken ? tUI('Leave blank to keep saved token') : tUI('Paste Telegram bot token')}
+                                    />
+                                </label>
+                                {botDraft.hasTelegramBotToken && (
+                                    <label className="checkbox-label field-full">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(botDraft.clearTelegramBotToken)}
+                                            onChange={e => setBotDraft({
+                                                ...botDraft,
+                                                clearTelegramBotToken: e.target.checked,
+                                                telegramBotToken: e.target.checked ? '' : botDraft.telegramBotToken
+                                            })}
+                                        />
+                                        {tUI('Remove dedicated bot token (use platform default)')}
+                                    </label>
+                                )}
+                                <label className="field-label">
+                                    {tUI('Bot Username')}
+                                    <input
+                                        className="text-field"
+                                        value={botDraft.telegramBotUsername}
+                                        onChange={e => setBotDraft({ ...botDraft, telegramBotUsername: e.target.value })}
+                                        placeholder="your_shop_bot"
+                                    />
+                                </label>
+                                <label className="field-label">
+                                    {tUI('Bot ID')}
+                                    <input
+                                        className="text-field"
+                                        value={botDraft.telegramBotId}
+                                        onChange={e => setBotDraft({ ...botDraft, telegramBotId: e.target.value })}
+                                        placeholder="123456789"
+                                    />
+                                </label>
+                                <label className="field-label field-full">
+                                    {tUI('Telegram Chat ID')}
+                                    <input
+                                        className="text-field"
+                                        value={botDraft.telegramChatId}
+                                        onChange={e => setBotDraft({ ...botDraft, telegramChatId: e.target.value })}
+                                        placeholder="-1001234567890"
+                                    />
+                                </label>
+                                <label className="checkbox-label field-full">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(botDraft.telegramBotEnabled)}
+                                        onChange={e => setBotDraft({ ...botDraft, telegramBotEnabled: e.target.checked })}
+                                    />
+                                    {tUI('Bot Ready (allow this shop to use the configured Telegram bot)')}
+                                </label>
+                                <label className="checkbox-label field-full">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(botDraft.telegramDailyEnabled)}
+                                        onChange={e => setBotDraft({ ...botDraft, telegramDailyEnabled: e.target.checked })}
+                                    />
+                                    {tUI('Enable daily Telegram sales report at 22:00 (Asia/Phnom_Penh)')}
+                                </label>
+                            </div>
+                            <div className="modal-actions">
+                                <button
+                                    type="button"
+                                    className="button button-outline"
+                                    onClick={() => handleVerifyBot(botDraft)}
+                                    disabled={verifyingShopId === botDraft.id}
+                                >
+                                    <ShieldCheck size={15} /> {verifyingShopId === botDraft.id ? tUI('Checking...') : tUI('Verify with Telegram')}
+                                </button>
+                                <button type="button" className="button button-outline" onClick={() => setBotDraft(null)}>{tUI('Cancel')}</button>
+                                <button type="submit" className="button button-primary" disabled={savingBot}>
+                                    {savingBot ? tUI('Saving...') : tUI('Save Bot')}
                                 </button>
                             </div>
                         </form>

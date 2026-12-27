@@ -105,7 +105,7 @@ function LoyaltyAdminSummary({ summary, tUI, money, onOpenCard, customersPage, v
     </>;
 }
 
-function LoyaltyRulesSection({ rules, botConfigured, usingDedicatedBot, botUsername, botStatus, botToken, setBotToken, savingBot, testingBot, syncingBot, tUI, money, onSaveBot, onTestBot, onSyncBot, onAddRule, onEditRule, onToggleRule, onDeleteRule }) {
+function LoyaltyRulesSection({ isSuperAdmin, rules, botConfigured, usingDedicatedBot, botUsername, botStatus, botToken, setBotToken, savingBot, testingBot, syncingBot, tUI, money, onSaveBot, onTestBot, onSyncBot, onAddRule, onEditRule, onToggleRule, onDeleteRule }) {
     return <div className="loyalty-admin-settings-grid">
         <section className="table-card loyalty-rules-card">
             <div className="card-heading">
@@ -140,25 +140,44 @@ function LoyaltyRulesSection({ rules, botConfigured, usingDedicatedBot, botUsern
                     <span className="eyebrow">{tUI('TELEGRAM AUTO-SEND')}</span>
                     <h2>{tUI('Loyalty Telegram bot')}</h2>
                 </div>
-                <span className={`availability-toggle${botConfigured ? ' is-available' : ''}`}>{tUI(botConfigured ? 'Configured' : 'Not configured')}</span>
+                <span className={`availability-toggle${botConfigured ? ' is-available' : ''}`}>{tUI(botConfigured ? 'Bot Ready' : 'Waiting for Super Admin')}</span>
             </div>
-            {botStatus && <p className="promotion-hint">@{botStatus.botUsername || botUsername}{botStatus.webhookActive ? ` · ${tUI('Webhook active on another service — sync is disabled until you use a bot without a webhook.')}` : ` · ${tUI('Ready')}`}</p>}
-            <form onSubmit={onSaveBot} className="loyalty-bot-form">
-                <label className="field-label">{tUI('Loyalty bot token')}
-                    <input className="text-field" type="password" value={botToken} onChange={event => setBotToken(event.target.value)} placeholder={tUI(botConfigured ? 'Leave blank to keep saved token' : 'Paste Telegram bot token')} autoComplete="off" />
-                </label>
-                <div className="loyalty-bot-actions">
-                    <button className="button button-primary" disabled={savingBot || !botToken.trim()}><Save size={18} strokeWidth={1.85} />{tUI(savingBot ? 'Saving...' : 'Save')}</button>
-                    <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
-                    <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
+            {(botStatus || botUsername) && (
+                <p className="promotion-hint">
+                    {botUsername ? `@${String(botStatus?.botUsername || botUsername).replace(/^@/, '')}` : tUI('No Telegram bot assigned yet.')}
+                    {botStatus?.webhookActive
+                        ? ` · ${tUI('Webhook active on another service — sync is disabled until you use a bot without a webhook.')}`
+                        : botConfigured ? ` · ${tUI('Ready')}` : ''}
+                </p>
+            )}
+            {isSuperAdmin ? (
+                <form onSubmit={onSaveBot} className="loyalty-bot-form">
+                    <label className="field-label">{tUI('Loyalty bot token')}
+                        <input className="text-field" type="password" value={botToken} onChange={event => setBotToken(event.target.value)} placeholder={tUI(botConfigured ? 'Leave blank to keep saved token' : 'Paste Telegram bot token')} autoComplete="off" />
+                    </label>
+                    <div className="loyalty-bot-actions">
+                        <button className="button button-primary" disabled={savingBot || !botToken.trim()}><Save size={18} strokeWidth={1.85} />{tUI(savingBot ? 'Saving...' : 'Save')}</button>
+                        <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
+                        <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
+                    </div>
+                </form>
+            ) : (
+                <div className="loyalty-bot-form">
+                    <p className="muted-copy">
+                        {tUI('Managed by Super Admin. Shop admins cannot change bot settings.')}
+                    </p>
+                    <div className="loyalty-bot-actions">
+                        <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
+                        <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
+                    </div>
                 </div>
-            </form>
+            )}
         </section>
     </div>;
 }
 
 export default function SavePointsPage({ app }) {
-    const { tUI, money, notify, products, isAdmin, settings } = app;
+    const { tUI, money, notify, products, isAdmin, isSuperAdmin, settings } = app;
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [query, setQuery] = useState('');
@@ -430,6 +449,7 @@ export default function SavePointsPage({ app }) {
         />
 
         {isAdmin && <LoyaltyRulesSection
+            isSuperAdmin={isSuperAdmin}
             rules={rules}
             botConfigured={botConfigured}
             usingDedicatedBot={usingDedicatedBot}

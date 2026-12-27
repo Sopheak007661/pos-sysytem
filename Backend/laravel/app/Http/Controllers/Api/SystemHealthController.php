@@ -113,7 +113,7 @@ class SystemHealthController extends Controller
 
     public function saveBot(Request $request): JsonResponse
     {
-        $this->admin($request);
+        abort_unless($request->user()?->role === 'super_admin', 403, 'Telegram bot settings are managed by Super Admin.');
         $data = $request->validate(['token' => ['nullable', 'string', 'max:200'], 'chat_id' => ['required', 'string', 'max:100'], 'report_interval_minutes' => ['sometimes', 'integer', 'min:1', 'max:1440']]);
         if (trim((string) ($data['token'] ?? '')) !== '') {
             DB::table('settings')->updateOrInsert(['key' => 'monitor_bot_token'], ['value' => Crypt::encryptString(trim($data['token']))]);

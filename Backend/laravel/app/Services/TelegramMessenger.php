@@ -11,8 +11,31 @@ class TelegramMessenger
 {
     private const BOT_TOKEN_SETTING_KEYS = ['loyalty_bot_token', 'monitor_bot_token'];
 
-    public function botToken(): ?string
+    public function botToken(?\App\Models\Shop $shop = null): ?string
     {
+        $targetShop = $shop ?? app(\App\Support\ShopContext::class)->resolveEffectiveShop();
+        if ($targetShop) {
+            if (! $targetShop->telegram_bot_enabled) {
+                return null;
+            }
+            $shopToken = $targetShop->decryptedTelegramBotToken();
+            if ($shopToken !== null) {
+                return $shopToken;
+            }
+        }
+
+        $platformStored = DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value');
+        if (filled($platformStored)) {
+            try {
+                $token = Crypt::decryptString((string) $platformStored);
+                if (filled($token)) {
+                    return trim($token);
+                }
+            } catch (\Throwable) {
+                // ignore malformed ciphertext
+            }
+        }
+
         foreach (self::BOT_TOKEN_SETTING_KEYS as $key) {
             $stored = DB::table('settings')->where('key', $key)->value('value');
             if (blank($stored)) {
@@ -30,12 +53,14 @@ class TelegramMessenger
             }
         }
 
-        return null;
+        $envToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+
+        return $envToken !== '' ? $envToken : null;
     }
 
-    public function isConfigured(): bool
+    public function isConfigured(?\App\Models\Shop $shop = null): bool
     {
-        return filled($this->botToken());
+        return filled($this->botToken($shop));
     }
 
     /** @return array{sent: bool, error: ?string} */

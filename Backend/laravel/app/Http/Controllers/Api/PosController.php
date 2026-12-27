@@ -1305,7 +1305,54 @@ class PosController extends Controller
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         abort_unless($shop, 404, 'No active shop found.');
 
-        return response()->json(['shop' => $shop->toApiArray(true)]);
+        return response()->json(['shop' => $shop->toApiArray($request->user()->isSuperAdmin())]);
+    }
+
+    public function uploadAdminShopLogo(Request $request): JsonResponse
+    {
+        $this->managerOnly($request);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        abort_unless($shop, 404, 'No active shop found.');
+
+        $request->validate([
+            'logo' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $oldUrl = $shop->logo_url;
+        $path = $request->file('logo')->store('shops', 'public');
+        if (! $path) {
+            return response()->json(['message' => 'Unable to save the shop logo.'], 500);
+        }
+
+        $shop->logo_url = '/storage/'.ltrim($path, '/');
+        $shop->save();
+
+        if ($oldUrl && str_starts_with($oldUrl, '/storage/')) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete(ltrim(substr($oldUrl, strlen('/storage/')), '/'));
+        }
+
+        ActivityLogger::record('admin_uploaded_shop_logo', $request->user(), 'shop', $shop->id, [], $request, (int) $shop->id);
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray($request->user()->isSuperAdmin())]);
+    }
+
+    public function deleteAdminShopLogo(Request $request): JsonResponse
+    {
+        $this->managerOnly($request);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        abort_unless($shop, 404, 'No active shop found.');
+
+        $oldUrl = $shop->logo_url;
+        $shop->logo_url = null;
+        $shop->save();
+
+        if ($oldUrl && str_starts_with($oldUrl, '/storage/')) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete(ltrim(substr($oldUrl, strlen('/storage/')), '/'));
+        }
+
+        ActivityLogger::record('admin_deleted_shop_logo', $request->user(), 'shop', $shop->id, [], $request, (int) $shop->id);
+
+        return response()->json(['shop' => $shop->refresh()->toApiArray($request->user()->isSuperAdmin())]);
     }
 
     public function updateAdminShop(Request $request): JsonResponse
@@ -1314,10 +1361,10 @@ class PosController extends Controller
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         abort_unless($shop, 404, 'No active shop found.');
 
-        // Admins cannot change plan, status, or expires_at.
+        // Admins cannot change plan, status, expires_at, or Telegram bot credentials/settings.
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
-            'logoUrl' => ['nullable', 'url:http,https', 'max:500'],
+            'logoUrl' => ['nullable', 'string', 'max:500'],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
@@ -1327,14 +1374,12 @@ class PosController extends Controller
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
         ]);
 
-        // Telegram daily report settings require Pro plan for non-super_admin users.
+        // Only Super Admin may configure Telegram bot settings or Chat ID.
         $isChangingTelegram = array_key_exists('telegramDailyEnabled', $data) || array_key_exists('telegramChatId', $data);
-        if ($isChangingTelegram && ! $request->user()->isSuperAdmin() && ! $shop->isPro()) {
+        if ($isChangingTelegram && ! $request->user()->isSuperAdmin()) {
             return response()->json([
-                'message' => 'Telegram daily reports require the Pro plan.',
-                'code' => 'PLAN_UPGRADE_REQUIRED',
-                'requiredPlan' => Shop::PLAN_PRO,
-                'currentPlan' => $shop->plan,
+                'message' => 'Telegram bot settings are managed by Super Admin. Please contact Super Admin to update or enable them.',
+                'code' => 'BOT_MANAGED_BY_SUPER_ADMIN',
             ], 403);
         }
 
@@ -1356,7 +1401,17 @@ class PosController extends Controller
             $updates['name'] = $data['name'];
         }
         if (array_key_exists('logoUrl', $data)) {
-            $updates['logo_url'] = $data['logoUrl'];
+            $rawLogo = trim((string) ($data['logoUrl'] ?? ''));
+            if ($rawLogo === '') {
+                $updates['logo_url'] = null;
+            } elseif (str_starts_with($rawLogo, '/storage/') || (preg_match('#^https?://#i', $rawLogo) && filter_var($rawLogo, FILTER_VALIDATE_URL))) {
+                $updates['logo_url'] = $rawLogo;
+            } else {
+                return response()->json([
+                    'message' => 'Logo URL must start with http://, https://, or be an uploaded image.',
+                    'errors' => ['logoUrl' => ['Logo URL must start with http:// or https://.']],
+                ], 422);
+            }
         }
         if (array_key_exists('taxRate', $data)) {
             $updates['tax_rate'] = round((float) $data['taxRate'], 2);
@@ -1387,7 +1442,7 @@ class PosController extends Controller
             ], $request, (int) $shop->id);
         }
 
-        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+        return response()->json(['shop' => $shop->refresh()->toApiArray($request->user()->isSuperAdmin())]);
     }
 
     public function saveSettings(Request $request): JsonResponse
@@ -1398,6 +1453,12 @@ class PosController extends Controller
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'exchangeRate' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
+        if (array_key_exists('telegramBotUsername', $data) && ! $request->user()->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Telegram bot settings are managed by Super Admin.',
+                'code' => 'BOT_MANAGED_BY_SUPER_ADMIN',
+            ], 403);
+        }
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         if (array_key_exists('telegramBotUsername', $data)) {
             DB::table('settings')->updateOrInsert(

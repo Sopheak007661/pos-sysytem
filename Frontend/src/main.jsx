@@ -1260,6 +1260,59 @@ Object.assign(km, {
     'Placing order...': 'កំពុងផ្ញើការបញ្ជាទិញ...',
     'Send Order': 'ផ្ញើការបញ្ជាទិញ',
 
+    // Logo, profile photo upload & centralized Bot Service
+    'Profile Photo': 'រូបថតប្រវត្តិរូប',
+    'Photo URL (optional)': 'តំណភ្ជាប់រូបថត URL (មិនបាច់ក៏បាន)',
+    'Upload Photo': 'បង្ហោះរូបថត',
+    'Remove': 'លុបចេញ',
+    'Shop Logo': 'ឡូហ្គោហាង',
+    'Upload Logo': 'បង្ហោះឡូហ្គោ',
+    'Remove Logo': 'លុបឡូហ្គោ',
+    'Shop logo uploaded.': 'បានបង្ហោះឡូហ្គោហាងរួចរាល់។',
+    'Shop logo removed.': 'បានលុបឡូហ្គោហាងរួចរាល់។',
+    'Upload JPG, PNG, or WebP (max 2 MB) or paste an image link below.': 'បង្ហោះរូប JPG, PNG ឬ WebP (អតិបរមា 2 MB) ឬដាក់តំណភ្ជាប់រូបភាពខាងក្រោម។',
+    'Upload JPG, PNG, or WebP (max 2 MB) or enter a Logo URL.': 'បង្ហោះរូប JPG, PNG ឬ WebP (អតិបរមា 2 MB) ឬបញ្ចូលតំណភ្ជាប់ឡូហ្គោ URL។',
+    'Please enter a valid http(s):// or /storage/ image URL.': 'សូមបញ្ចូលតំណភ្ជាប់រូបភាព http(s):// ឬ /storage/ ដែលត្រឹមត្រូវ។',
+    'Bot Service': 'សេវាកម្មបូត',
+    'BOT SERVICE': 'សេវាកម្មបូត',
+    'Platform Default Bot': 'បូតលំនាំដើមរបស់វេទិកា',
+    'Bot Token': 'Token បូត',
+    'Bot Username': 'ឈ្មោះអ្នកប្រើបូត',
+    'Bot ID': 'លេខសម្គាល់បូត (ID)',
+    'Configure Bot': 'កំណត់បូត',
+    'Save Bot': 'រក្សាទុកបូត',
+    'Verify': 'ផ្ទៀងផ្ទាត់',
+    'Verify Bot': 'ផ្ទៀងផ្ទាត់បូត',
+    'Verify with Telegram': 'ផ្ទៀងផ្ទាត់ជាមួយ Telegram',
+    'Bot verified': 'បានផ្ទៀងផ្ទាត់បូត',
+    'Bot verified.': 'បានផ្ទៀងផ្ទាត់បូតរួចរាល់។',
+    'Bot Ready': 'បូតរួចរាល់',
+    'Ready': 'រួចរាល់',
+    'Waiting for Super Admin': 'រង់ចាំអ្នកគ្រប់គ្រងកំពូល',
+    'Managed by Super Admin. Shop admins cannot change bot settings.': 'គ្រប់គ្រងដោយអ្នកគ្រប់គ្រងកំពូល។ ម្ចាស់ហាងមិនអាចកែប្រែការកំណត់បូតបានទេ។',
+    'Your Telegram bot is waiting for Super Admin activation.': 'បូត Telegram របស់អ្នកកំពុងរង់ចាំអ្នកគ្រប់គ្រងកំពូលបើកដំណើរការ។',
+    'No Telegram bot assigned yet.': 'មិនទាន់មានបូត Telegram ត្រូវបានកំណត់ទេ។',
+    'Custom Token': 'Token ផ្ទាល់ខ្លួន',
+    'Default Bot': 'បូតលំនាំដើម',
+    'Missing': 'ខ្វះ',
+    'TOKEN SOURCE': 'ប្រភព Token',
+    'BOT USERNAME / ID': 'ឈ្មោះបូត / ID',
+    'CHAT ID': 'លេខសម្គាល់ Chat ID',
+    'DAILY REPORT': 'របាយការណ៍ប្រចាំថ្ងៃ',
+    'Daily Report': 'របាយការណ៍ប្រចាំថ្ងៃ',
+    'Edit in Owner Profile': 'កែក្នុងប្រវត្តិរូបម្ចាស់វេទិកា',
+    'Remove saved custom bot token': 'លុប Token បូតផ្ទាល់ខ្លួនដែលបានរក្សាទុក',
+    'Remove dedicated bot token (use platform default)': 'លុប Token បូតផ្ទាល់ខ្លួន (ប្រើបូតលំនាំដើម)',
+    'Bot Ready (allow this shop to use the configured Telegram bot)': 'បូតរួចរាល់ (អនុញ្ញាតឱ្យហាងនេះប្រើបូត Telegram)',
+    'Telegram Bot Service (Super Admin Only)': 'សេវាកម្មបូត Telegram (អ្នកគ្រប់គ្រងកំពូលប៉ុណ្ណោះ)',
+    'Bot Token (optional — blank uses saved or platform default)': 'Token បូត (មិនបាច់ក៏បាន — ទុកទំនេរដើម្បីប្រើ Token ចាស់ ឬលំនាំដើម)',
+    'Fallback bot used by shops that do not have their own dedicated bot token.': 'បូតបម្រុងសម្រាប់ហាងដែលមិនទាន់មាន Token បូតផ្ទាល់ខ្លួន។',
+    'Shops without a dedicated bot token will fall back to this bot when enabled.': 'ហាងដែលគ្មាន Token បូតផ្ទាល់ខ្លួន នឹងប្រើបូតនេះពេលបើកដំណើរការ។',
+    'Shop bot settings saved.': 'បានរក្សាទុកការកំណត់បូតហាងរួចរាល់។',
+    'Bot settings saved.': 'បានរក្សាទុកការកំណត់បូតរួចរាល់។',
+    'No global username set': 'មិនទាន់កំណត់ឈ្មោះបូតសកល',
+    'No shops yet.': 'មិនទាន់មានហាងនៅឡើយទេ។',
+
     // Guest Online Ordering, Delivery Location & Phone OTP
     'View-only menu. Please show your selected items to the cashier to order.': 'ម៉ឺនុយសម្រាប់មើលប៉ុណ្ណោះ។ សូមបង្ហាញមុខទំនិញដែលអ្នកជ្រើសទៅអ្នកគិតលុយដើម្បីបញ្ជាទិញ។',
     'Order Type': 'ប្រភេទការបញ្ជាទិញ',
@@ -2434,7 +2487,10 @@ function App() {
         const orderUrl = `${window.location.origin}${window.location.pathname}?order=online`;
         return <section><div className="page-heading"><span className="eyebrow">{tUI('FROM YOUR CAFE TO THEIR CHAT')}</span><h1>{tUI('Online orders.')}</h1><p>{tUI('Let customers share an order with your cafe through Telegram.')}</p></div><div className="online-grid">
             <div className="online-card"><span className="online-icon">↗</span><h2>{tUI('Share a menu order')}</h2><p>{tUI('Share this ordering page with customers. Orders are saved on the cafe server and appear for signed-in staff.')}</p><a className="button button-primary" href={`${window.location.pathname}?order=online`} target="_blank" rel="noreferrer">{tUI('Open customer menu')} ↗</a><button className="button button-outline" onClick={() => navigator.clipboard?.writeText(orderUrl).then(() => notify(tUI('Customer menu link copied.'))).catch(() => notify(tUI('Could not copy the link.')))}>{tUI('Copy customer link')}</button><hr className="online-divider" /><p>{tUI('Or share the current counter order through Telegram.')}</p><button className="button button-primary" onClick={() => setActiveView('pos')}>{tUI('Build an order')} →</button><button className="button button-outline" disabled={!cart.length} onClick={() => shareOrder({ customerName, items: cart, total })}>{tUI('Share current order to Telegram')}</button></div>
-            {isAdmin && <div className="online-card online-setup-card"><span className="eyebrow">{tUI('MANAGER SETUP')}</span><h2>{tUI('Your Telegram bot')}</h2><form onSubmit={updateTelegramName}><label className="field-label">{tUI('Bot username')}<div className="telegram-input"><span>t.me/</span><input className="text-field" name="username" defaultValue={settings.telegramBotUsername} placeholder="your_cafe_bot" /></div></label><button className="button button-dark">{tUI('Save bot username')}</button></form>{settings.telegramBotUsername && <a className="button button-outline" href={`https://t.me/${settings.telegramBotUsername}`} target="_blank" rel="noreferrer">{tUI('Open your bot')} ↗</a>}</div>}
+            {isAdmin && (isSuperAdmin
+                ? <div className="online-card online-setup-card"><span className="eyebrow">{tUI('MANAGER SETUP')}</span><h2>{tUI('Your Telegram bot')}</h2><form onSubmit={updateTelegramName}><label className="field-label">{tUI('Bot username')}<div className="telegram-input"><span>t.me/</span><input className="text-field" name="username" defaultValue={settings.telegramBotUsername} placeholder="your_cafe_bot" /></div></label><button className="button button-dark">{tUI('Save bot username')}</button></form>{settings.telegramBotUsername && <a className="button button-outline" href={`https://t.me/${settings.telegramBotUsername}`} target="_blank" rel="noreferrer">{tUI('Open your bot')} ↗</a>}</div>
+                : <div className="online-card online-setup-card"><span className="eyebrow">{tUI('TELEGRAM')}</span><h2>{tUI('Your Telegram bot')}</h2><p className="muted-copy">{tUI('Managed by Super Admin. Shop admins cannot change bot settings.')}</p>{activeShop?.telegramBotUsername && activeShop?.telegramBotReady && <a className="button button-outline" href={`https://t.me/${String(activeShop.telegramBotUsername).replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '')}`} target="_blank" rel="noreferrer">{tUI('Open your bot')} ↗</a>}</div>
+            )}
         </div><div className="notice notice-warm online-warning"><strong>{tUI('Telegram integration note')}</strong><span>{tUI('Telegram opens its share screen; a person must select the bot and send the message.')}</span></div></section>;
     }
 
@@ -2470,7 +2526,7 @@ function App() {
         toggleUserActive, deleteUser, initials,
         reportDate, setReportDate, changeOrderStatus, setReceipt, printRecord: (type, record) => setRecordToPrint({ type, record }),
         printRecords: (type, records, currentPage, total, context = '', summary = false, summaryHeader = null) => setRecordToPrint({ type, records, currentPage, total, context, summary, summaryHeader }),
-        recordToPrint, setRecordToPrint, profileOpen, setProfileOpen, profileSaved: setCurrentUser,
+        recordToPrint, setRecordToPrint, profileOpen, setProfileOpen, profileSaved: setCurrentUser, openRoleProfile,
         setOrderDraft, orderDraft, deleteOrder, orderSaved,
         windowOrigin: window.location.origin, windowPath: window.location.pathname, isAdmin, settings, updateTelegramName, updateTaxRate, updateExchangeRate,
         shareOrder, getTelegramBotUrl, buildTelegramOrderText, notify, onlineConfirmation, notice, productDraft, saveProduct,
@@ -2691,7 +2747,7 @@ function App() {
             </section>
         </div>}
         <aside className={`sidebar${sidebarExpanded ? '' : ' sidebar-compact'}${mobileMenuOpen ? ' sidebar-open' : ''}`}>
-            <div className="sidebar-brand-row"><Logo /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}>{sidebarExpanded ? <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />}</button></div>
+            <div className="sidebar-brand-row"><Logo shop={activeShop} /><button type="button" className="icon-button sidebar-toggle" onClick={() => setSidebarExpanded(expanded => !expanded)} aria-label={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} title={tUI(sidebarExpanded ? 'Collapse navigation' : 'Expand navigation')} aria-expanded={sidebarExpanded}>{sidebarExpanded ? <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />}</button></div>
             <div className="sidebar-menu"><div className="sidebar-label">{tUI(isSuperAdmin && !activeShop ? 'PLATFORM' : 'WORKSPACE')}</div><nav className="side-nav" aria-label={tUI('Main navigation')}>
                 {isSuperAdmin && !activeShop ? (
                     navItems.filter(([, , , scope]) => scope === 'super').map(renderNavItem)
