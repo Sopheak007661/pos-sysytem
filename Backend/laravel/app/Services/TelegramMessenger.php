@@ -64,14 +64,14 @@ class TelegramMessenger
     }
 
     /** @return array{sent: bool, error: ?string} */
-    public function send(string $chatId, string $message): array
+    public function send(string $chatId, string $message, ?\App\Models\Shop $shop = null): array
     {
         $chatId = trim($chatId);
         if ($chatId === '') {
             return ['sent' => false, 'error' => 'This customer has no Telegram chat ID saved.'];
         }
 
-        $token = $this->botToken();
+        $token = $this->botToken($shop);
         if (! $token) {
             return ['sent' => false, 'error' => 'No Telegram bot token is configured.'];
         }

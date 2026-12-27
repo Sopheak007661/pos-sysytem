@@ -110,7 +110,9 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
     // Pro-gated Stock Alerts (admin or super_admin with Pro plan)
     Route::middleware(['role:admin,super_admin', 'plan:pro'])->group(function () {
         Route::get('/stock-items', [StockItemController::class, 'index']);
+        Route::get('/stock-items/history', [StockItemController::class, 'history']);
         Route::post('/stock-items', [StockItemController::class, 'store']);
+        Route::post('/stock-items/{itemId}/restock', [StockItemController::class, 'restock']);
         Route::put('/stock-items/{itemId}', [StockItemController::class, 'update']);
         Route::delete('/stock-items/{itemId}', [StockItemController::class, 'destroy']);
     });

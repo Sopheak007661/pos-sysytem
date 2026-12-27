@@ -14,12 +14,15 @@ use App\Models\OrderOtp;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\Slide;
+use App\Models\StockItem;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\LoyaltyService;
 use App\Services\OrderOtpService;
+use App\Services\StockService;
 use App\Support\CafeTime;
 use App\Support\ShopContext;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -297,6 +300,7 @@ class PosController extends Controller
                     'total' => $grandTotal,
                 ]);
                 $order->items()->createMany($lineItems);
+                app(StockService::class)->deductForOrder($shop, $order, $lineItems, null);
 
                 return response()->json($this->publicOrderConfirmation($order->load('items'), $shop), 201);
             });
@@ -626,6 +630,10 @@ class PosController extends Controller
                 OrderItem::query()->create(['order_id' => $order->id, ...$lineItem]);
             }
 
+            $lowStockAlerts = $shop
+                ? app(StockService::class)->deductForOrder($shop, $order, $lineItems, $user)
+                : [];
+
             if ($loyaltyReward) {
                 $loyaltyReward->update([
                     'status' => LoyaltyReward::STATUS_USED,
@@ -643,6 +651,7 @@ class PosController extends Controller
                     'id' => $reward->id,
                     'title' => $reward->title,
                 ])->values()->all(),
+                'lowStockAlerts' => $lowStockAlerts,
             ], 201);
                 });
             });
@@ -1876,6 +1885,17 @@ class PosController extends Controller
             'totalSales' => $totalSales,
             'totalOrderCount' => $totalOrderCount,
             'newOnlineCount' => CafeOrder::query()->where('order_type', 'online')->whereIn('status', ['New', 'pending'])->count(),
+            'lowStockCount' => (function (): int {
+                $activeShop = app(ShopContext::class)->resolveEffectiveShop();
+                if (! $activeShop || $activeShop->plan !== 'pro' || ! Schema::hasTable('stock_items')) {
+                    return 0;
+                }
+
+                return StockItem::query()
+                    ->where('active', true)
+                    ->whereColumn('quantity', '<=', 'low_stock_threshold')
+                    ->count();
+            })(),
             'latestOnlineOrders' => CafeOrder::query()
                 ->where('order_type', 'online')
                 ->whereIn('status', ['New', 'pending'])

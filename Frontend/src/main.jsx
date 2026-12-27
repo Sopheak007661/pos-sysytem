@@ -1073,6 +1073,82 @@ Object.assign(km, {
     'Reorder Alert Level': 'កម្រិតជូនដំណឹងពេលស្តុកទាប',
     'Stock item updated.': 'បានធ្វើបច្ចុប្បន្នភាពស្តុក។',
     'Stock item added.': 'បានបន្ថែមមុខស្តុក។',
+    'Stock Management & Low Stock Alerts (Pro Plan)': 'ការគ្រប់គ្រងស្តុក និងជូនដំណឹងស្តុកទាប (គម្រោង Pro)',
+    'Filter any product to track quantity, get automatic low-stock alerts when orders deduct stock, restock to auto-reset alerts, and review full stock history.': 'ជ្រើសរើសទំនិញណាមួយដើម្បីតាមដានចំនួនស្តុក ទទួលការជូនដំណឹងពេលស្តុកទាប បន្ថែមស្តុកដើម្បីបិទការជូនដំណឹងដោយស្វ័យប្រវត្តិ និងមើលប្រវត្តិស្តុក។',
+    'Track selected products, receive automatic low-stock alerts on sales, restock to auto-clear alerts, and audit every update.': 'តាមដានទំនិញដែលបានជ្រើស ទទួលការជូនដំណឹងស្តុកទាបដោយស្វ័យប្រវត្តិពេលលក់ បន្ថែមស្តុកដើម្បីបិទការជូនដំណឹង និងពិនិត្យប្រវត្តិ។',
+    'Track Product': 'តាមដានទំនិញ',
+    'TRACKED PRODUCTS': 'ទំនិញដែលបានតាមដាន',
+    'No stock required when adding products': 'មិនចាំបាច់បញ្ចូលស្តុកពេលបង្កើតទំនិញ',
+    'HEALTHY STOCK': 'ស្តុកគ្រប់គ្រាន់',
+    'Above alert threshold': 'លើសពីកម្រិតជូនដំណឹង',
+    'HISTORY LOGS': 'កំណត់ត្រាប្រវត្តិ',
+    'Recent stock changes': 'ការផ្លាស់ប្តូរស្តុកថ្មីៗ',
+    'Low Stock Alert': 'ការជូនដំណឹងស្តុកទាប',
+    'Restock above the alert threshold to automatically clear the alert.': 'បន្ថែមស្តុកឱ្យលើសកម្រិតជូនដំណឹង ដើម្បីបិទការជូនដំណឹងដោយស្វ័យប្រវត្តិ។',
+    'Restock': 'បន្ថែមស្តុក',
+    'Tracked Stock': 'ស្តុកដែលបានតាមដាន',
+    'Stock History': 'ប្រវត្តិស្តុក',
+    'Filter tracked product name, category, or SKU...': 'ស្វែងរកឈ្មោះទំនិញ ប្រភេទ ឬ SKU...',
+    'PRODUCT / ITEM': 'ទំនិញ / មុខទំនិញ',
+    'CURRENT STOCK': 'ស្តុកបច្ចុប្បន្ន',
+    'ALERT AT (<=)': 'ជូនដំណឹងពេល (<=)',
+    'LAST UPDATED': 'កែប្រែចុងក្រោយ',
+    'Linked product': 'ភ្ជាប់ជាមួយទំនិញ',
+    'Custom item': 'មុខទំនិញផ្ទាល់ខ្លួន',
+    'Edit Threshold': 'កែកម្រិតជូនដំណឹង',
+    'Stop tracking': 'ឈប់តាមដាន',
+    'Stock tracking removed.': 'បានឈប់តាមដានស្តុករួចរាល់។',
+    'No products tracked yet. Click "Track Product" to select a product and set its stock quantity and alert threshold.': 'មិនទាន់មានទំនិញត្រូវបានតាមដានទេ។ ចុច "តាមដានទំនិញ" ដើម្បីជ្រើសរើសទំនិញ និងកំណត់ស្តុក។',
+    'No tracked items match your filter.': 'រកមិនឃើញមុខស្តុកដែលត្រូវនឹងការស្វែងរកទេ។',
+    'Filter history by product, note, or user...': 'ស្វែងរកប្រវត្តិតាមទំនិញ កំណត់ចំណាំ ឬអ្នកកែ...',
+    'All Actions': 'សកម្មភាពទាំងអស់',
+    'Initial': 'ដំបូង',
+    'Set Total': 'កំណត់សរុប',
+    'Sale': 'ការលក់',
+    'Adjustment': 'កែតម្រូវ',
+    'DATE / TIME': 'កាលបរិច្ឆេទ / ម៉ោង',
+    'PRODUCT': 'ទំនិញ',
+    'CHANGE': 'ផ្លាស់ប្តូរ',
+    'PREVIOUS -> NEW': 'ចាស់ -> ថ្មី',
+    'NOTE': 'កំណត់ចំណាំ',
+    'UPDATED BY': 'កែប្រែដោយ',
+    'No stock updates recorded yet.': 'មិនទាន់មានកំណត់ត្រាផ្លាស់ប្តូរស្តុកនៅឡើយទេ។',
+    'STEP 1 · STOCK SETUP': 'ជំហានទី ១ · កំណត់ស្តុក',
+    'Edit Stock Settings': 'កែការកំណត់ស្តុក',
+    'Select Product & Set Stock': 'ជ្រើសរើសទំនិញ និងកំណត់ស្តុក',
+    'From Product List': 'ពីបញ្ជីទំនិញ',
+    'Custom Item / Ingredient': 'មុខទំនិញ / វត្ថុធាតុដើម',
+    'Search products by name, category, or barcode...': 'ស្វែងរកទំនិញតាមឈ្មោះ ប្រភេទ ឬបាកូដ...',
+    'Tracked — Restock': 'បានតាមដាន — បន្ថែមស្តុក',
+    'Selected': 'បានជ្រើស',
+    'Select': 'ជ្រើសរើស',
+    'No products match your search.': 'រកមិនឃើញទំនិញដែលត្រូវនឹងការស្វែងរកទេ។',
+    'Product / Item Name': 'ឈ្មោះទំនិញ / មុខទំនិញ',
+    'Select a product above or type a name': 'ជ្រើសរើសទំនិញខាងលើ ឬវាយឈ្មោះ',
+    'Current Stock Quantity': 'បរិមាណស្តុកបច្ចុប្បន្ន',
+    'Low Stock Alert Threshold': 'កម្រិតជូនដំណឹងពេលស្តុកទាប',
+    'SKU / Barcode (optional)': 'កូដ SKU / បាកូដ (មិនបាច់ក៏បាន)',
+    'Note (optional)': 'កំណត់ចំណាំ (មិនបាច់ក៏បាន)',
+    'e.g., Opening stock count': 'ឧទាហរណ៍៖ ស្តុកដើមដំបូង',
+    'Start Tracking': 'ចាប់ផ្តើមតាមដាន',
+    'STEP 3 · RESTOCK & RESET ALERT': 'ជំហានទី ៣ · បន្ថែមស្តុក និងបិទការជូនដំណឹង',
+    'Add Incoming Stock (+)': 'បន្ថែមស្តុកថ្មីចូល (+)',
+    'Set Exact Total (=)': 'កំណត់ចំនួនសរុប (=)',
+    'Incoming Quantity to Add': 'បរិមាណស្តុកដែលត្រូវបន្ថែម',
+    'New Total Quantity': 'បរិមាណសរុបថ្មី',
+    'e.g., Supplier delivery #12': 'ឧទាហរណ៍៖ ការដឹកជញ្ជូនពីអ្នកផ្គត់ផ្គង់ #12',
+    'Stock Balance': 'សមតុល្យស្តុក',
+    'Alert will auto-reset when saved!': 'ការជូនដំណឹងនឹងបិទដោយស្វ័យប្រវត្តិពេលរក្សាទុក!',
+    'Still at or below threshold — Low Stock Alert remains active.': 'នៅទាបជាង ឬស្មើកម្រិតជូនដំណឹង — ការជូនដំណឹងនៅតែសកម្ម។',
+    'Stock is healthy above alert threshold.': 'ស្តុកគ្រប់គ្រាន់លើសពីកម្រិតជូនដំណឹង។',
+    'Update Stock': 'ធ្វើបច្ចុប្បន្នភាពស្តុក',
+    'Stock updated. Low stock alert cleared!': 'បានធ្វើបច្ចុប្បន្នភាពស្តុក។ បានបិទការជូនដំណឹងស្តុកទាប!',
+    'Restocked & Low Stock Alert cleared!': 'បានបន្ថែមស្តុក និងបិទការជូនដំណឹងស្តុកទាប!',
+    'Stock updated, still at or below alert threshold.': 'បានធ្វើបច្ចុប្បន្នភាពស្តុក ប៉ុន្តែនៅទាបជាង ឬស្មើកម្រិតជូនដំណឹង។',
+    'Stock updated successfully.': 'បានធ្វើបច្ចុប្បន្នភាពស្តុកដោយជោគជ័យ។',
+    'Stock saved with an active Low Stock Alert.': 'បានរក្សាទុកស្តុកជាមួយនឹងការជូនដំណឹងស្តុកទាប។',
+    'Product is now tracked in Stock Management.': 'ទំនិញត្រូវបានដាក់ឱ្យតាមដានក្នុងប្រព័ន្ធស្តុកហើយ។',
+    'Low stock alert': 'ការជូនដំណឹងស្តុកទាប',
     'Stock item deleted.': 'បានលុបមុខស្តុក។',
 
     // Super Admin Console
@@ -1799,6 +1875,7 @@ function App() {
     const todayOrders = orders.filter(order => cafeDate(new Date(order.createdAt)) === cafeDate());
     const todaySales = dashboard.todaySales;
     const newOnlineCount = dashboard.newOnlineCount;
+    const lowStockCount = Number(dashboard.lowStockCount || 0);
     const selectedReportOrders = orders.filter(order => cafeDate(new Date(order.createdAt)) === reportDate);
     const reportSales = roundMoney(selectedReportOrders.reduce((sum, order) => sum + Number(order.total || 0), 0));
     const adminCashiers = users.filter(user => user.role === 'cashier');
@@ -2125,6 +2202,9 @@ function App() {
                 setReceipt(order);
                 if (order.earnedLoyaltyRewards?.length) {
                     notify(`${tUI('Order completed. Customer earned reward')}: ${order.earnedLoyaltyRewards.map(reward => reward.title).join(', ')}`);
+                }
+                if (order.lowStockAlerts?.length) {
+                    notify(`⚠️ ${tUI('Low stock alert')}: ${order.lowStockAlerts.map(item => `${item.name} (${item.quantity} ${item.unit})`).join(', ')}`);
                 }
                 api.get('/bootstrap').then(data => setDashboard(data.dashboard)).catch(error => notify(error.message));
             }
@@ -2520,7 +2600,8 @@ function App() {
         onExitShop: handleExitShop,
         onShopUpdated: setActiveShop,
         onUpgradeClick: info => setUpgradePrompt(info),
-        setActiveView: navigateView, windowLocationPath: window.location.pathname, dashboard, newOnlineCount,
+        setActiveView: navigateView, windowLocationPath: window.location.pathname, dashboard, newOnlineCount, lowStockCount,
+        onLowStockCountChange: count => setDashboard(prev => (prev?.lowStockCount === count ? prev : { ...prev, lowStockCount: count })),
         productRevision, userRevision, orderRevision, reportRevision: orderRevision, refreshMenuPricing, bilingualSearchTerms,
         orders, setProductDraft, setProducts, deleteProduct, toggleProductAvailability, setUsers,
         toggleUserActive, deleteUser, initials,
@@ -2628,7 +2709,7 @@ function App() {
         online: () => <OnlinePage app={componentApp} />
     };
     function renderNavItem([key, label, Icon]) {
-        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : navigateView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}</button>;
+        return <button key={key} className={`nav-link${view === key ? ' active' : ''}${key === 'shift' ? ' shift-nav-link' : ''}${key === 'shift' && shiftIsOpen ? ' shift-nav-link-open' : ''}`} onClick={() => key === 'shift' ? toggleShift() : navigateView(key)} title={tUI(label)} aria-label={tUI(label)}><span className="nav-icon" aria-hidden="true"><Icon size={19} strokeWidth={1.85} /></span><span className="nav-label">{tUI(label)}</span>{key === 'online' && newOnlineCount > 0 && <span className="nav-pill">{newOnlineCount}</span>}{key === 'stock-alerts' && lowStockCount > 0 && (activeShop?.plan === 'pro' || isSuperAdmin) && <span className="nav-pill nav-pill-alert">{lowStockCount}</span>}</button>;
     }
     function openRoleProfile() {
         if (isSuperAdmin && !activeShop) navigateView('super-admin-profile');
