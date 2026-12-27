@@ -78,6 +78,7 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::put('/shops/{shop}/bot', [SuperAdminController::class, 'saveShopBot']);
         Route::post('/shops/{shop}/bot/verify', [SuperAdminController::class, 'verifyShopBot']);
         Route::post('/shops/{shop}/test-telegram', [SuperAdminController::class, 'testTelegramReport']);
+        Route::get('/shops/{shop}/report-pdf', [SuperAdminController::class, 'downloadShopReportPdf']);
         Route::get('/telegram-logs', [SuperAdminController::class, 'telegramLogs']);
         Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
         Route::get('/settings', [SuperAdminController::class, 'getSettings']);
@@ -96,6 +97,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::post('/admin/system-health/bot/test', [SystemHealthController::class, 'testBot']);
         Route::post('/admin/system-health/test-alert', [SystemHealthController::class, 'testAlert']);
         Route::get('/admin/activity-logs', [ActivityLogController::class, 'index']);
+        Route::get('/admin/reports/pdf', [PosController::class, 'downloadReportPdf']);
+        Route::post('/admin/reports/send-telegram', [PosController::class, 'sendReportTelegram']);
         Route::get('/cashiers', [PosController::class, 'cashiers']);
         Route::post('/cashiers', [PosController::class, 'storeCashier']);
         Route::put('/cashiers/{userId}', [PosController::class, 'updateCashier']);

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Banknote, CreditCard, DollarSign, Printer, ReceiptText } from 'lucide-react';
+import { ArrowRight, Banknote, CreditCard, DollarSign, FileDown, Printer, ReceiptText, Send } from 'lucide-react';
 import { api } from '../services/api';
 import Pagination from './Pagination';
 import TablePageActions from './TablePageActions';
@@ -21,6 +21,8 @@ export default function ReportsPage({ app }) {
         orders: { data: [], current_page: 1, last_page: 1, total: 0, from: 0, to: 0 }
     });
     const [loading, setLoading] = useState(true);
+    const [downloadingPdf, setDownloadingPdf] = useState(false);
+    const [sendingTelegram, setSendingTelegram] = useState(false);
     const isRange = startDate !== endDate;
     const rangeLabel = formatDateRangeLabel(startDate, endDate);
     const rangeFilename = formatDateRangeFilename(startDate, endDate);
@@ -56,6 +58,31 @@ export default function ReportsPage({ app }) {
         return isRange ? dt.toLocaleString() : dt.toLocaleTimeString();
     };
 
+    const handleDownloadPdf = async () => {
+        setDownloadingPdf(true);
+        try {
+            const params = new URLSearchParams({ startDate, endDate });
+            await api.download(`/admin/reports/pdf?${params}`, `sales-report-${rangeFilename}.pdf`);
+            notify(tUI('PDF report downloaded.'));
+        } catch (error) {
+            notify(error.message || tUI('Could not download PDF report.'));
+        } finally {
+            setDownloadingPdf(false);
+        }
+    };
+
+    const handleSendTelegramPdf = async () => {
+        setSendingTelegram(true);
+        try {
+            const res = await api.post('/admin/reports/send-telegram', { startDate, endDate });
+            notify(tUI(res.message || 'PDF sales report sent to Telegram.'));
+        } catch (error) {
+            notify(error.message || tUI('Could not send PDF report to Telegram.'));
+        } finally {
+            setSendingTelegram(false);
+        }
+    };
+
     return <section>
         <div className="page-heading page-heading-row report-heading-row">
             <DateRangeFilter
@@ -81,6 +108,14 @@ export default function ReportsPage({ app }) {
             notify={notify}
             onPrint={() => printRecords('order', report.orders.data, report.orders.current_page, report.orders.total, rangeLabel)}
             onPrintSummary={() => printRecords('order', report.orders.data, report.orders.current_page, report.orders.total, rangeLabel, true, { date: rangeLabel, startDate, endDate, productsSold: report.productsSold, productSubtotal: report.productSubtotal, tax: report.tax, totalSales: report.sales, cashSales: report.cashSales, qrSales: report.qrSales, cardSales: report.cardSales, discounts: report.discounts })}
+            extraActions={<>
+                <button type="button" className="button button-utility" disabled={loading || downloadingPdf} onClick={handleDownloadPdf}>
+                    <FileDown size={18} strokeWidth={1.85} />{tUI(downloadingPdf ? 'Preparing PDF...' : 'PDF Report')}
+                </button>
+                <button type="button" className="button button-utility" disabled={loading || sendingTelegram} onClick={handleSendTelegramPdf}>
+                    <Send size={17} strokeWidth={1.85} />{tUI(sendingTelegram ? 'Sending PDF...' : 'Send PDF to Telegram')}
+                </button>
+            </>}
         />
         <div className="report-columns"><div className="table-card report-table-card"><div className="card-heading"><div><h2>{tUI('Recent orders')}</h2><p>{rangeLabel} · {tUI('Page')} {report.orders.current_page}</p></div><button className="text-button no-print" onClick={() => setActiveView('orders')}>{tUI('All orders')}<ArrowRight size={16} strokeWidth={1.85} /></button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>{tUI('INVOICE')}</th><th>{tUI('TIME')}</th><th>{tUI('CUSTOMER')}</th><th>{tUI('TOTAL')}</th><th className="no-print">{tUI('ACTIONS')}</th></tr></thead><tbody>{report.orders.data.map(order => <tr key={order.id}><td className="invoice-number">{order.invoice}</td><td>{formatOrderTime(order.createdAt)}</td><td>{order.customerName || tUI('Walk-in')}</td><td className="table-price">{money(order.total)}</td><td className="no-print"><button className="text-button record-print-action" onClick={() => printRecord('order', order)} aria-label={`${tUI('Print')} ${order.invoice}`}><Printer size={16} strokeWidth={1.85} />{tUI('Print')}</button></td></tr>)}{loading && <tr className="no-print"><td colSpan="5">{tUI('Loading')}</td></tr>}</tbody></table></div>{!loading && !report.orders.data.length && <div className="empty-table">{tUI('Your first order will appear here. A good day starts with one.')}</div>}<div className="no-print"><Pagination page={report.orders.current_page} lastPage={report.orders.last_page} total={report.orders.total} from={report.orders.from} to={report.orders.to} onPageChange={setPage} tUI={tUI} /></div></div></div>
     </section>;

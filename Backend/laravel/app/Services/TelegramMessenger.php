@@ -104,4 +104,58 @@ class TelegramMessenger
 
         return ['sent' => true, 'error' => null];
     }
+
+    /** @return array{sent: bool, error: ?string} */
+    public function sendDocument(
+        string $chatId,
+        string $fileContents,
+        string $filename,
+        string $caption = '',
+        ?\App\Models\Shop $shop = null,
+        ?string $tokenOverride = null,
+    ): array {
+        $chatId = trim($chatId);
+        if ($chatId === '') {
+            return ['sent' => false, 'error' => 'No Telegram chat ID configured.'];
+        }
+
+        $token = $tokenOverride !== null && trim($tokenOverride) !== ''
+            ? trim($tokenOverride)
+            : $this->botToken($shop);
+        if (! $token) {
+            return ['sent' => false, 'error' => 'No Telegram bot token is configured.'];
+        }
+
+        $payload = [
+            'chat_id' => $chatId,
+        ];
+        if (trim($caption) !== '') {
+            // Telegram Bot API caps sendDocument captions at 1024 characters.
+            $payload['caption'] = mb_substr(trim($caption), 0, 1020);
+        }
+
+        try {
+            $response = Http::timeout(25)
+                ->attach('document', $fileContents, $filename, ['Content-Type' => 'application/pdf'])
+                ->post("https://api.telegram.org/bot{$token}/sendDocument", $payload);
+        } catch (ConnectionException) {
+            return ['sent' => false, 'error' => 'Could not connect to Telegram.'];
+        }
+
+        if (! $response->successful() || ! $response->json('ok')) {
+            $description = $response->json('description');
+            if (is_string($description) && stripos($description, 'chat not found') !== false) {
+                $error = 'Telegram chat not found. Open your Telegram bot and press Start first, then verify the numeric chat ID.';
+
+                return ['sent' => false, 'error' => $error];
+            }
+
+            return [
+                'sent' => false,
+                'error' => is_string($description) ? mb_substr($description, 0, 300) : 'Telegram API returned HTTP '.$response->status(),
+            ];
+        }
+
+        return ['sent' => true, 'error' => null];
+    }
 }

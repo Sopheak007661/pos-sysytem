@@ -525,10 +525,17 @@ class SuperAdminController extends Controller
 
     public function testTelegramReport(Request $request, Shop $shop, TelegramDailyReportService $service): JsonResponse
     {
-        $log = $service->sendForShop($shop);
+        $data = $request->validate([
+            'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+        ]);
+        $startDate = $data['startDate'] ?? null;
+        $endDate = $data['endDate'] ?? $startDate;
+        $log = $service->sendForShop($shop, $startDate, $endDate);
 
         ActivityLogger::record('super_admin_test_telegram', $request->user(), 'shop', $shop->id, [
             'status' => $log->status,
+            'format' => 'pdf',
             'error' => $log->error,
         ], $request, (int) $shop->id);
 
@@ -536,10 +543,28 @@ class SuperAdminController extends Controller
 
         return response()->json([
             'status' => $log->status,
+            'format' => 'pdf',
             'error' => $log->error,
             'sentAt' => $log->sent_at?->toISOString(),
             'summary' => $log->payload_summary,
         ], $statusCode);
+    }
+
+    public function downloadShopReportPdf(Request $request, Shop $shop, TelegramDailyReportService $service): \Illuminate\Http\Response
+    {
+        $data = $request->validate([
+            'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+        ]);
+        $summary = $service->buildSummary($shop, $data['startDate'] ?? null, $data['endDate'] ?? null);
+        $pdf = $service->buildPdf($summary);
+        $filename = $service->pdfFilename($summary);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
     }
 
     public function telegramLogs(Request $request): JsonResponse

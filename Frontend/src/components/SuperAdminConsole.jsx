@@ -6,6 +6,7 @@ import {
     Building2,
     CheckCircle2,
     ExternalLink,
+    FileDown,
     Image as ImageIcon,
     LogOut,
     Pencil,
@@ -511,13 +512,23 @@ export default function SuperAdminConsole({ app }) {
         try {
             const res = await api.post(`/super-admin/shops/${shop.id}/test-telegram`);
             const statusText = res.status === 'sent' ? tUI('Sent') : res.status === 'failed' ? tUI('Failed') : res.status;
-            notify(`${tUI('Telegram test sent for')} ${shop.name} (${statusText}).`);
+            notify(`${tUI('Telegram PDF report sent for')} ${shop.name} (${statusText}).`);
             await loadData();
         } catch (error) {
-            notify(error.message || tUI('Telegram test failed.'));
+            notify(error.message || tUI('Telegram PDF report failed.'));
             await loadData();
         } finally {
             setTestingShopId(null);
+        }
+    }
+
+    async function handleDownloadShopPdf(shop) {
+        try {
+            const slug = String(shop.slug || shop.id || 'shop').replace(/[^a-zA-Z0-9_-]/g, '');
+            await api.download(`/super-admin/shops/${shop.id}/report-pdf`, `sales-report-${slug}.pdf`);
+            notify(`${tUI('PDF report downloaded for')} ${shop.name}.`);
+        } catch (error) {
+            notify(error.message || tUI('Could not download PDF report.'));
         }
     }
 
@@ -763,10 +774,19 @@ export default function SuperAdminConsole({ app }) {
                                                     <button
                                                         type="button"
                                                         className="icon-button"
+                                                        onClick={() => handleDownloadShopPdf(shop)}
+                                                        title={tUI('Download PDF Report')}
+                                                        aria-label={tUI('Download PDF Report')}
+                                                    >
+                                                        <FileDown size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="icon-button"
                                                         onClick={() => handleTestTelegram(shop)}
                                                         disabled={testingShopId === shop.id || !shop.hasTelegramChatId}
-                                                        title={tUI('Test Telegram Report')}
-                                                        aria-label={tUI('Test Telegram Report')}
+                                                        title={tUI('Send PDF Report to Telegram')}
+                                                        aria-label={tUI('Send PDF Report to Telegram')}
                                                     >
                                                         <Send size={15} />
                                                     </button>
@@ -920,10 +940,19 @@ export default function SuperAdminConsole({ app }) {
                                                             <button
                                                                 type="button"
                                                                 className="icon-button"
+                                                                onClick={() => handleDownloadShopPdf(shop)}
+                                                                title={tUI('Download PDF Report')}
+                                                                aria-label={tUI('Download PDF Report')}
+                                                            >
+                                                                <FileDown size={15} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="icon-button"
                                                                 onClick={() => handleTestTelegram(shop)}
                                                                 disabled={testingShopId === shop.id || !shop.hasTelegramChatId}
-                                                                title={tUI('Test Telegram Report')}
-                                                                aria-label={tUI('Test Telegram Report')}
+                                                                title={tUI('Send PDF Report to Telegram')}
+                                                                aria-label={tUI('Send PDF Report to Telegram')}
                                                             >
                                                                 <Send size={15} />
                                                             </button>

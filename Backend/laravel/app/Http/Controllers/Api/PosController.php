@@ -20,12 +20,14 @@ use App\Services\ActivityLogger;
 use App\Services\LoyaltyService;
 use App\Services\OrderOtpService;
 use App\Services\StockService;
+use App\Services\TelegramDailyReportService;
 use App\Support\CafeTime;
 use App\Support\ShopContext;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -1955,6 +1957,64 @@ class PosController extends Controller
         }
 
         $shift->update($this->calculateShiftBreakdown($shiftId));
+    }
+
+    public function downloadReportPdf(Request $request, TelegramDailyReportService $service): Response
+    {
+        $this->managerOnly($request);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        abort_unless($shop !== null, 422, 'Select a shop before exporting the PDF report.');
+
+        $data = $request->validate([
+            'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $summary = $service->buildSummary($shop, $data['startDate'] ?? null, $data['endDate'] ?? null);
+        $pdf = $service->buildPdf($summary);
+        $filename = $service->pdfFilename($summary);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    public function sendReportTelegram(Request $request, TelegramDailyReportService $service): JsonResponse
+    {
+        $this->managerOnly($request);
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        abort_unless($shop !== null, 422, 'Select a shop before sending the PDF report.');
+
+        $data = $request->validate([
+            'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $log = $service->sendForShop($shop, $data['startDate'] ?? null, $data['endDate'] ?? null);
+
+        ActivityLogger::record('admin_sent_telegram_pdf_report', $request->user(), 'shop', $shop->id, [
+            'status' => $log->status,
+            'startDate' => $data['startDate'] ?? $log->report_date?->toDateString(),
+            'endDate' => $data['endDate'] ?? $log->report_date?->toDateString(),
+            'error' => $log->error,
+        ], $request, (int) $shop->id);
+
+        if ($log->status !== 'sent') {
+            return response()->json([
+                'status' => $log->status,
+                'message' => $log->error ?: 'Could not send PDF report to Telegram.',
+                'error' => $log->error,
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => 'sent',
+            'format' => 'pdf',
+            'sentAt' => $log->sent_at?->toISOString(),
+            'message' => 'PDF sales report sent to Telegram.',
+        ]);
     }
 
     private function managerOnly(Request $request): void

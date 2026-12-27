@@ -1438,6 +1438,19 @@ Object.assign(km, {
     'None': 'គ្មាន',
     'SMS Webhook': 'SMS Webhook',
     'Telegram': 'Telegram',
+    'PDF Report': 'របាយការណ៍ PDF',
+    'Preparing PDF...': 'កំពុងរៀបចំ PDF...',
+    'Send PDF to Telegram': 'ផ្ញើ PDF ទៅ Telegram',
+    'Sending PDF...': 'កំពុងផ្ញើ PDF...',
+    'Download PDF Report': 'ទាញយករបាយការណ៍ PDF',
+    'Send PDF Report to Telegram': 'ផ្ញើរបាយការណ៍ PDF ទៅ Telegram',
+    'PDF report downloaded.': 'បានទាញយករបាយការណ៍ PDF។',
+    'Could not download PDF report.': 'មិនអាចទាញយករបាយការណ៍ PDF បានទេ។',
+    'PDF sales report sent to Telegram.': 'បានផ្ញើរបាយការណ៍លក់ PDF ទៅ Telegram។',
+    'Could not send PDF report to Telegram.': 'មិនអាចផ្ញើរបាយការណ៍ PDF ទៅ Telegram បានទេ។',
+    'Telegram PDF report sent for': 'បានផ្ញើរបាយការណ៍ PDF ទៅ Telegram សម្រាប់',
+    'Telegram PDF report failed.': 'ការផ្ញើរបាយការណ៍ PDF ទៅ Telegram បានបរាជ័យ។',
+    'PDF report downloaded for': 'បានទាញយករបាយការណ៍ PDF សម្រាប់',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;
