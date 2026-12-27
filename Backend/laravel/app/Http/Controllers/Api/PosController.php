@@ -388,9 +388,11 @@ class PosController extends Controller
         $filters = $request->validate([
             'availability' => ['sometimes', 'nullable', Rule::in(['available', 'sold-out'])],
             'category' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'perPage' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:500'],
         ]);
         $availability = $filters['availability'] ?? null;
         $category = trim((string) ($filters['category'] ?? ''));
+        $perPage = (int) ($filters['perPage'] ?? 10);
         $products = Product::query()
             ->with(['promotions' => fn ($query) => $query->where('active', true)])
             ->when($availability === 'available', fn ($query) => $query->where('available', true))
@@ -406,7 +408,7 @@ class PosController extends Controller
             }))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate(10);
+            ->paginate($perPage);
 
         return response()->json($products->through(fn (Product $product) => $this->productData($product)));
     }

@@ -216,7 +216,7 @@ export default function StockAlertsPage({ app }) {
     function selectCatalogProduct(product) {
         if (trackedProductIds.has(String(product.id))) {
             const existing = items.find(i => String(i.productId) === String(product.id));
-            if (existing) {
+            if (existing && String(existing.id) !== String(trackDraft?.id || '')) {
                 setTrackDraft(null);
                 openRestockModal(existing);
                 return;
@@ -272,8 +272,10 @@ export default function StockAlertsPage({ app }) {
                 reorderLevel: threshold,
                 note: trackDraft.note.trim() || null
             };
-            if (!trackDraft.id && trackDraft.mode === 'product' && trackDraft.productId) {
+            if (trackDraft.mode === 'product' && trackDraft.productId) {
                 payload.productId = trackDraft.productId;
+            } else if (trackDraft.id && trackDraft.mode === 'custom') {
+                payload.productId = null;
             }
 
             if (trackDraft.id) {
@@ -708,7 +710,7 @@ export default function StockAlertsPage({ app }) {
                         </div>
 
                         <form onSubmit={saveTrackDraft}>
-                            {!trackDraft.id && (
+                            {(!trackDraft.id || !trackDraft.productId) && (
                                 <div className="stock-mode-switch" role="group">
                                     <button
                                         type="button"
@@ -727,7 +729,7 @@ export default function StockAlertsPage({ app }) {
                                 </div>
                             )}
 
-                            {!trackDraft.id && trackDraft.mode === 'product' && (
+                            {trackDraft.mode === 'product' && (
                                 <div className="stock-product-picker">
                                     <div className="search-wrap">
                                         <Search className="search-icon" size={16} />
@@ -739,9 +741,9 @@ export default function StockAlertsPage({ app }) {
                                         />
                                     </div>
                                     <div className="stock-product-list">
-                                        {pickerProducts.slice(0, 60).map(product => {
-                                            const alreadyTracked = trackedProductIds.has(String(product.id));
+                                        {pickerProducts.slice(0, 200).map(product => {
                                             const selected = String(trackDraft.productId) === String(product.id);
+                                            const alreadyTracked = trackedProductIds.has(String(product.id)) && !(trackDraft.id && selected);
                                             return (
                                                 <button
                                                     key={product.id}

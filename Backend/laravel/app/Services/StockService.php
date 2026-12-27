@@ -121,67 +121,100 @@ class StockService
      */
     public function deductForOrder(Shop $shop, CafeOrder $order, array $lineItems, ?User $actor = null): array
     {
-        if ($shop->plan !== 'pro' || ! Schema::hasTable('stock_items')) {
+        if (strtolower((string) $shop->plan) !== 'pro' || ! Schema::hasTable('stock_items')) {
             return [];
         }
 
         $qtyByProduct = [];
+        $qtyByName = [];
+        $productIdByName = [];
         foreach ($lineItems as $line) {
-            $productId = $line['product_id'] ?? null;
             $qty = (float) ($line['quantity'] ?? 0);
-            if (! $productId || $qty <= 0) {
+            if ($qty <= 0) {
                 continue;
             }
-            $qtyByProduct[$productId] = ($qtyByProduct[$productId] ?? 0.0) + $qty;
+            $productId = $line['product_id'] ?? null;
+            if ($productId) {
+                $qtyByProduct[$productId] = ($qtyByProduct[$productId] ?? 0.0) + $qty;
+            }
+            $normalizedName = $this->normalizeItemName((string) ($line['name'] ?? ''));
+            if ($normalizedName !== '') {
+                $qtyByName[$normalizedName] = ($qtyByName[$normalizedName] ?? 0.0) + $qty;
+                if ($productId && ! isset($productIdByName[$normalizedName])) {
+                    $productIdByName[$normalizedName] = (string) $productId;
+                }
+            }
         }
 
-        if ($qtyByProduct === []) {
+        if ($qtyByProduct === [] && $qtyByName === []) {
             return [];
         }
 
         $triggeredAlerts = [];
+        $deductedItemIds = [];
+        $matchedProductIds = [];
 
-        $items = StockItem::withoutGlobalScopes()
-            ->where('shop_id', $shop->id)
-            ->whereIn('product_id', array_keys($qtyByProduct))
-            ->where('active', true)
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
+        // 1. Match stock items explicitly linked by product_id first.
+        if ($qtyByProduct !== []) {
+            $linkedItems = StockItem::withoutGlobalScopes()
+                ->where('shop_id', $shop->id)
+                ->whereIn('product_id', array_keys($qtyByProduct))
+                ->where('active', true)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-        foreach ($items as $item) {
-            $deductQty = $qtyByProduct[$item->product_id] ?? 0.0;
-            if ($deductQty <= 0) {
-                continue;
+            foreach ($linkedItems as $item) {
+                $deductQty = $qtyByProduct[$item->product_id] ?? 0.0;
+                if ($deductQty <= 0) {
+                    continue;
+                }
+
+                $deductedItemIds[$item->id] = true;
+                $matchedProductIds[(string) $item->product_id] = true;
+
+                $alert = $this->applySaleDeduction($item, $deductQty, $order, $actor);
+                if ($alert !== null) {
+                    $triggeredAlerts[] = $alert;
+                }
             }
+        }
 
-            $previousQty = (float) $item->quantity;
-            $newQty = max(0.0, round($previousQty - $deductQty, 2));
+        // 2. Fallback for unlinked custom items whose exact name matches an ordered product
+        //    (e.g., when a shop owner typed the menu product name without selecting it from the picker).
+        if ($qtyByName !== []) {
+            $unlinkedItems = StockItem::withoutGlobalScopes()
+                ->where('shop_id', $shop->id)
+                ->whereNull('product_id')
+                ->where('active', true)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-            $item->quantity = $newQty;
-            $item->save();
+            foreach ($unlinkedItems as $item) {
+                if (isset($deductedItemIds[$item->id])) {
+                    continue;
+                }
+                $normalizedStockName = $this->normalizeItemName((string) $item->name);
+                if ($normalizedStockName === '' || ! isset($qtyByName[$normalizedStockName])) {
+                    continue;
+                }
+                $candidateProductId = $productIdByName[$normalizedStockName] ?? null;
+                if ($candidateProductId !== null && isset($matchedProductIds[$candidateProductId])) {
+                    continue;
+                }
 
-            $this->recordMovement(
-                $item,
-                'sale',
-                $previousQty,
-                $newQty,
-                "Order {$order->invoice}",
-                $actor,
-                $order->id,
-                $actor ? $actor->name : ($order->customer_name ? "Online ({$order->customer_name})" : 'Online order'),
-            );
+                // Auto-link so future orders match by product_id directly and show the product photo/category.
+                if ($candidateProductId !== null) {
+                    $item->product_id = $candidateProductId;
+                    $matchedProductIds[$candidateProductId] = true;
+                }
 
-            $alertState = $this->syncLowStockAlertState($item, $previousQty);
-            if ($alertState['alertTriggered']) {
-                $triggeredAlerts[] = [
-                    'id' => $item->id,
-                    'productId' => $item->product_id,
-                    'name' => $item->name,
-                    'unit' => $item->unit ?: 'pcs',
-                    'quantity' => $newQty,
-                    'lowStockThreshold' => (float) $item->low_stock_threshold,
-                ];
+                $deductedItemIds[$item->id] = true;
+                $alert = $this->applySaleDeduction($item, $qtyByName[$normalizedStockName], $order, $actor);
+                if ($alert !== null) {
+                    $triggeredAlerts[] = $alert;
+                }
             }
         }
 
@@ -190,6 +223,46 @@ class StockService
         }
 
         return $triggeredAlerts;
+    }
+
+    private function normalizeItemName(string $name): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name) ?? $name), 'UTF-8');
+    }
+
+    /** @return array<string, mixed>|null */
+    private function applySaleDeduction(StockItem $item, float $deductQty, CafeOrder $order, ?User $actor): ?array
+    {
+        $previousQty = (float) $item->quantity;
+        $newQty = max(0.0, round($previousQty - $deductQty, 2));
+
+        $item->quantity = $newQty;
+        $item->save();
+
+        $this->recordMovement(
+            $item,
+            'sale',
+            $previousQty,
+            $newQty,
+            "Order {$order->invoice}",
+            $actor,
+            $order->id,
+            $actor ? $actor->name : ($order->customer_name ? "Online ({$order->customer_name})" : 'Online order'),
+        );
+
+        $alertState = $this->syncLowStockAlertState($item, $previousQty);
+        if (! $alertState['alertTriggered']) {
+            return null;
+        }
+
+        return [
+            'id' => $item->id,
+            'productId' => $item->product_id,
+            'name' => $item->name,
+            'unit' => $item->unit ?: 'pcs',
+            'quantity' => $newQty,
+            'lowStockThreshold' => (float) $item->low_stock_threshold,
+        ];
     }
 
     /** @param array<int, array<string, mixed>> $alerts */

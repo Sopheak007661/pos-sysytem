@@ -103,6 +103,11 @@ class StockItemController extends Controller
         $name = trim((string) ($data['name'] ?? ($product?->name ?? '')));
         abort_if($name === '', 422, 'Select a product or enter an item name.');
 
+        // If user entered a custom item name or SKU matching an untracked product in this shop, link it automatically.
+        if (! $product) {
+            $product = $this->findMatchingProduct($shopId, $name, $data['sku'] ?? null);
+        }
+
         $threshold = (float) ($data['lowStockThreshold'] ?? $data['reorderLevel'] ?? 5);
         $quantity = round((float) $data['quantity'], 2);
         $hasSkuCol = Schema::hasColumn('stock_items', 'sku');
@@ -149,6 +154,7 @@ class StockItemController extends Controller
         $item = StockItem::query()->findOrFail($itemId);
 
         $data = $request->validate([
+            'productId' => ['nullable', 'string', 'max:64'],
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'sku' => ['nullable', 'string', 'max:64'],
             'unit' => ['nullable', 'string', 'max:32'],
@@ -161,9 +167,31 @@ class StockItemController extends Controller
 
         $previousQty = (float) $item->quantity;
         $hasSkuCol = Schema::hasColumn('stock_items', 'sku');
+        $shopId = (int) $item->shop_id;
 
-        $result = DB::transaction(function () use ($item, $data, $previousQty, $hasSkuCol, $stockService, $request) {
+        $explicitProduct = null;
+        if (array_key_exists('productId', $data) && filled($data['productId'])) {
+            $explicitProduct = Product::query()
+                ->where('shop_id', $shopId)
+                ->whereKey((string) $data['productId'])
+                ->first();
+            abort_if(! $explicitProduct, 422, 'Selected product was not found in this shop.');
+
+            $taken = StockItem::query()
+                ->where('shop_id', $shopId)
+                ->where('product_id', $explicitProduct->id)
+                ->where('id', '!=', $item->id)
+                ->exists();
+            if ($taken) {
+                abort(422, 'This product is already linked to another stock item.');
+            }
+        }
+
+        $result = DB::transaction(function () use ($item, $data, $previousQty, $hasSkuCol, $stockService, $request, $explicitProduct, $shopId) {
             $updates = [];
+            if (array_key_exists('productId', $data)) {
+                $updates['product_id'] = $explicitProduct?->id;
+            }
             if (array_key_exists('name', $data)) {
                 $updates['name'] = trim((string) $data['name']);
             }
@@ -181,6 +209,20 @@ class StockItemController extends Controller
             }
             if (array_key_exists('quantity', $data)) {
                 $updates['quantity'] = round((float) $data['quantity'], 2);
+            }
+
+            // If still unlinked after saving edits, auto-match by exact name or barcode when untracked.
+            $nextProductId = array_key_exists('product_id', $updates) ? $updates['product_id'] : $item->product_id;
+            if (! $nextProductId) {
+                $matched = $this->findMatchingProduct(
+                    $shopId,
+                    (string) ($updates['name'] ?? $item->name),
+                    array_key_exists('sku', $updates) ? $updates['sku'] : $item->getAttribute('sku'),
+                    $item->id,
+                );
+                if ($matched) {
+                    $updates['product_id'] = $matched->id;
+                }
             }
 
             $item->update($updates);
@@ -364,5 +406,42 @@ class StockItemController extends Controller
             'updatedByName' => $movement->updated_by_name ?: 'System',
             'createdAt' => $movement->created_at?->toISOString(),
         ];
+    }
+
+    private function findMatchingProduct(int $shopId, string $name, ?string $sku = null, ?string $ignoreStockItemId = null): ?Product
+    {
+        $trackedIds = StockItem::query()
+            ->where('shop_id', $shopId)
+            ->whereNotNull('product_id')
+            ->when($ignoreStockItemId !== null, fn ($q) => $q->where('id', '!=', $ignoreStockItemId))
+            ->pluck('product_id')
+            ->all();
+
+        $cleanSku = trim((string) ($sku ?? ''));
+        if ($cleanSku !== '') {
+            $byBarcode = Product::query()
+                ->where('shop_id', $shopId)
+                ->where('barcode', $cleanSku)
+                ->when($trackedIds !== [], fn ($q) => $q->whereNotIn('id', $trackedIds))
+                ->first();
+            if ($byBarcode) {
+                return $byBarcode;
+            }
+        }
+
+        $normalizedName = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name) ?? $name), 'UTF-8');
+        if ($normalizedName === '') {
+            return null;
+        }
+
+        return Product::query()
+            ->where('shop_id', $shopId)
+            ->when($trackedIds !== [], fn ($q) => $q->whereNotIn('id', $trackedIds))
+            ->get(['id', 'name', 'barcode'])
+            ->first(function (Product $product) use ($normalizedName): bool {
+                $candidate = mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $product->name) ?? (string) $product->name), 'UTF-8');
+
+                return $candidate === $normalizedName;
+            });
     }
 }
