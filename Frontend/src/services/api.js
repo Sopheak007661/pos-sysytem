@@ -5,7 +5,19 @@ function normalizeApiBaseUrl(rawUrl) {
     return `${trimmed}/api`;
 }
 
-const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
+function resolveApiBaseUrl(rawUrl) {
+    const normalized = normalizeApiBaseUrl(rawUrl);
+    if (typeof window !== 'undefined' && /^https?:\/\//i.test(normalized)) {
+        const host = window.location.hostname;
+        const useProxy = host === 'localhost' || host === '127.0.0.1' || /\.run\.app$/i.test(host);
+        if (useProxy) {
+            return '/api';
+        }
+    }
+    return normalized;
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 const TOKEN_KEY = 'goodday.apiToken';
 const ACTIVE_SHOP_KEY = 'goodday.activeShopId';
 let upgradeRequiredListener = null;

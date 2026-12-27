@@ -203,6 +203,11 @@ const km = {
     Products: 'ផលិតផល',
     'Cashier accounts': 'គណនីអ្នកគិតលុយ',
     Reports: 'របាយការណ៍',
+    Orders: 'ការបញ្ជាទិញ',
+    Menu: 'ម៉ឺនុយ',
+    'Close menu': 'បិទម៉ឺនុយ',
+    Console: 'គ្រប់គ្រង',
+    Profile: 'ប្រវត្តិរូប',
     'Online orders': 'អនឡាញ',
     'Sales & history': 'លក់ និងប្រវត្តិ',
     'Menu management': 'គ្រប់គ្រងម៉ឺនុយ',
@@ -1425,12 +1430,14 @@ function App() {
     const [orderDraft, setOrderDraft] = useState(null);
     const [reportDate, setReportDate] = useState(() => cafeDate());
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [mobileBarsHidden, setMobileBarsHidden] = useState(false);
     const [sidebarExpanded, setSidebarExpanded] = useState(() => readStorage(STORAGE.sidebarExpanded, false) === true);
     const [onlineSoundEnabled, setOnlineSoundEnabled] = useState(() => readStorage(STORAGE.onlineSound, true) !== false);
     const [onlineOrderAlert, setOnlineOrderAlert] = useState(null);
     const lastOnlineCountRef = useRef(null);
     const lastOnlineOrderIdRef = useRef(null);
     const onlineSoundEnabledRef = useRef(onlineSoundEnabled);
+    const mobileBarsHiddenRef = useRef(false);
 
     useEffect(() => {
         document.documentElement.lang = language;
@@ -1477,6 +1484,90 @@ function App() {
         window.addEventListener('popstate', onPopState);
         return () => window.removeEventListener('popstate', onPopState);
     }, []);
+    useEffect(() => {
+        mobileBarsHiddenRef.current = mobileBarsHidden;
+    }, [mobileBarsHidden]);
+    useEffect(() => {
+        setMobileBarsHidden(false);
+        mobileBarsHiddenRef.current = false;
+    }, [view, mobileMenuOpen]);
+    useEffect(() => {
+        if (digitalMenuMode || tenantMenuRoute || !currentUser || publicOrderMode) {
+            setMobileBarsHidden(false);
+            mobileBarsHiddenRef.current = false;
+            return undefined;
+        }
+        const mediaQuery = window.matchMedia('(max-width: 680px)');
+        let lastY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+        let direction = 0;
+        let accumulated = 0;
+        let ticking = false;
+
+        const updateHidden = nextHidden => {
+            if (mobileBarsHiddenRef.current === nextHidden) return;
+            mobileBarsHiddenRef.current = nextHidden;
+            setMobileBarsHidden(nextHidden);
+        };
+
+        const evaluate = () => {
+            ticking = false;
+            if (!mediaQuery.matches || mobileMenuOpen) {
+                updateHidden(false);
+                lastY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+                accumulated = 0;
+                direction = 0;
+                return;
+            }
+            const currentY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+            const delta = currentY - lastY;
+            lastY = currentY;
+
+            if (currentY <= 48) {
+                accumulated = 0;
+                direction = 0;
+                updateHidden(false);
+                return;
+            }
+
+            if (delta === 0) return;
+
+            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            if (delta > 0 && currentY >= maxScroll - 24) return;
+
+            const nextDir = delta > 0 ? 1 : -1;
+            if (nextDir !== direction) {
+                direction = nextDir;
+                accumulated = 0;
+            }
+            accumulated += Math.abs(delta);
+
+            if (direction === 1 && accumulated >= 10 && currentY > 64) {
+                updateHidden(true);
+            } else if (direction === -1 && accumulated >= 6) {
+                updateHidden(false);
+            }
+        };
+
+        const onScroll = () => {
+            if (ticking) return;
+            ticking = true;
+            window.requestAnimationFrame(evaluate);
+        };
+
+        const onMediaChange = () => {
+            if (!mediaQuery.matches) updateHidden(false);
+        };
+
+        window.addEventListener('scroll', onScroll, { passive: true });
+        if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', onMediaChange);
+        else mediaQuery.addListener(onMediaChange);
+
+        return () => {
+            window.removeEventListener('scroll', onScroll);
+            if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', onMediaChange);
+            else mediaQuery.removeListener(onMediaChange);
+        };
+    }, [digitalMenuMode, tenantMenuRoute, currentUser, publicOrderMode, mobileMenuOpen]);
     useEffect(() => {
         let active = true;
         const loadServerData = async () => {
@@ -2509,7 +2600,42 @@ function App() {
         setActiveView('online');
     }
     const alertOrders = Array.isArray(onlineOrderAlert?.orders) ? onlineOrderAlert.orders : [];
-    return <div className="app-shell">
+    const mobileFooterItems = isSuperAdmin && !activeShop
+        ? [
+            { key: 'super-admin', label: 'Console', Icon: Building2 },
+            { key: 'super-admin-profile', label: 'Profile', Icon: ShieldCheck },
+            { key: 'menu', label: 'Menu', Icon: Menu }
+        ]
+        : isAdmin
+            ? [
+                { key: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+                { key: 'pos', label: 'POS', Icon: Store },
+                { key: 'online', label: 'Online orders', Icon: Globe, badge: newOnlineCount },
+                { key: 'orders', label: 'Orders', Icon: ReceiptText },
+                { key: 'menu', label: 'Menu', Icon: Menu }
+            ]
+            : [
+                { key: 'pos', label: 'POS', Icon: Store },
+                { key: 'online', label: 'Online orders', Icon: Globe, badge: newOnlineCount },
+                { key: 'orders', label: 'Orders', Icon: ReceiptText },
+                { key: 'loyalty', label: 'Save points', Icon: Star },
+                { key: 'menu', label: 'Menu', Icon: Menu }
+            ];
+    const directFooterKeys = new Set(mobileFooterItems.filter(item => item.key !== 'menu').map(item => item.key));
+    function handleMobileFooterClick(key) {
+        if (key === 'menu') {
+            setMobileMenuOpen(open => !open);
+            return;
+        }
+        setMobileMenuOpen(false);
+        setMobileBarsHidden(false);
+        if (view === key) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+        navigateView(key);
+    }
+    return <div className={`app-shell has-mobile-footer${mobileBarsHidden && !mobileMenuOpen ? ' mobile-bars-hidden' : ''}`}>
         {notice && <div className="toast-message" role="status">{tUI(notice)}</div>}
         {onlineOrderAlert && <div className="modal-backdrop online-alert-modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="online-alert-modal-title">
             <section className="online-alert-modal-card">
@@ -2596,6 +2722,28 @@ function App() {
                 </div>
             )}
             <header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>{activeShop?.name || 'Goodday SaaS'}</span>{activeShop?.plan && <span className={`saas-plan-badge saas-topbar-plan${activeShop.plan === 'pro' ? ' is-pro' : ''}`}>{activeShop.plan === 'pro' ? 'Pro' : 'Starter'}</span>}<span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}{(!isSuperAdmin || activeShop) && <div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div>}<SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+        <nav className="mobile-bottom-nav" aria-label={tUI('Main navigation')}>
+            {mobileFooterItems.map(({ key, label, Icon, badge }) => {
+                const isMenu = key === 'menu';
+                const isActive = isMenu ? (mobileMenuOpen || !directFooterKeys.has(view)) : (!mobileMenuOpen && view === key);
+                const badgeCount = Number(badge || 0);
+                return <button
+                    key={key}
+                    type="button"
+                    className={`mobile-bottom-nav-item${isActive ? ' active' : ''}`}
+                    onClick={() => handleMobileFooterClick(key)}
+                    aria-label={tUI(isMenu && mobileMenuOpen ? 'Close menu' : label)}
+                    aria-current={!isMenu && view === key ? 'page' : undefined}
+                    aria-expanded={isMenu ? mobileMenuOpen : undefined}
+                >
+                    <span className="mobile-bottom-nav-icon" aria-hidden="true">
+                        <Icon size={21} strokeWidth={isActive ? 2.25 : 1.85} />
+                        {badgeCount > 0 && <span className="mobile-bottom-nav-badge">{badgeCount > 99 ? '99+' : badgeCount}</span>}
+                    </span>
+                    <span className="mobile-bottom-nav-label">{tUI(label)}</span>
+                </button>;
+            })}
+        </nav>
         <Modals app={componentApp} />
         <UpgradePromptModal open={Boolean(upgradePrompt)} info={upgradePrompt} onClose={() => setUpgradePrompt(null)} tUI={tUI} />
     </div>;
