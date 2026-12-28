@@ -101,7 +101,7 @@ class LoyaltyDashboardController extends Controller
             'rewardsUsed' => LoyaltyReward::withoutShopScope()->where('shop_id', $shopId)->where('status', LoyaltyReward::STATUS_USED)->count(),
             'rewardDiscountTotal' => (float) CafeOrder::withoutShopScope()->where('shop_id', $shopId)->sum('loyalty_discount'),
             'activeRules' => LoyaltyRule::withoutShopScope()->where('shop_id', $shopId)->where('active', true)->count(),
-            'botConfigured' => $telegram->isConfigured($shop),
+            'botConfigured' => $telegram->isCustomerBotConfigured($shop),
             'topCustomers' => $topCustomers,
             'recentVisits' => $recentVisits,
             'recentRewards' => $recentRewards,

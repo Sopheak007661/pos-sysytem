@@ -107,33 +107,19 @@ class LoyaltyDispatchService
                 ];
             }
 
-            // Channel: Telegram
-            $chatId = trim((string) ($lockedCard->telegram_chat_id ?? ''));
-            if ($chatId === '' || ! preg_match('/^-?\d{5,20}$/', $chatId)) {
-                $reason = 'Customer Telegram is not linked yet. Generate a verified bind link first.';
-                $log = $this->writeLog($shop, $lockedCard, null, LoyaltyDispatchLog::TYPE_CARD_QR, $safeChannel, LoyaltyDispatchLog::STATUS_FAILED, $reason, $actor, null);
-
-                return [
-                    'allowed' => false,
-                    'status' => LoyaltyDispatchLog::STATUS_FAILED,
-                    'httpCode' => 422,
-                    'message' => $reason,
-                    'card' => $lockedCard,
-                    'log' => $log,
-                ];
-            }
-
+            // Channel: Telegram (strictly via the shop's Customer Bot, matched by phone or linked chat ID)
             $message = $this->formatCardQrMessage($shop, $lockedCard);
-            $result = $this->telegram->send($chatId, $message, $shop);
+            $result = $this->telegram->sendToLoyaltyCard($lockedCard, $message, $shop);
 
             if (! $result['sent']) {
-                $error = $result['error'] ?: 'Failed to send card QR to Telegram.';
+                $error = $result['error'] ?: 'Failed to send card QR via customer bot.';
+                $httpCode = stripos($error, 'not configured') !== false || stripos($error, 'No customer Telegram chat') !== false ? 422 : 502;
                 $log = $this->writeLog($shop, $lockedCard, null, LoyaltyDispatchLog::TYPE_CARD_QR, $safeChannel, LoyaltyDispatchLog::STATUS_FAILED, $error, $actor, null);
 
                 return [
                     'allowed' => false,
                     'status' => LoyaltyDispatchLog::STATUS_FAILED,
-                    'httpCode' => 502,
+                    'httpCode' => $httpCode,
                     'message' => $error,
                     'card' => $lockedCard,
                     'log' => $log,
@@ -238,32 +224,18 @@ class LoyaltyDispatchService
             ];
         }
 
-        $chatId = trim((string) ($card->telegram_chat_id ?? ''));
-        if ($chatId === '' || ! preg_match('/^-?\d{5,20}$/', $chatId)) {
-            $reason = 'Customer Telegram is not linked yet. Generate a verified bind link first.';
-            $log = $this->writeLog($shop, $card, (string) $order->id, LoyaltyDispatchLog::TYPE_RECEIPT, $safeChannel, LoyaltyDispatchLog::STATUS_FAILED, $reason, $actor, null);
-
-            return [
-                'allowed' => false,
-                'status' => LoyaltyDispatchLog::STATUS_FAILED,
-                'httpCode' => 422,
-                'message' => $reason,
-                'receiptStartParam' => $tokenInfo['startParam'],
-                'log' => $log,
-            ];
-        }
-
         $message = $this->formatReceiptMessage($shop, $card, $order);
-        $result = $this->telegram->send($chatId, $message, $shop);
+        $result = $this->telegram->sendToLoyaltyCard($card, $message, $shop);
 
         if (! $result['sent']) {
-            $error = $result['error'] ?: 'Failed to send receipt to Telegram.';
+            $error = $result['error'] ?: 'Failed to send receipt via customer bot.';
+            $httpCode = stripos($error, 'not configured') !== false || stripos($error, 'No customer Telegram chat') !== false ? 422 : 502;
             $log = $this->writeLog($shop, $card, (string) $order->id, LoyaltyDispatchLog::TYPE_RECEIPT, $safeChannel, LoyaltyDispatchLog::STATUS_FAILED, $error, $actor, null);
 
             return [
                 'allowed' => false,
                 'status' => LoyaltyDispatchLog::STATUS_FAILED,
-                'httpCode' => 502,
+                'httpCode' => $httpCode,
                 'message' => $error,
                 'receiptStartParam' => $tokenInfo['startParam'],
                 'log' => $log,

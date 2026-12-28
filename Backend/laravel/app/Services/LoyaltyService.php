@@ -292,7 +292,7 @@ class LoyaltyService
             return ['sent' => false, 'error' => 'The save points card no longer exists.'];
         }
 
-        $result = $this->telegram->send((string) $card->telegram_chat_id, $this->rewardMessage($card, $reward), $card->shop);
+        $result = $this->telegram->sendToLoyaltyCard($card, $this->rewardMessage($card, $reward), $card->shop);
         $reward->forceFill($result['sent']
             ? ['notified_at' => now(), 'notify_error' => null]
             : ['notify_error' => $result['error']])->save();
@@ -326,7 +326,7 @@ class LoyaltyService
             $reward ? "Your reward: {$reward->title}" : null,
             "{$shopName} save points · card ".($card->member_code ?: $card->code),
         ]));
-        $result = $this->telegram->send((string) $card->telegram_chat_id, implode("\n\n", $lines), $card->shop);
+        $result = $this->telegram->sendToLoyaltyCard($card, implode("\n\n", $lines), $card->shop);
 
         if ($reward) {
             $reward->forceFill($result['sent']

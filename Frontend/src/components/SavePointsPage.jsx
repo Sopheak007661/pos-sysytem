@@ -137,47 +137,37 @@ function LoyaltyRulesSection({ isSuperAdmin, rules, botConfigured, usingDedicate
         <section className="online-card loyalty-bot-card">
             <div className="loyalty-bot-header">
                 <div>
-                    <span className="eyebrow">{tUI('TELEGRAM AUTO-SEND')}</span>
+                    <span className="eyebrow">{tUI('CUSTOMER BOT')}</span>
                     <h2>{tUI('Loyalty Telegram bot')}</h2>
                 </div>
                 <span className={`availability-toggle${botConfigured ? ' is-available' : ''}`}>{tUI(botConfigured ? 'Bot Ready' : 'Waiting for Super Admin')}</span>
             </div>
-            {(botStatus || botUsername) && (
-                <p className="promotion-hint">
-                    {botUsername ? `@${String(botStatus?.botUsername || botUsername).replace(/^@/, '')}` : tUI('No Telegram bot assigned yet.')}
-                    {botStatus?.webhookActive
-                        ? ` · ${tUI('Webhook active on another service — sync is disabled until you use a bot without a webhook.')}`
-                        : botConfigured ? ` · ${tUI('Ready')}` : ''}
+            <p className="promotion-hint">
+                {botUsername
+                    ? `@${String(botStatus?.botUsername || botUsername).replace(/^@/, '')}`
+                    : tUI('No customer bot assigned yet.')}
+                {botStatus?.webhookActive
+                    ? ` · ${tUI('Webhook active — customers sync automatically via the customer bot.')}`
+                    : botConfigured ? ` · ${tUI('Ready')}` : ''}
+            </p>
+            <div className="loyalty-bot-form">
+                <p className="muted-copy">
+                    {tUI('Uses the customer menu & receipt bot (by phone number), not the admin report bot.')}
                 </p>
-            )}
-            {isSuperAdmin ? (
-                <form onSubmit={onSaveBot} className="loyalty-bot-form">
-                    <label className="field-label">{tUI('Loyalty bot token')}
-                        <input className="text-field" type="password" value={botToken} onChange={event => setBotToken(event.target.value)} placeholder={tUI(botConfigured ? 'Leave blank to keep saved token' : 'Paste Telegram bot token')} autoComplete="off" />
-                    </label>
-                    <div className="loyalty-bot-actions">
-                        <button className="button button-primary" disabled={savingBot || !botToken.trim()}><Save size={18} strokeWidth={1.85} />{tUI(savingBot ? 'Saving...' : 'Save')}</button>
-                        <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
-                        <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
-                    </div>
-                </form>
-            ) : (
-                <div className="loyalty-bot-form">
-                    <p className="muted-copy">
-                        {tUI('Managed by Super Admin. Shop admins cannot change bot settings.')}
-                    </p>
-                    <div className="loyalty-bot-actions">
-                        <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
-                        <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
-                    </div>
+                <p className="muted-copy">
+                    {tUI('Managed by Super Admin. Shop admins cannot change bot settings.')}
+                </p>
+                <div className="loyalty-bot-actions">
+                    <button type="button" className="button button-utility" onClick={onTestBot} disabled={testingBot || !botConfigured}><Check size={18} strokeWidth={1.85} />{tUI(testingBot ? 'Checking...' : 'Check')}</button>
+                    <button type="button" className="button button-utility" onClick={onSyncBot} disabled={syncingBot || !botConfigured}><RefreshCw size={18} strokeWidth={1.85} />{tUI(syncingBot ? 'Syncing...' : 'Sync')}</button>
                 </div>
-            )}
+            </div>
         </section>
     </div>;
 }
 
 export default function SavePointsPage({ app }) {
-    const { tUI, money, notify, products, isAdmin, isSuperAdmin, settings } = app;
+    const { tUI, money, notify, products, isAdmin, isSuperAdmin, activeShop } = app;
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [query, setQuery] = useState('');
@@ -194,7 +184,7 @@ export default function SavePointsPage({ app }) {
     const [rules, setRules] = useState([]);
     const [botConfigured, setBotConfigured] = useState(false);
     const [usingDedicatedBot, setUsingDedicatedBot] = useState(false);
-    const [botUsername, setBotUsername] = useState(settings?.telegramBotUsername || '');
+    const [botUsername, setBotUsername] = useState(activeShop?.customerBotUsername || '');
     const [botStatus, setBotStatus] = useState(null);
     const [botToken, setBotToken] = useState('');
     const [savingBot, setSavingBot] = useState(false);
@@ -275,7 +265,7 @@ export default function SavePointsPage({ app }) {
             setRules(rulesResult.rules || []);
             setBotConfigured(Boolean(settingsResult.botConfigured));
             setUsingDedicatedBot(Boolean(settingsResult.usingDedicatedBot));
-            if (settingsResult.botUsername) setBotUsername(settingsResult.botUsername);
+            setBotUsername(settingsResult.botUsername || '');
         } catch (error) {
             notify(error.message);
         }
@@ -369,9 +359,9 @@ export default function SavePointsPage({ app }) {
         try {
             const result = await api.post('/loyalty/telegram/test');
             setBotStatus(result);
-            if (result.botUsername) setBotUsername(result.botUsername);
+            setBotUsername(result.botUsername || '');
             notify(result.webhookActive
-                ? `@${result.botUsername}: ${tUI('Webhook active on another service — sync is disabled until you use a bot without a webhook.')}`
+                ? `@${result.botUsername}: ${tUI('Webhook active — customers sync automatically via the customer bot.')}`
                 : `@${result.botUsername} ${tUI('is connected and ready.')}`);
         } catch (error) {
             notify(error.message);
@@ -386,7 +376,9 @@ export default function SavePointsPage({ app }) {
             const result = await api.post('/loyalty/telegram/sync');
             notify(result.linked > 0
                 ? `${tUI('Telegram linked for customers')}: ${result.linked}`
-                : tUI('No new Telegram chats matched yet.'));
+                : result.webhookActive
+                    ? tUI('Webhook active — customers sync automatically via the customer bot.')
+                    : tUI('No new Telegram chats matched yet.'));
             if (result.linked > 0) bumpRevision();
         } catch (error) {
             notify(error.message);

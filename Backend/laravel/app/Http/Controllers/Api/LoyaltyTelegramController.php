@@ -126,7 +126,7 @@ class LoyaltyTelegramController extends Controller
             return response()->json(['message' => 'Shop not found.'], 404);
         }
 
-        $expectedSecret = trim((string) env('TELEGRAM_WEBHOOK_SECRET', ''));
+        $expectedSecret = trim((string) ($shop->decryptedCustomerBotWebhookSecret() ?? env('TELEGRAM_WEBHOOK_SECRET', '')));
         if ($expectedSecret !== '') {
             $providedSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
             if (! hash_equals($expectedSecret, $providedSecret)) {
@@ -157,7 +157,7 @@ class LoyaltyTelegramController extends Controller
                 (int) $shop->id,
             );
             $card = $result['card'];
-            $telegram->send(
+            $telegram->sendViaCustomerBot(
                 $chatId,
                 "{$shop->name}: Your Telegram is now linked to loyalty card {$card->member_code} ({$card->name}).",
                 $shop,
@@ -168,7 +168,7 @@ class LoyaltyTelegramController extends Controller
 
         $resolved = $tokens->verifyAndResolve($startParam, (int) $shop->id);
         if ($resolved['order'] !== null) {
-            $telegram->send(
+            $telegram->sendViaCustomerBot(
                 $chatId,
                 $dispatch->formatReceiptMessage($shop, $resolved['card'], $resolved['order']),
                 $shop,
@@ -204,9 +204,9 @@ class LoyaltyTelegramController extends Controller
             return response()->json(['message' => 'Shop not found.'], 404);
         }
 
-        $botToken = $telegram->botToken($shop);
+        $botToken = $telegram->customerBotToken($shop);
         if (! $botToken) {
-            return response()->json(['message' => 'Telegram bot is not configured for this shop.'], 422);
+            return response()->json(['message' => 'Customer bot is not configured or enabled for this shop (Pro plan required).'], 422);
         }
 
         $verified = $tokens->verifyMiniAppInitData($data['initData'], $botToken);
@@ -234,9 +234,10 @@ class LoyaltyTelegramController extends Controller
 
     private function resolveBotUsername(Shop $shop): string
     {
-        $raw = (string) ($shop->telegram_bot_username
-            ?: (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? ''));
+        if (! $shop->isPro()) {
+            return '';
+        }
 
-        return ltrim(trim($raw), '@');
+        return ltrim(trim((string) ($shop->customer_bot_username ?? '')), '@');
     }
 }

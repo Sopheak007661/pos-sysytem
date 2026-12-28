@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\CafeOrder;
 use App\Models\CustomerBotSubscriber;
+use App\Models\LoyaltyCard;
+use App\Models\LoyaltyTelegramBinding;
 use App\Models\Shop;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Crypt;
@@ -177,6 +179,60 @@ class CustomerMenuBotService
 
         $action = 'seen';
         $phoneJustLinked = false;
+        $loyaltyLinked = false;
+
+        // Handle verified Save Points / Loyalty deep links (/start bind_<token> or /start rcpt_<token>)
+        if (preg_match('/^\/start(?:@\w+)?\s+((?:bind|rcpt)_[A-Za-z0-9_]+)$/i', $text, $loyaltyMatches)) {
+            $startParam = $loyaltyMatches[1];
+            try {
+                $tokens = app(LoyaltyTokenService::class);
+                if (str_starts_with(strtolower($startParam), 'bind_')) {
+                    $result = $tokens->completeBinding(
+                        $startParam,
+                        $chatId,
+                        $username ?: null,
+                        LoyaltyTelegramBinding::VIA_BOT_START,
+                        (int) $shop->id,
+                    );
+                    $card = $result['card'];
+                    $loyaltyLinked = true;
+                    $action = 'loyalty_bound';
+                    if ($sendReplies) {
+                        $this->sendMessage(
+                            $shop,
+                            $chatId,
+                            "{$shop->name}: Your Telegram is now linked to loyalty card ".($card->member_code ?: $card->code)." ({$card->name}).",
+                        );
+                    }
+                } else {
+                    $resolved = $tokens->verifyAndResolve($startParam, (int) $shop->id);
+                    if ($resolved['order'] !== null) {
+                        $action = 'loyalty_receipt';
+                        if ($sendReplies) {
+                            $receiptMsg = app(LoyaltyDispatchService::class)->formatReceiptMessage($shop, $resolved['card'], $resolved['order']);
+                            $this->sendMessage($shop, $chatId, $receiptMsg);
+                        }
+                    }
+                }
+            } catch (\Throwable) {
+                if ($sendReplies) {
+                    $this->sendMessage($shop, $chatId, 'This loyalty link is invalid or expired. Please request a new link from the counter.');
+                }
+            }
+
+            if ($subscriber->admin_alerted_at === null && filled($shop->customer_bot_admin_chat_id)) {
+                $this->alertAdminNewSubscriber($shop, $subscriber);
+                $subscriber->forceFill(['admin_alerted_at' => now()])->save();
+            }
+
+            return [
+                'handled' => true,
+                'isNew' => $isNew,
+                'action' => $action,
+                'loyaltyLinked' => $loyaltyLinked,
+                'subscriber' => $subscriber->refresh(),
+            ];
+        }
 
         // Verified phone sharing via Telegram contact button (prevent spoofing other users' contacts)
         if (isset($message['contact']) && is_array($message['contact'])) {
@@ -192,6 +248,9 @@ class CustomerMenuBotService
                     ])->save();
                     $phoneJustLinked = true;
                     $action = 'phone_linked';
+                    if ($this->linkSubscriberToLoyaltyCard($shop, $subscriber)) {
+                        $loyaltyLinked = true;
+                    }
                 }
             }
         }
@@ -220,8 +279,77 @@ class CustomerMenuBotService
             'handled' => true,
             'isNew' => $isNew,
             'action' => $action,
+            'loyaltyLinked' => $loyaltyLinked,
             'subscriber' => $subscriber->refresh(),
         ];
+    }
+
+    /**
+     * Match a single phone-verified CustomerBotSubscriber to an unlinked LoyaltyCard in the same shop.
+     * Respects the (shop_id, telegram_chat_id) unique constraint.
+     */
+    public function linkSubscriberToLoyaltyCard(Shop $shop, CustomerBotSubscriber $subscriber): bool
+    {
+        $chatId = trim((string) ($subscriber->telegram_chat_id ?? ''));
+        $normalized = CustomerBotSubscriber::normalizePhone((string) ($subscriber->phone_normalized ?: $subscriber->phone ?: ''));
+        if ($chatId === '' || strlen($normalized) < 7) {
+            return false;
+        }
+
+        $alreadyLinked = LoyaltyCard::withoutShopScope()
+            ->where('shop_id', $shop->id)
+            ->where('telegram_chat_id', $chatId)
+            ->exists();
+        if ($alreadyLinked) {
+            return false;
+        }
+
+        $suffix = substr($normalized, -8);
+        $cards = LoyaltyCard::withoutShopScope()
+            ->where('shop_id', $shop->id)
+            ->whereNotNull('phone')
+            ->where('phone', '!=', '')
+            ->get(['id', 'phone', 'telegram_chat_id']);
+
+        foreach ($cards as $card) {
+            $cardPhone = CustomerBotSubscriber::normalizePhone((string) $card->phone);
+            if ($cardPhone === '' || ($cardPhone !== $normalized && substr($cardPhone, -8) !== $suffix)) {
+                continue;
+            }
+            if ((string) $card->telegram_chat_id === $chatId) {
+                return false;
+            }
+            LoyaltyCard::withoutShopScope()
+                ->where('shop_id', $shop->id)
+                ->whereKey($card->id)
+                ->update(['telegram_chat_id' => $chatId]);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Link all existing phone-verified CustomerBotSubscribers in a shop to matching LoyaltyCards.
+     */
+    public function linkSubscribersToLoyaltyCards(Shop $shop): int
+    {
+        $linked = 0;
+        $subscribers = CustomerBotSubscriber::withoutShopScope()
+            ->where('shop_id', $shop->id)
+            ->whereNotNull('phone_normalized')
+            ->where('phone_normalized', '!=', '')
+            ->orderByDesc('last_seen_at')
+            ->get();
+
+        foreach ($subscribers as $subscriber) {
+            if ($this->linkSubscriberToLoyaltyCard($shop, $subscriber)) {
+                $linked++;
+            }
+        }
+
+        return $linked;
     }
 
     public function findSubscriberByPhone(Shop $shop, string $phone): ?CustomerBotSubscriber

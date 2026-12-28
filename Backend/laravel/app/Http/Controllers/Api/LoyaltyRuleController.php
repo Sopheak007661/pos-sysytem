@@ -80,32 +80,32 @@ class LoyaltyRuleController extends Controller
     public function settings(Request $request, TelegramMessenger $telegram): JsonResponse
     {
         $this->managerOnly($request);
-        $shop = app(\App\Support\ShopContext::class)->resolveEffectiveShop();
+        $shop = $this->resolveLoyaltyShop($request);
+        $isPro = $shop->isPro();
 
         return response()->json([
-            'botConfigured' => $telegram->isConfigured($shop),
+            'botConfigured' => $telegram->isCustomerBotConfigured($shop),
             'managedBySuperAdmin' => true,
-            'usingDedicatedBot' => (bool) ($shop?->hasTelegramBotToken() ?? false),
-            'botUsername' => (string) ($shop?->telegram_bot_username ?: (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? '')),
+            'isCustomerBot' => true,
+            'planAllowed' => $isPro,
+            'usingDedicatedBot' => $isPro && $shop->hasCustomerBotToken(),
+            'botUsername' => $isPro ? ltrim(trim((string) ($shop->customer_bot_username ?? '')), '@') : '',
         ]);
     }
 
     public function saveSettings(Request $request, TelegramMessenger $telegram): JsonResponse
     {
         abort_unless($request->user()?->role === 'super_admin', 403, 'Telegram bot settings are managed by Super Admin.');
-        $data = $request->validate(['botToken' => ['nullable', 'string', 'max:200']]);
-        if (filled($data['botToken'] ?? null)) {
-            DB::table('settings')->updateOrInsert(
-                ['key' => 'loyalty_bot_token'],
-                ['value' => Crypt::encryptString(trim($data['botToken'])), 'updated_at' => now(), 'created_at' => now()],
-            );
-        }
+        $shop = $this->resolveLoyaltyShop($request);
+        $isPro = $shop->isPro();
 
         return response()->json([
-            'botConfigured' => $telegram->isConfigured(),
+            'botConfigured' => $telegram->isCustomerBotConfigured($shop),
             'managedBySuperAdmin' => true,
-            'usingDedicatedBot' => filled(DB::table('settings')->where('key', 'loyalty_bot_token')->value('value')),
-            'botUsername' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? DB::table('settings')->where('key', 'telegramBotUsername')->value('value') ?? ''),
+            'isCustomerBot' => true,
+            'planAllowed' => $isPro,
+            'usingDedicatedBot' => $isPro && $shop->hasCustomerBotToken(),
+            'botUsername' => $isPro ? ltrim(trim((string) ($shop->customer_bot_username ?? '')), '@') : '',
         ]);
     }
 
@@ -113,9 +113,11 @@ class LoyaltyRuleController extends Controller
     {
         $this->managerOnly($request);
         $shop = $this->resolveLoyaltyShop($request);
-        $token = $telegram->botToken($shop);
+        $token = $telegram->customerBotToken($shop);
         if (! $token) {
-            return response()->json(['message' => 'No Telegram bot token is configured.'], 422);
+            return response()->json([
+                'message' => 'Customer bot is not configured or enabled for this shop (Pro plan required).',
+            ], 422);
         }
 
         try {
@@ -124,7 +126,7 @@ class LoyaltyRuleController extends Controller
                 $description = $me->json('description');
 
                 return response()->json([
-                    'message' => is_string($description) ? mb_substr($description, 0, 240) : 'Telegram rejected the bot token.',
+                    'message' => is_string($description) ? mb_substr($description, 0, 240) : 'Telegram rejected the customer bot token.',
                 ], 422);
             }
             $webhook = Http::timeout(10)->get("https://api.telegram.org/bot{$token}/getWebhookInfo");
@@ -133,16 +135,14 @@ class LoyaltyRuleController extends Controller
             return response()->json(['message' => 'Could not connect to Telegram.'], 502);
         }
 
-        $username = (string) ($me->json('result.username') ?? '');
+        $username = ltrim(trim((string) ($me->json('result.username') ?? '')), '@');
         if ($username !== '') {
-            DB::table('settings')->updateOrInsert(
-                ['key' => 'telegramBotUsername'],
-                ['value' => $username, 'updated_at' => now(), 'created_at' => now()],
-            );
+            $shop->forceFill(['customer_bot_username' => $username])->save();
         }
 
         return response()->json([
             'ok' => true,
+            'isCustomerBot' => true,
             'botUsername' => $username,
             'firstName' => (string) ($me->json('result.first_name') ?? ''),
             'webhookActive' => $webhookUrl !== '',
@@ -151,70 +151,88 @@ class LoyaltyRuleController extends Controller
     }
 
     /**
-     * Match recent Telegram /start bind_<token> (strictly shop-scoped & signed) updates.
+     * Sync recent Customer Bot updates (bind tokens & shared phone numbers) for this shop.
+     * Also links existing phone-matched CustomerBotSubscribers to loyalty cards.
      */
-    public function syncTelegram(Request $request, TelegramMessenger $telegram, LoyaltyTokenService $tokens): JsonResponse
-    {
+    public function syncTelegram(
+        Request $request,
+        TelegramMessenger $telegram,
+        LoyaltyTokenService $tokens,
+        \App\Services\CustomerMenuBotService $customerBot,
+    ): JsonResponse {
         $this->managerOnly($request);
         $shop = $this->resolveLoyaltyShop($request);
         $shopId = (int) $shop->id;
-        $token = $telegram->botToken($shop);
+        $token = $telegram->customerBotToken($shop);
         if (! $token) {
-            return response()->json(['message' => 'No Telegram bot token is configured.'], 422);
+            return response()->json([
+                'message' => 'Customer bot is not configured or enabled for this shop (Pro plan required).',
+            ], 422);
         }
+
+        $linked = 0;
+        $checkedUpdates = 0;
+        $webhookActive = false;
 
         try {
             $response = Http::timeout(10)->get("https://api.telegram.org/bot{$token}/getUpdates", [
                 'limit' => 100,
                 'allowed_updates' => ['message'],
             ]);
+            if ($response->successful() && $response->json('ok')) {
+                $updates = (array) $response->json('result', []);
+                $checkedUpdates = count($updates);
+
+                foreach ($updates as $update) {
+                    $message = $update['message'] ?? null;
+                    $chatId = $message['chat']['id'] ?? null;
+                    $text = trim((string) ($message['text'] ?? ''));
+                    if (! is_array($message) || $chatId === null) {
+                        continue;
+                    }
+
+                    if (preg_match('/^\/start(?:@\w+)?\s+(bind_[A-Za-z0-9_]+)$/i', $text, $matches)) {
+                        try {
+                            $tokens->completeBinding(
+                                $matches[1],
+                                (string) $chatId,
+                                isset($message['chat']['username']) ? (string) $message['chat']['username'] : null,
+                                LoyaltyTelegramBinding::VIA_BOT_START,
+                                $shopId,
+                            );
+                            $linked++;
+                        } catch (\Throwable) {
+                            // Reject tampered, expired, used, or cross-shop bind tokens silently during polling.
+                        }
+                        continue;
+                    }
+
+                    $res = $customerBot->handleIncomingMessage($shop, $message, '', false);
+                    if (! empty($res['loyaltyLinked'])) {
+                        $linked++;
+                    }
+                }
+            } else {
+                $description = (string) ($response->json('description') ?? '');
+                if (stripos($description, 'webhook is active') !== false) {
+                    $webhookActive = true;
+                } else {
+                    return response()->json([
+                        'message' => $description !== '' ? mb_substr($description, 0, 240) : 'Telegram rejected the sync request.',
+                    ], 422);
+                }
+            }
         } catch (ConnectionException) {
             return response()->json(['message' => 'Could not connect to Telegram.'], 502);
         }
 
-        if (! $response->successful() || ! $response->json('ok')) {
-            $description = $response->json('description');
-            if (is_string($description) && stripos($description, 'webhook is active') !== false) {
-                return response()->json([
-                    'message' => 'This bot has an active webhook on another service, so automatic sync is blocked. Use a dedicated Save Points bot token from @BotFather without a webhook.',
-                ], 422);
-            }
-
-            return response()->json([
-                'message' => is_string($description) ? mb_substr($description, 0, 240) : 'Telegram rejected the sync request.',
-            ], 422);
-        }
-
-        $updates = $response->json('result', []);
-        $linked = 0;
-
-        foreach ($updates as $update) {
-            $message = $update['message'] ?? null;
-            $chatId = $message['chat']['id'] ?? null;
-            $text = trim((string) ($message['text'] ?? ''));
-            if (! is_array($message) || $chatId === null) {
-                continue;
-            }
-
-            if (preg_match('/^\/start(?:@\w+)?\s+(bind_[A-Za-z0-9_]+)$/i', $text, $matches)) {
-                try {
-                    $tokens->completeBinding(
-                        $matches[1],
-                        (string) $chatId,
-                        isset($message['chat']['username']) ? (string) $message['chat']['username'] : null,
-                        LoyaltyTelegramBinding::VIA_BOT_START,
-                        $shopId,
-                    );
-                    $linked++;
-                } catch (\Throwable) {
-                    // Reject tampered, expired, used, or cross-shop bind tokens silently during polling.
-                }
-            }
-        }
+        // Also match any already-joined CustomerBotSubscribers by phone number to loyalty cards.
+        $linked += $customerBot->linkSubscribersToLoyaltyCards($shop);
 
         return response()->json([
             'linked' => $linked,
-            'checkedUpdates' => count($updates),
+            'checkedUpdates' => $checkedUpdates,
+            'webhookActive' => $webhookActive,
         ]);
     }
 

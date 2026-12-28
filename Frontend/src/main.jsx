@@ -1611,6 +1611,10 @@ Object.assign(km, {
     'Your order has been confirmed and completed by the shop.': 'ការបញ្ជាទិញរបស់អ្នកត្រូវបានបញ្ជាក់ និងបញ្ចប់ដោយហាងរួចរាល់។',
     'No confirmation within 1 hour. Your order is marked as Late — please contact the shop.': 'មិនមានការបញ្ជាក់ក្នុងរយៈពេល 1 ម៉ោង។ ការបញ្ជាទិញរបស់អ្នកត្រូវបានសម្គាល់ថា «យឺត» — សូមទាក់ទងហាង។',
     'Date & Time': 'កាលបរិច្ឆេទ និងម៉ោង',
+    'CUSTOMER BOT': 'បូតអតិថិជន',
+    'No customer bot assigned yet.': 'មិនទាន់មានបូតអតិថិជនត្រូវបានកំណត់ទេ។',
+    'Uses the customer menu & receipt bot (by phone number), not the admin report bot.': 'ប្រើបូតម៉ឺនុយ និងវិក្កយបត្រអតិថិជន (តាមលេខទូរស័ព្ទ) មិនមែនបូតរបាយការណ៍អ្នកគ្រប់គ្រងទេ។',
+    'Webhook active — customers sync automatically via the customer bot.': 'Webhook កំពុងដំណើរការ — អតិថិជនត្រូវបានធ្វើសមកាលកម្មដោយស្វ័យប្រវត្តិតាមបូតអតិថិជន។',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;

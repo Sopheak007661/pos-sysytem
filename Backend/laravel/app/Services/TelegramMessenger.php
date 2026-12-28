@@ -105,6 +105,118 @@ class TelegramMessenger
         return ['sent' => true, 'error' => null];
     }
 
+    /**
+     * Customer-facing bot token (for online menu, orders, receipts, and Save Points / Loyalty).
+     * Never falls back to the admin daily-report bot token.
+     */
+    public function customerBotToken(?\App\Models\Shop $shop = null): ?string
+    {
+        $targetShop = $shop ?? app(\App\Support\ShopContext::class)->resolveEffectiveShop();
+        if (! $targetShop || ! $targetShop->isPro() || ! $targetShop->customer_bot_enabled) {
+            return null;
+        }
+
+        return $targetShop->decryptedCustomerBotToken();
+    }
+
+    public function isCustomerBotConfigured(?\App\Models\Shop $shop = null): bool
+    {
+        return filled($this->customerBotToken($shop));
+    }
+
+    /** @return array{sent: bool, error: ?string} */
+    public function sendViaCustomerBot(string $chatId, string $message, ?\App\Models\Shop $shop = null): array
+    {
+        $chatId = trim($chatId);
+        if ($chatId === '') {
+            return ['sent' => false, 'error' => 'This customer has no Telegram chat ID linked on the customer bot.'];
+        }
+
+        $token = $this->customerBotToken($shop);
+        if (! $token) {
+            return ['sent' => false, 'error' => 'Customer bot is not configured or enabled for this shop (Pro plan required).'];
+        }
+
+        try {
+            $response = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
+                'chat_id' => $chatId,
+                'text' => $message,
+                'disable_web_page_preview' => true,
+            ]);
+        } catch (ConnectionException) {
+            return ['sent' => false, 'error' => 'Could not connect to Telegram.'];
+        }
+
+        if (! $response->successful() || ! $response->json('ok')) {
+            $description = $response->json('description');
+            if (is_string($description) && stripos($description, 'chat not found') !== false) {
+                $error = 'Telegram chat not found on the customer bot. Ask the customer to open the customer menu bot, tap Start, and share their phone number.';
+
+                return ['sent' => false, 'error' => mb_substr($error, 0, 240)];
+            }
+
+            return [
+                'sent' => false,
+                'error' => is_string($description) ? mb_substr($description, 0, 240) : 'Telegram rejected the message.',
+            ];
+        }
+
+        return ['sent' => true, 'error' => null];
+    }
+
+    /**
+     * Send a Save Points / Loyalty message strictly through the shop's Customer Bot.
+     * Matches CustomerBotSubscriber by phone number first, then falls back to the card's linked telegram_chat_id.
+     *
+     * @return array{sent: bool, error: ?string, chatId?: string}
+     */
+    public function sendToLoyaltyCard(\App\Models\LoyaltyCard $card, string $message, ?\App\Models\Shop $shop = null): array
+    {
+        $targetShop = $shop ?? $card->shop ?? app(\App\Support\ShopContext::class)->resolveEffectiveShop();
+        if (! $targetShop) {
+            return ['sent' => false, 'error' => 'Shop not found for this loyalty card.'];
+        }
+
+        if (! $this->isCustomerBotConfigured($targetShop)) {
+            return ['sent' => false, 'error' => 'Customer bot is not configured or enabled for this shop (Pro plan required).'];
+        }
+
+        $candidates = [];
+        if (filled($card->phone)) {
+            $subscriber = app(CustomerMenuBotService::class)->findSubscriberByPhone($targetShop, (string) $card->phone);
+            $subChatId = trim((string) ($subscriber?->telegram_chat_id ?? ''));
+            if ($subChatId !== '' && preg_match('/^-?\d{5,20}$/', $subChatId)) {
+                $candidates[] = $subChatId;
+            }
+        }
+
+        $cardChatId = trim((string) ($card->telegram_chat_id ?? ''));
+        if ($cardChatId !== '' && preg_match('/^-?\d{5,20}$/', $cardChatId) && ! in_array($cardChatId, $candidates, true)) {
+            $candidates[] = $cardChatId;
+        }
+
+        if ($candidates === []) {
+            return [
+                'sent' => false,
+                'error' => 'No customer Telegram chat matches this phone number yet. Ask the customer to open the customer menu bot and share their phone number.',
+            ];
+        }
+
+        $lastError = 'Failed to send message via customer bot.';
+        foreach ($candidates as $candidateChatId) {
+            $result = $this->sendViaCustomerBot($candidateChatId, $message, $targetShop);
+            if ($result['sent']) {
+                return ['sent' => true, 'error' => null, 'chatId' => $candidateChatId];
+            }
+            $lastError = $result['error'] ?: $lastError;
+            if (stripos($lastError, 'chat not found') === false) {
+                break;
+            }
+        }
+
+        return ['sent' => false, 'error' => $lastError];
+    }
+
     /** @return array{sent: bool, error: ?string} */
     public function sendDocument(
         string $chatId,
