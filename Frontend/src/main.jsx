@@ -1631,6 +1631,10 @@ function App() {
         saveStorage(STORAGE.language, language);
     }, [language]);
     useEffect(() => {
+        if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'super_admin')) return;
+        api.put('/preferences/language', { language }).catch(() => {});
+    }, [language, currentUser?.id, currentUser?.role]);
+    useEffect(() => {
         saveStorage(STORAGE.currency, currency);
     }, [currency]);
     useEffect(() => {

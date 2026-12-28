@@ -75,7 +75,7 @@ function PlanBadge({ plan }) {
 }
 
 export default function SuperAdminConsole({ app }) {
-    const { notify, tUI, onEnterShop, openRoleProfile } = app;
+    const { notify, tUI, language, onEnterShop, openRoleProfile } = app;
     const [tab, setTab] = useState('shops');
     const [loading, setLoading] = useState(true);
     const [stats, setStats] = useState(null);
@@ -510,7 +510,7 @@ export default function SuperAdminConsole({ app }) {
     async function handleTestTelegram(shop) {
         setTestingShopId(shop.id);
         try {
-            const res = await api.post(`/super-admin/shops/${shop.id}/test-telegram`);
+            const res = await api.post(`/super-admin/shops/${shop.id}/test-telegram`, { language: language === 'en' ? 'en' : 'km' });
             const statusText = res.status === 'sent' ? tUI('Sent') : res.status === 'failed' ? tUI('Failed') : res.status;
             notify(`${tUI('Telegram PDF report sent for')} ${shop.name} (${statusText}).`);
             await loadData();
@@ -525,7 +525,8 @@ export default function SuperAdminConsole({ app }) {
     async function handleDownloadShopPdf(shop) {
         try {
             const slug = String(shop.slug || shop.id || 'shop').replace(/[^a-zA-Z0-9_-]/g, '');
-            await api.download(`/super-admin/shops/${shop.id}/report-pdf`, `sales-report-${slug}.pdf`);
+            const lang = language === 'en' ? 'en' : 'km';
+            await api.download(`/super-admin/shops/${shop.id}/report-pdf?language=${encodeURIComponent(lang)}`, `sales-report-${slug}.pdf`);
             notify(`${tUI('PDF report downloaded for')} ${shop.name}.`);
         } catch (error) {
             notify(error.message || tUI('Could not download PDF report.'));

@@ -112,6 +112,7 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::put('/cashiers/{userId}', [PosController::class, 'updateCashier']);
         Route::delete('/cashiers/{userId}', [PosController::class, 'deleteCashier']);
         Route::put('/settings', [PosController::class, 'saveSettings']);
+        Route::put('/preferences/language', [SuperAdminController::class, 'saveLanguagePreference']);
         Route::get('/slides', [SlideController::class, 'index']);
         Route::post('/slides', [SlideController::class, 'store']);
         Route::put('/slides/{slideId}', [SlideController::class, 'update']);

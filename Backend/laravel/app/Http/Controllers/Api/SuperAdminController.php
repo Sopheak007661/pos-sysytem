@@ -528,14 +528,18 @@ class SuperAdminController extends Controller
         $data = $request->validate([
             'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'language' => ['sometimes', 'nullable', 'in:km,en'],
         ]);
+        $lang = TelegramDailyReportService::resolveLanguage($request, $data['language'] ?? null);
+        TelegramDailyReportService::rememberLanguage($lang);
         $startDate = $data['startDate'] ?? null;
         $endDate = $data['endDate'] ?? $startDate;
-        $log = $service->sendForShop($shop, $startDate, $endDate);
+        $log = $service->sendForShop($shop, $startDate, $endDate, $lang);
 
         ActivityLogger::record('super_admin_test_telegram', $request->user(), 'shop', $shop->id, [
             'status' => $log->status,
             'format' => 'pdf',
+            'language' => $lang,
             'error' => $log->error,
         ], $request, (int) $shop->id);
 
@@ -544,6 +548,7 @@ class SuperAdminController extends Controller
         return response()->json([
             'status' => $log->status,
             'format' => 'pdf',
+            'language' => $lang,
             'error' => $log->error,
             'sentAt' => $log->sent_at?->toISOString(),
             'summary' => $log->payload_summary,
@@ -555,8 +560,10 @@ class SuperAdminController extends Controller
         $data = $request->validate([
             'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'language' => ['sometimes', 'nullable', 'in:km,en'],
         ]);
-        $summary = $service->buildSummary($shop, $data['startDate'] ?? null, $data['endDate'] ?? null);
+        $lang = TelegramDailyReportService::resolveLanguage($request, $data['language'] ?? null);
+        $summary = $service->buildSummary($shop, $data['startDate'] ?? null, $data['endDate'] ?? null, $lang);
         $pdf = $service->buildPdf($summary);
         $filename = $service->pdfFilename($summary);
 
@@ -986,6 +993,17 @@ class SuperAdminController extends Controller
             'appLogoUpdatedAt' => $version,
             'branding' => $this->brandingPayload(),
         ]);
+    }
+
+    public function saveLanguagePreference(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'language' => ['required', 'string', 'in:km,en'],
+        ]);
+
+        TelegramDailyReportService::rememberLanguage($data['language']);
+
+        return response()->json(['language' => $data['language']]);
     }
 
     public function publicBranding(): JsonResponse

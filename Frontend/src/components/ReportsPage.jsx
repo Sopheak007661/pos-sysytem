@@ -7,7 +7,7 @@ import DateRangeFilter, { formatDateRangeFilename, formatDateRangeLabel } from '
 import { cafeDate } from '../utils/cafeDate';
 
 export default function ReportsPage({ app }) {
-    const { tUI, reportDate, setReportDate, money, setActiveView, reportRevision, notify, printRecord, printRecords } = app;
+    const { tUI, language, reportDate, setReportDate, money, setActiveView, reportRevision, notify, printRecord, printRecords } = app;
     const initialDate = reportDate || cafeDate();
     const [startDate, setStartDate] = useState(initialDate);
     const [endDate, setEndDate] = useState(initialDate);
@@ -61,7 +61,7 @@ export default function ReportsPage({ app }) {
     const handleDownloadPdf = async () => {
         setDownloadingPdf(true);
         try {
-            const params = new URLSearchParams({ startDate, endDate });
+            const params = new URLSearchParams({ startDate, endDate, language: language === 'en' ? 'en' : 'km' });
             await api.download(`/admin/reports/pdf?${params}`, `sales-report-${rangeFilename}.pdf`);
             notify(tUI('PDF report downloaded.'));
         } catch (error) {
@@ -74,7 +74,7 @@ export default function ReportsPage({ app }) {
     const handleSendTelegramPdf = async () => {
         setSendingTelegram(true);
         try {
-            const res = await api.post('/admin/reports/send-telegram', { startDate, endDate });
+            const res = await api.post('/admin/reports/send-telegram', { startDate, endDate, language: language === 'en' ? 'en' : 'km' });
             notify(tUI(res.message || 'PDF sales report sent to Telegram.'));
         } catch (error) {
             notify(error.message || tUI('Could not send PDF report to Telegram.'));

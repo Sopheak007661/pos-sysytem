@@ -20,7 +20,25 @@ function resolveApiBaseUrl(rawUrl) {
 const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 const TOKEN_KEY = 'goodday.apiToken';
 const ACTIVE_SHOP_KEY = 'goodday.activeShopId';
+const LANGUAGE_KEY = 'goodday.language';
 let upgradeRequiredListener = null;
+
+function getAppLanguage() {
+    if (typeof window === 'undefined') return 'km';
+    try {
+        const raw = window.localStorage.getItem(LANGUAGE_KEY);
+        if (!raw) return 'km';
+        let parsed = raw;
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            parsed = raw;
+        }
+        return String(parsed).trim().toLowerCase() === 'en' ? 'en' : 'km';
+    } catch {
+        return 'km';
+    }
+}
 
 export function setUpgradeRequiredHandler(handler) {
     upgradeRequiredListener = typeof handler === 'function' ? handler : null;
@@ -100,7 +118,7 @@ function buildApiError(response, data) {
 }
 
 export async function apiRequest(path, { method = 'GET', body } = {}) {
-    const headers = { Accept: 'application/json' };
+    const headers = { Accept: 'application/json', 'X-App-Language': getAppLanguage() };
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     const activeShopId = getActiveShopId();
@@ -133,7 +151,7 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
 }
 
 export async function downloadApiFile(path, fallbackFilename) {
-    const headers = { Accept: 'text/csv' };
+    const headers = { Accept: 'text/csv', 'X-App-Language': getAppLanguage() };
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
 

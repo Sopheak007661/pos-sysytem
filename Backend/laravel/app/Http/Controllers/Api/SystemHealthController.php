@@ -131,8 +131,12 @@ class SystemHealthController extends Controller
         $this->admin($request);
         [$token, $chat] = $this->botCredentials();
         abort_unless($token && $chat, 422, 'Save Telegram bot credentials first.');
+        $lang = \App\Services\TelegramDailyReportService::resolveLanguage($request);
+        $text = $lang === 'km'
+            ? 'សាកល្បងការត្រួតពិនិត្យប្រព័ន្ធ Goodday៖ ការតភ្ជាប់បូតដំណើរការល្អ។'
+            : 'Goodday system monitoring test: bot connection is working.';
         try {
-            $response = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", ['chat_id' => $chat, 'text' => 'Goodday system monitoring test: bot connection is working.']);
+            $response = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", ['chat_id' => $chat, 'text' => $text]);
         } catch (ConnectionException) {
             return response()->json(['message' => 'Could not connect to Telegram.'], 502);
         }
@@ -148,11 +152,18 @@ class SystemHealthController extends Controller
         $this->admin($request);
         [$token, $chat] = $this->botCredentials();
         abort_unless($token && $chat, 422, 'Save Telegram bot credentials first.');
+        $lang = \App\Services\TelegramDailyReportService::resolveLanguage($request);
+        $downText = $lang === 'km'
+            ? "🧪 សារសាកល្បង — សាកល្បងប្រព័ន្ធមានបញ្ហា\nនេះគ្រាន់តែជាការសាកល្បងប៉ុណ្ណោះ សេវាកម្ម Goodday មិនមានការផ្លាស់ប្តូរទេ។"
+            : "🧪 TEST ALERT — Simulated website outage\nThis is a test; no real Goodday services were changed.";
+        $recoveryText = $lang === 'km'
+            ? "🧪 សារសាកល្បងស្ដារឡើងវិញ — ប្រព័ន្ធដំណើរការធម្មតាវិញ\nនេះគ្រាន់តែជាការសាកល្បងប៉ុណ្ណោះ សេវាកម្មពិតមិនមានការផ្លាស់ប្តូរទេ។"
+            : "🧪 TEST RECOVERY — Simulated website outage\nThis was a test; real services remain unchanged.";
 
         try {
             $downMessage = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
                 'chat_id' => $chat,
-                'text' => "🧪 TEST ALERT — Simulated website outage\nThis is a test; no real Goodday services were changed.",
+                'text' => $downText,
             ]);
             if (! $downMessage->successful() || ! $downMessage->json('ok')) {
                 return response()->json(['message' => 'Telegram rejected the simulated alert.'], 502);
@@ -160,7 +171,7 @@ class SystemHealthController extends Controller
 
             $recoveryMessage = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
                 'chat_id' => $chat,
-                'text' => "🧪 TEST RECOVERY — Simulated website outage\nThis was a test; real services remain unchanged.",
+                'text' => $recoveryText,
             ]);
             if (! $recoveryMessage->successful() || ! $recoveryMessage->json('ok')) {
                 return response()->json(['message' => 'The test alert was sent, but Telegram rejected the recovery message.'], 502);

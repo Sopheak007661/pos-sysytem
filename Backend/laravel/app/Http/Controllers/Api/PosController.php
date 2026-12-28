@@ -1968,9 +1968,11 @@ class PosController extends Controller
         $data = $request->validate([
             'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'language' => ['sometimes', 'nullable', 'in:km,en'],
         ]);
 
-        $summary = $service->buildSummary($shop, $data['startDate'] ?? null, $data['endDate'] ?? null);
+        $lang = TelegramDailyReportService::resolveLanguage($request, $data['language'] ?? null);
+        $summary = $service->buildSummary($shop, $data['startDate'] ?? null, $data['endDate'] ?? null, $lang);
         $pdf = $service->buildPdf($summary);
         $filename = $service->pdfFilename($summary);
 
@@ -1990,12 +1992,16 @@ class PosController extends Controller
         $data = $request->validate([
             'startDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'endDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'language' => ['sometimes', 'nullable', 'in:km,en'],
         ]);
 
-        $log = $service->sendForShop($shop, $data['startDate'] ?? null, $data['endDate'] ?? null);
+        $lang = TelegramDailyReportService::resolveLanguage($request, $data['language'] ?? null);
+        TelegramDailyReportService::rememberLanguage($lang);
+        $log = $service->sendForShop($shop, $data['startDate'] ?? null, $data['endDate'] ?? null, $lang);
 
         ActivityLogger::record('admin_sent_telegram_pdf_report', $request->user(), 'shop', $shop->id, [
             'status' => $log->status,
+            'language' => $lang,
             'startDate' => $data['startDate'] ?? $log->report_date?->toDateString(),
             'endDate' => $data['endDate'] ?? $log->report_date?->toDateString(),
             'error' => $log->error,
@@ -2012,6 +2018,7 @@ class PosController extends Controller
         return response()->json([
             'status' => 'sent',
             'format' => 'pdf',
+            'language' => $lang,
             'sentAt' => $log->sent_at?->toISOString(),
             'message' => 'PDF sales report sent to Telegram.',
         ]);

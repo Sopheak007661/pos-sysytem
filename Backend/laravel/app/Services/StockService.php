@@ -274,12 +274,23 @@ class StockService
                 return;
             }
 
-            $lines = [
-                "⚠️ Low Stock Alert — {$shop->name}",
-                "Triggered by order {$order->invoice}:",
-            ];
-            foreach ($alerts as $alert) {
-                $lines[] = "• {$alert['name']}: {$alert['quantity']} {$alert['unit']} left (alert <= {$alert['lowStockThreshold']})";
+            $lang = TelegramDailyReportService::resolveLanguage(request());
+            if ($lang === 'km') {
+                $lines = [
+                    "⚠️ ដំណឹងស្តុកជិតអស់ — {$shop->name}",
+                    "បង្កឡើងដោយវិក្កយបត្រ {$order->invoice}:",
+                ];
+                foreach ($alerts as $alert) {
+                    $lines[] = "• {$alert['name']}: នៅសល់ {$alert['quantity']} {$alert['unit']} (កម្រិតដំណឹង <= {$alert['lowStockThreshold']})";
+                }
+            } else {
+                $lines = [
+                    "⚠️ Low Stock Alert — {$shop->name}",
+                    "Triggered by order {$order->invoice}:",
+                ];
+                foreach ($alerts as $alert) {
+                    $lines[] = "• {$alert['name']}: {$alert['quantity']} {$alert['unit']} left (alert <= {$alert['lowStockThreshold']})";
+                }
             }
 
             $messenger->send((string) $shop->telegram_chat_id, implode("\n", $lines), $shop);

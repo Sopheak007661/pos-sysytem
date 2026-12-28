@@ -17,9 +17,56 @@ class TelegramDailyReportService
 {
     public const TIMEZONE = 'Asia/Phnom_Penh';
 
-    /** @return array<string, mixed> */
-    public function buildSummary(Shop $shop, ?string $reportDate = null, ?string $endDate = null): array
+    public const DEFAULT_LANGUAGE = 'km';
+
+    public static function resolveLanguage(?\Illuminate\Http\Request $request = null, ?string $explicit = null): string
     {
+        $candidates = [
+            $explicit,
+            $request?->input('language'),
+            $request?->query('language'),
+            $request?->header('X-App-Language'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            $norm = strtolower(trim((string) ($candidate ?? '')));
+            if ($norm === 'km' || $norm === 'en') {
+                return $norm;
+            }
+        }
+
+        try {
+            $stored = strtolower(trim((string) (DB::table('settings')->where('key', 'appLanguage')->value('value') ?? '')));
+            if ($stored === 'km' || $stored === 'en') {
+                return $stored;
+            }
+        } catch (Throwable) {
+            // Fall through to default language if settings table is unavailable.
+        }
+
+        return self::DEFAULT_LANGUAGE;
+    }
+
+    public static function rememberLanguage(string $language): void
+    {
+        $norm = strtolower(trim($language));
+        if ($norm !== 'km' && $norm !== 'en') {
+            return;
+        }
+        try {
+            DB::table('settings')->updateOrInsert(
+                ['key' => 'appLanguage'],
+                ['value' => $norm, 'updated_at' => now(), 'created_at' => now()],
+            );
+        } catch (Throwable) {
+            // Non-fatal preference persistence failure.
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function buildSummary(Shop $shop, ?string $reportDate = null, ?string $endDate = null, ?string $language = null): array
+    {
+        $lang = self::resolveLanguage(null, $language);
         $startDate = $reportDate ?: now(self::TIMEZONE)->toDateString();
         $finalDate = $endDate ?: $startDate;
         if ($startDate > $finalDate) {
@@ -34,7 +81,7 @@ class TelegramDailyReportService
 
         $exchangeRate = (float) ($shop->exchange_rate ?? 4000.0);
 
-        return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop, $startDate, $finalDate, $isRange, $periodLabel, $startUtc, $endUtc, $exchangeRate): array {
+        return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop, $startDate, $finalDate, $isRange, $periodLabel, $startUtc, $endUtc, $exchangeRate, $lang): array {
             $ordersQuery = CafeOrder::query()
                 ->where('created_at', '>=', $startUtc)
                 ->where('created_at', '<', $endUtc);
@@ -236,12 +283,14 @@ class TelegramDailyReportService
                 $isRange ? $dailySales : $hourlySales,
                 $paymentBreakdown,
                 $topProducts,
+                $lang,
             );
 
             $slugPart = strtoupper(Str::slug((string) ($shop->slug ?: 'SHOP'), ''));
             $reportRef = ($slugPart !== '' ? substr($slugPart, 0, 6) : 'SHOP').'-'.str_replace('-', '', $startDate);
 
             return [
+                'language' => $lang,
                 'date' => $startDate,
                 'startDate' => $startDate,
                 'endDate' => $finalDate,
@@ -293,9 +342,11 @@ class TelegramDailyReportService
         array $series,
         array $payments,
         array $topProducts,
+        string $language = 'km',
     ): array {
+        $isKm = $language === 'km';
         if ($orderCount === 0 && $voidCount === 0) {
-            return ['No sales or voids recorded during this period.'];
+            return [$isKm ? 'មិនមានការលក់ ឬការលុបកត់ត្រាក្នុងអំឡុងពេលនេះទេ។' : 'No sales or voids recorded during this period.'];
         }
 
         $insights = [];
@@ -306,35 +357,107 @@ class TelegramDailyReportService
             }
         }
         if ($peak !== null && (float) $peak['salesUsd'] > 0) {
-            $insights[] = "Peak sales occurred at {$peak['label']} with $".number_format((float) $peak['salesUsd'], 2)." ({$peak['orders']} order(s)).";
+            $peakAmt = number_format((float) $peak['salesUsd'], 2);
+            $insights[] = $isKm
+                ? "ការលក់ខ្ពស់បំផុតនៅ {$peak['label']} ចំនួន \${$peakAmt} ({$peak['orders']} ការបញ្ជាទិញ)។"
+                : "Peak sales occurred at {$peak['label']} with \${$peakAmt} ({$peak['orders']} order(s)).";
         }
 
         usort($payments, fn (array $a, array $b): int => ($b['amountUsd'] ?? 0) <=> ($a['amountUsd'] ?? 0));
         if (! empty($payments[0]) && (float) ($payments[0]['amountUsd'] ?? 0) > 0) {
             $topPay = $payments[0];
-            $insights[] = "Leading payment method: {$topPay['label']} at ".number_format((float) $topPay['sharePct'], 1).'% ($'.number_format((float) $topPay['amountUsd'], 2).').';
+            $payPct = number_format((float) $topPay['sharePct'], 1);
+            $payAmt = number_format((float) $topPay['amountUsd'], 2);
+            $payLabel = $isKm ? match ((string) ($topPay['key'] ?? '')) {
+                'Cash' => 'សាច់ប្រាក់',
+                'KHQR' => 'KHQR',
+                'Card' => 'កាត',
+                default => 'ផ្សេងៗ',
+            } : (string) $topPay['label'];
+            $insights[] = $isKm
+                ? "វិធីទូទាត់ចម្បង៖ {$payLabel} ({$payPct}% — \${$payAmt})។"
+                : "Leading payment method: {$payLabel} at {$payPct}% (\${$payAmt}).";
         }
 
         if (! empty($topProducts[0])) {
             $best = $topProducts[0];
-            $insights[] = "Best-selling product: {$best['name']} ({$best['quantity']} sold, $".number_format((float) $best['revenueUsd'], 2).').';
+            $bestRev = number_format((float) $best['revenueUsd'], 2);
+            $insights[] = $isKm
+                ? "ទំនិញលក់ដាច់បំផុត៖ {$best['name']} (លក់បាន {$best['quantity']}, \${$bestRev})។"
+                : "Best-selling product: {$best['name']} ({$best['quantity']} sold, \${$bestRev}).";
         }
 
-        $insights[] = 'Average ticket size is $'.number_format($avgOrderUsd, 2)." across {$orderCount} completed order(s).";
+        $avgFmt = number_format($avgOrderUsd, 2);
+        $insights[] = $isKm
+            ? "តម្លៃមធ្យមក្នុងមួយវិក្កយបត្រ \${$avgFmt} លើ {$orderCount} ការបញ្ជាទិញ។"
+            : "Average ticket size is \${$avgFmt} across {$orderCount} completed order(s).";
 
         $totalAttempts = $orderCount + $voidCount;
         $voidRate = $totalAttempts > 0 ? round(($voidCount / $totalAttempts) * 100, 1) : 0.0;
-        $insights[] = $voidCount > 0
-            ? "Void/refund rate: {$voidRate}% ({$voidCount} order(s), $".number_format($voidUsd, 2).' voided).'
-            : 'Zero voids or refunds recorded in this period (0.0%).';
+        $voidAmt = number_format($voidUsd, 2);
+        if ($isKm) {
+            $insights[] = $voidCount > 0
+                ? "អត្រាលុប/សងប្រាក់វិញ៖ {$voidRate}% ({$voidCount} ការបញ្ជាទិញ, \${$voidAmt})។"
+                : 'មិនមានការលុប ឬសងប្រាក់វិញក្នុងអំឡុងពេលនេះទេ (0.0%)។';
+        } else {
+            $insights[] = $voidCount > 0
+                ? "Void/refund rate: {$voidRate}% ({$voidCount} order(s), \${$voidAmt} voided)."
+                : 'Zero voids or refunds recorded in this period (0.0%).';
+        }
 
         return $insights;
     }
 
     /** @param array<string, mixed> $summary */
-    public function formatMessage(array $summary): string
+    public function formatMessage(array $summary, ?string $language = null): string
     {
+        $lang = self::resolveLanguage(null, $language ?? (is_string($summary['language'] ?? null) ? $summary['language'] : null));
+        $isKm = $lang === 'km';
         $isRange = (bool) ($summary['isRange'] ?? false);
+        $start = (string) ($summary['startDate'] ?? $summary['date'] ?? '');
+        $end = (string) ($summary['endDate'] ?? $start);
+
+        if ($isKm) {
+            $title = $isRange ? 'របាយការណ៍លក់សរុប (ភ្ជាប់ឯកសារ PDF)' : 'របាយការណ៍លក់ប្រចាំថ្ងៃ (ភ្ជាប់ឯកសារ PDF)';
+            $period = $isRange ? "{$start} ដល់ {$end}" : $start;
+
+            $lines = [
+                $title,
+                "ហាង: {$summary['shopName']}",
+                "កាលបរិច្ឆេទ: {$period} (ICT)",
+                '------------------------',
+                'ចំនួនការបញ្ជាទិញ: '.$summary['orderCount'],
+                'លក់សរុប: $'.number_format($summary['totalSalesUsd'], 2).' / '.number_format($summary['totalSalesKhr']).' រៀល',
+                'សាច់ប្រាក់: $'.number_format($summary['cashSalesUsd'], 2),
+                'KHQR: $'.number_format($summary['khqrSalesUsd'], 2),
+            ];
+
+            if (($summary['cardSalesUsd'] ?? 0) > 0) {
+                $lines[] = 'កាត: $'.number_format($summary['cardSalesUsd'], 2);
+            }
+            if (($summary['otherSalesUsd'] ?? 0) > 0) {
+                $lines[] = 'ផ្សេងៗ: $'.number_format($summary['otherSalesUsd'], 2);
+            }
+
+            $lines[] = 'លុប/សងប្រាក់វិញ: '.$summary['voidCount'].' ($'.number_format($summary['voidAmountUsd'], 2).')';
+            $lines[] = '------------------------';
+            $lines[] = 'ទំនិញលក់ដាច់បំផុត 3 មុខ:';
+
+            if (empty($summary['topProducts'])) {
+                $lines[] = '- មិនមានការលក់កត់ត្រាទេ';
+            } else {
+                foreach (array_slice($summary['topProducts'], 0, 3) as $idx => $item) {
+                    $rank = $idx + 1;
+                    $lines[] = "{$rank}. {$item['name']} (លក់បាន {$item['quantity']} - $".number_format($item['revenueUsd'], 2).')';
+                }
+            }
+
+            $lines[] = '------------------------';
+            $lines[] = 'តារាងលម្អិត ក្រាហ្វវិភាគ និងការសង្ខេបមាននៅក្នុងឯកសារ PDF ភ្ជាប់។';
+
+            return mb_substr(implode("\n", $lines), 0, 1020);
+        }
+
         $title = $isRange ? 'Sales Performance Report (PDF Attached)' : 'Daily Sales Report (PDF Attached)';
         $period = (string) ($summary['periodLabel'] ?? $summary['date'] ?? '');
 
@@ -351,6 +474,9 @@ class TelegramDailyReportService
 
         if (($summary['cardSalesUsd'] ?? 0) > 0) {
             $lines[] = 'Card: $'.number_format($summary['cardSalesUsd'], 2);
+        }
+        if (($summary['otherSalesUsd'] ?? 0) > 0) {
+            $lines[] = 'Other: $'.number_format($summary['otherSalesUsd'], 2);
         }
 
         $lines[] = 'Voids/Refunds: '.$summary['voidCount'].' ($'.number_format($summary['voidAmountUsd'], 2).')';
@@ -389,16 +515,18 @@ class TelegramDailyReportService
         return "sales-report-{$slug}-{$datePart}.pdf";
     }
 
-    public function sendForShop(Shop $shop, ?string $reportDate = null, ?string $endDate = null): TelegramReportLog
+    public function sendForShop(Shop $shop, ?string $reportDate = null, ?string $endDate = null, ?string $language = null): TelegramReportLog
     {
+        $lang = self::resolveLanguage(null, $language);
         $date = $reportDate ?: now(self::TIMEZONE)->toDateString();
-        $summary = $this->buildSummary($shop, $date, $endDate);
-        $caption = $this->formatMessage($summary);
+        $summary = $this->buildSummary($shop, $date, $endDate, $lang);
+        $caption = $this->formatMessage($summary, $lang);
         $chatId = trim((string) $shop->telegram_chat_id);
         $botToken = $this->resolveBotToken($shop);
 
         // Store compact summary inside telegram_report_logs JSON so logs stay lightweight.
         $logSummary = [
+            'language' => $lang,
             'date' => $summary['date'],
             'startDate' => $summary['startDate'],
             'endDate' => $summary['endDate'],
