@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ResolvesLoyaltyShop;
 use App\Http\Controllers\Controller;
 use App\Models\LoyaltyCard;
 use App\Models\LoyaltyReward;
@@ -14,8 +15,16 @@ use Illuminate\Http\Request;
 
 class LoyaltyVisitController extends Controller
 {
-    public function store(Request $request, LoyaltyCard $card, LoyaltyService $loyalty, LoyaltyPresenter $presenter): JsonResponse
+    use ResolvesLoyaltyShop;
+
+    public function store(Request $request, int $cardId, LoyaltyService $loyalty, LoyaltyPresenter $presenter): JsonResponse
     {
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $card = LoyaltyCard::withoutShopScope()
+            ->where('shop_id', $shopId)
+            ->whereKey($cardId)
+            ->firstOrFail();
+
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:0', 'max:9999999.99'],
             'note' => ['nullable', 'string', 'max:255'],
@@ -38,11 +47,14 @@ class LoyaltyVisitController extends Controller
             if ($clientRequestId === null || ! $this->isDuplicateKeyError($error)) {
                 throw $error;
             }
-            $existing = LoyaltyVisit::query()->where('client_request_id', $clientRequestId)->firstOrFail();
-            abort_unless($existing->loyalty_card_id === $card->id, 409, 'This visit request was already used.');
+            $existing = LoyaltyVisit::withoutShopScope()
+                ->where('shop_id', $shopId)
+                ->where('client_request_id', $clientRequestId)
+                ->firstOrFail();
+            abort_unless((int) $existing->loyalty_card_id === (int) $card->id, 409, 'This visit request was already used.');
 
             return response()->json([
-                'card' => $presenter->card($card->refresh()),
+                'card' => $presenter->card($card->refresh(), $presenter->activeRules($shopId)),
                 'visit' => $presenter->visit($existing),
                 'rewards' => [],
                 'duplicate' => true,
@@ -54,8 +66,9 @@ class LoyaltyVisitController extends Controller
         }
 
         return response()->json([
-            'card' => $presenter->card($card->refresh()),
+            'card' => $presenter->card($card->refresh(), $presenter->activeRules($shopId)),
             'visit' => $presenter->visit($result['visit']),
+            'transaction' => $result['transaction'] ? $presenter->transaction($result['transaction']) : null,
             'rewards' => $result['rewards']
                 ->map(fn (LoyaltyReward $reward) => $presenter->reward($reward->fresh('rewardProduct')))
                 ->values(),

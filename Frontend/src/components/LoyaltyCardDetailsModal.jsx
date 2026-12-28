@@ -61,9 +61,13 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
             {loading && <p className="promotion-product-empty">{tUI('Loading')}</p>}
             {details && <>
                 <div className="loyalty-details-meta">
-                    <div><span>{tUI('Card code')}</span><strong>{details.code}</strong></div>
+                    <div><span>{tUI('Member code')}</span><strong>{details.memberCode || details.code}</strong></div>
                     <div><span>{tUI('Phone')}</span><strong>{details.phone}</strong></div>
-                    <div><span>{tUI('Telegram')}</span><strong>{details.telegramChatId || '—'}</strong></div>
+                    <div><span>{tUI('Points balance')}</span><strong>{details.pointsBalance ?? 0}</strong></div>
+                    <div><span>{tUI('Telegram')}</span><strong>{details.telegramLinked ? tUI('Verified & Linked') : tUI('Not linked')}</strong></div>
+                    <div><span>{tUI('Card issued')}</span><strong>{details.cardIssuedAt ? new Date(details.cardIssuedAt).toLocaleString() : '—'}</strong></div>
+                    <div><span>{tUI('Card sent')}</span><strong>{details.cardSentAt ? new Date(details.cardSentAt).toLocaleString() : tUI('Not sent')}</strong></div>
+                    <div><span>{tUI('Card printed')}</span><strong>{details.cardPrintedAt ? new Date(details.cardPrintedAt).toLocaleString() : tUI('Not printed')}</strong></div>
                     <div><span>{tUI('Note')}</span><strong>{details.note || '—'}</strong></div>
                     <div><span>{tUI('Total visits')}</span><strong>{details.totalVisits}</strong></div>
                     <div><span>{tUI('Total spending')}</span><strong>{money(details.totalSpent)}</strong></div>
@@ -100,6 +104,35 @@ export default function LoyaltyCardDetailsModal({ cardId, tUI, money, isAdmin, n
                         </li>;
                     })}
                 </ul> : <p className="promotion-product-empty">{tUI('No rewards earned yet.')}</p>}
+
+                <h3 className="loyalty-section-title">{tUI('Points ledger')}</h3>
+                {details.transactions && details.transactions.length > 0 ? <div className="table-scroll loyalty-visit-table">
+                    <table className="data-table">
+                        <thead><tr><th>{tUI('DATE & TIME')}</th><th>{tUI('TYPE')}</th><th>{tUI('POINTS')}</th><th>{tUI('BALANCE')}</th><th>{tUI('NOTE')}</th></tr></thead>
+                        <tbody>{details.transactions.map(tx => <tr key={tx.id}>
+                            <td>{tx.createdAt ? new Date(tx.createdAt).toLocaleString() : '—'}</td>
+                            <td>{tUI(tx.type)}</td>
+                            <td className="table-price">{tx.pointsDelta >= 0 ? `+${tx.pointsDelta}` : tx.pointsDelta}</td>
+                            <td>{tx.balanceAfter}</td>
+                            <td>{tx.note || tx.reference || '—'}</td>
+                        </tr>)}</tbody>
+                    </table>
+                </div> : <p className="promotion-product-empty">{tUI('No points transactions yet.')}</p>}
+
+                <h3 className="loyalty-section-title">{tUI('Dispatch log')}</h3>
+                {details.dispatchLogs && details.dispatchLogs.length > 0 ? <div className="table-scroll loyalty-visit-table">
+                    <table className="data-table">
+                        <thead><tr><th>{tUI('DATE & TIME')}</th><th>{tUI('TYPE')}</th><th>{tUI('CHANNEL')}</th><th>{tUI('STATUS')}</th><th>{tUI('NOTE')}</th></tr></thead>
+                        <tbody>{details.dispatchLogs.map(log => <tr key={log.id}>
+                            <td>{log.dispatchedAt ? new Date(log.dispatchedAt).toLocaleString() : '—'}</td>
+                            <td>{tUI(log.dispatchType)}</td>
+                            <td>{tUI(log.channel)}</td>
+                            <td>{tUI(log.status)}</td>
+                            <td>{log.error || '—'}</td>
+                        </tr>)}</tbody>
+                    </table>
+                </div> : <p className="promotion-product-empty">{tUI('No card or receipt dispatches logged yet.')}</p>}
+
                 <h3 className="loyalty-section-title">{tUI('Visit history')}</h3>
                 {details.visits.length > 0 ? <div className="table-scroll loyalty-visit-table">
                     <table className="data-table">

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ResolvesLoyaltyShop;
 use App\Http\Controllers\Controller;
 use App\Models\LoyaltyCard;
 use App\Models\LoyaltyRule;
@@ -13,27 +14,32 @@ use Illuminate\Validation\Rule;
 
 class LoyaltyCampaignController extends Controller
 {
+    use ResolvesLoyaltyShop;
+
     private const MAX_RECIPIENTS = 200;
 
     public function send(Request $request, LoyaltyService $loyalty): JsonResponse
     {
         abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can send special offers.');
+        $shopId = $this->resolveLoyaltyShopId($request);
 
         $data = $request->validate([
             'cardIds' => ['required_without:allWithPoints', 'array', 'max:'.self::MAX_RECIPIENTS],
-            'cardIds.*' => ['integer', 'distinct', 'exists:loyalty_cards,id'],
+            'cardIds.*' => ['integer', 'distinct', Rule::exists('loyalty_cards', 'id')->where(fn ($q) => $q->where('shop_id', $shopId))],
             'allWithPoints' => ['sometimes', 'boolean'],
             'message' => ['required', 'string', 'max:600'],
             'rewardType' => ['nullable', Rule::in([LoyaltyRule::REWARD_PERCENT, LoyaltyRule::REWARD_FREE_PRODUCT])],
             'rewardPercent' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_PERCENT, 'numeric', 'gt:0', 'lte:100'],
-            'rewardProductId' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_FREE_PRODUCT, 'string', 'exists:products,id'],
+            'rewardProductId' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_FREE_PRODUCT, 'string', Rule::exists('products', 'id')->where(fn ($q) => $q->where('shop_id', $shopId))],
         ]);
 
-        $baseQuery = LoyaltyCard::query()->when(
-            (bool) ($data['allWithPoints'] ?? false),
-            fn ($query) => $query->where('total_visits', '>', 0),
-            fn ($query) => $query->whereIn('id', $data['cardIds'] ?? []),
-        );
+        $baseQuery = LoyaltyCard::withoutShopScope()
+            ->where('shop_id', $shopId)
+            ->when(
+                (bool) ($data['allWithPoints'] ?? false),
+                fn ($query) => $query->where('total_visits', '>', 0),
+                fn ($query) => $query->whereIn('id', $data['cardIds'] ?? []),
+            );
         $matched = (clone $baseQuery)->count();
         $cards = (clone $baseQuery)
             ->orderByDesc('total_spent')
@@ -44,7 +50,7 @@ class LoyaltyCampaignController extends Controller
             return response()->json(['message' => 'No customers with save points were found.'], 422);
         }
 
-        $rewardDefinition = $this->rewardDefinition($data, $loyalty);
+        $rewardDefinition = $this->rewardDefinition($data, $loyalty, $shopId);
         $sent = 0;
         $failed = 0;
         $rewardsIssued = 0;
@@ -76,8 +82,8 @@ class LoyaltyCampaignController extends Controller
         ]);
     }
 
-    /** @return array{loyalty_rule_id?: null, title: string, type: string, percent?: ?float, reward_product_id?: ?string} */
-    private function rewardDefinition(array $data, LoyaltyService $loyalty): ?array
+    /** @return array{loyalty_rule_id?: null, title: string, type: string, percent?: ?float, reward_product_id?: ?string}|null */
+    private function rewardDefinition(array $data, LoyaltyService $loyalty, int $shopId): ?array
     {
         $type = $data['rewardType'] ?? null;
         if (! $type) {
@@ -86,7 +92,10 @@ class LoyaltyCampaignController extends Controller
 
         $productName = null;
         if ($type === LoyaltyRule::REWARD_FREE_PRODUCT) {
-            $productName = Product::query()->whereKey($data['rewardProductId'])->value('name');
+            $productName = Product::withoutShopScope()
+                ->where('shop_id', $shopId)
+                ->whereKey($data['rewardProductId'])
+                ->value('name');
         }
         $percent = isset($data['rewardPercent']) ? (float) $data['rewardPercent'] : null;
 

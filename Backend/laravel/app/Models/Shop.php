@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'khqr_config',
     'tax_rate',
     'exchange_rate',
+    'loyalty_enabled',
 ])]
 class Shop extends Model
 {
@@ -60,6 +61,7 @@ class Shop extends Model
             'khqr_config' => 'array',
             'tax_rate' => 'float',
             'exchange_rate' => 'float',
+            'loyalty_enabled' => 'boolean',
         ];
     }
 
@@ -165,6 +167,7 @@ class Shop extends Model
             'telegramBotEnabled' => (bool) $this->telegram_bot_enabled,
             'telegramBotReady' => $this->isTelegramBotReady(),
             'telegramBotUsername' => $this->telegram_bot_username ?: null,
+            'loyaltyEnabled' => $this->loyalty_enabled === null ? true : (bool) $this->loyalty_enabled,
         ];
     }
 

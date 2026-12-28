@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ResolvesLoyaltyShop;
 use App\Http\Controllers\Controller;
 use App\Models\LoyaltyReward;
 use App\Services\ActivityLogger;
@@ -12,9 +13,17 @@ use Illuminate\Http\Request;
 
 class LoyaltyRewardController extends Controller
 {
-    public function send(Request $request, LoyaltyReward $reward, LoyaltyService $loyalty, LoyaltyPresenter $presenter): JsonResponse
+    use ResolvesLoyaltyShop;
+
+    public function send(Request $request, int $rewardId, LoyaltyService $loyalty, LoyaltyPresenter $presenter): JsonResponse
     {
         $this->managerOnly($request);
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $reward = LoyaltyReward::withoutShopScope()
+            ->where('shop_id', $shopId)
+            ->whereKey($rewardId)
+            ->firstOrFail();
+
         $result = $loyalty->notifyReward($reward);
 
         return response()->json([
@@ -24,15 +33,21 @@ class LoyaltyRewardController extends Controller
         ]);
     }
 
-    public function void(Request $request, LoyaltyReward $reward, LoyaltyPresenter $presenter): JsonResponse
+    public function void(Request $request, int $rewardId, LoyaltyPresenter $presenter): JsonResponse
     {
         $this->managerOnly($request);
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $reward = LoyaltyReward::withoutShopScope()
+            ->where('shop_id', $shopId)
+            ->whereKey($rewardId)
+            ->firstOrFail();
+
         abort_unless($reward->status === LoyaltyReward::STATUS_AVAILABLE, 422, 'Only an unused reward can be cancelled.');
         $reward->update(['status' => LoyaltyReward::STATUS_VOID]);
         ActivityLogger::record('void_reward', $request->user(), 'loyalty_reward', $reward->id, [
             'cardId' => $reward->loyalty_card_id,
             'title' => $reward->title,
-        ], $request);
+        ], $request, $shopId);
 
         return response()->json($presenter->reward($reward->refresh()->load('rewardProduct')));
     }

@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ResolvesLoyaltyShop;
 use App\Http\Controllers\Controller;
 use App\Models\LoyaltyCard;
 use App\Models\LoyaltyRule;
+use App\Models\LoyaltyTelegramBinding;
+use App\Services\LoyaltyTokenService;
 use App\Services\TelegramMessenger;
 use App\Support\LoyaltyPresenter;
 use Illuminate\Http\Client\ConnectionException;
@@ -18,10 +21,14 @@ use Illuminate\Validation\ValidationException;
 
 class LoyaltyRuleController extends Controller
 {
+    use ResolvesLoyaltyShop;
+
     public function index(Request $request, LoyaltyPresenter $presenter): JsonResponse
     {
         $this->managerOnly($request);
-        $rules = LoyaltyRule::query()
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $rules = LoyaltyRule::withoutShopScope()
+            ->where('shop_id', $shopId)
             ->with('rewardProduct')
             ->orderByDesc('active')
             ->orderBy('required_spend')
@@ -35,22 +42,36 @@ class LoyaltyRuleController extends Controller
     public function store(Request $request, LoyaltyPresenter $presenter): JsonResponse
     {
         $this->managerOnly($request);
-        $rule = LoyaltyRule::query()->create($this->validatedRule($request));
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $rule = LoyaltyRule::withoutShopScope()->create([
+            ...$this->validatedRule($request, $shopId),
+            'shop_id' => $shopId,
+        ]);
 
         return response()->json($presenter->rule($rule->load('rewardProduct')), 201);
     }
 
-    public function update(Request $request, LoyaltyRule $rule, LoyaltyPresenter $presenter): JsonResponse
+    public function update(Request $request, int $ruleId, LoyaltyPresenter $presenter): JsonResponse
     {
         $this->managerOnly($request);
-        $rule->update($this->validatedRule($request));
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $rule = LoyaltyRule::withoutShopScope()
+            ->where('shop_id', $shopId)
+            ->whereKey($ruleId)
+            ->firstOrFail();
+        $rule->update($this->validatedRule($request, $shopId));
 
         return response()->json($presenter->rule($rule->refresh()->load('rewardProduct')));
     }
 
-    public function destroy(Request $request, LoyaltyRule $rule): JsonResponse
+    public function destroy(Request $request, int $ruleId): JsonResponse
     {
         $this->managerOnly($request);
+        $shopId = $this->resolveLoyaltyShopId($request);
+        $rule = LoyaltyRule::withoutShopScope()
+            ->where('shop_id', $shopId)
+            ->whereKey($ruleId)
+            ->firstOrFail();
         $rule->delete();
 
         return response()->json(['message' => 'Save points rule removed.']);
@@ -91,7 +112,8 @@ class LoyaltyRuleController extends Controller
     public function testTelegram(Request $request, TelegramMessenger $telegram): JsonResponse
     {
         $this->managerOnly($request);
-        $token = $telegram->botToken();
+        $shop = $this->resolveLoyaltyShop($request);
+        $token = $telegram->botToken($shop);
         if (! $token) {
             return response()->json(['message' => 'No Telegram bot token is configured.'], 422);
         }
@@ -129,12 +151,14 @@ class LoyaltyRuleController extends Controller
     }
 
     /**
-     * Match recent Telegram /start <cardCode> or shared contact phone updates to save points cards.
+     * Match recent Telegram /start bind_<token> (strictly shop-scoped & signed) updates.
      */
-    public function syncTelegram(Request $request, TelegramMessenger $telegram): JsonResponse
+    public function syncTelegram(Request $request, TelegramMessenger $telegram, LoyaltyTokenService $tokens): JsonResponse
     {
         $this->managerOnly($request);
-        $token = $telegram->botToken();
+        $shop = $this->resolveLoyaltyShop($request);
+        $shopId = (int) $shop->id;
+        $token = $telegram->botToken($shop);
         if (! $token) {
             return response()->json(['message' => 'No Telegram bot token is configured.'], 422);
         }
@@ -167,14 +191,24 @@ class LoyaltyRuleController extends Controller
         foreach ($updates as $update) {
             $message = $update['message'] ?? null;
             $chatId = $message['chat']['id'] ?? null;
+            $text = trim((string) ($message['text'] ?? ''));
             if (! is_array($message) || $chatId === null) {
                 continue;
             }
 
-            $card = $this->matchCardFromTelegramMessage($message);
-            if ($card && $card->telegram_chat_id !== (string) $chatId) {
-                $card->forceFill(['telegram_chat_id' => (string) $chatId])->save();
-                $linked++;
+            if (preg_match('/^\/start(?:@\w+)?\s+(bind_[A-Za-z0-9_]+)$/i', $text, $matches)) {
+                try {
+                    $tokens->completeBinding(
+                        $matches[1],
+                        (string) $chatId,
+                        isset($message['chat']['username']) ? (string) $message['chat']['username'] : null,
+                        LoyaltyTelegramBinding::VIA_BOT_START,
+                        $shopId,
+                    );
+                    $linked++;
+                } catch (\Throwable) {
+                    // Reject tampered, expired, used, or cross-shop bind tokens silently during polling.
+                }
             }
         }
 
@@ -184,44 +218,8 @@ class LoyaltyRuleController extends Controller
         ]);
     }
 
-    private function matchCardFromTelegramMessage(array $message): ?LoyaltyCard
-    {
-        $text = trim((string) ($message['text'] ?? ''));
-        if (preg_match('/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]+)/i', $text, $matches)) {
-            $code = LoyaltyCard::normalizeCode($matches[1]);
-            $card = LoyaltyCard::query()->where('code', $code)->first();
-            if ($card) {
-                return $card;
-            }
-        }
-
-        $contactPhone = preg_replace('/\D+/', '', (string) ($message['contact']['phone_number'] ?? ''));
-        if (strlen($contactPhone) >= 7) {
-            $suffix = substr($contactPhone, -8);
-            $card = LoyaltyCard::query()
-                ->get()
-                ->first(function (LoyaltyCard $candidate) use ($contactPhone, $suffix): bool {
-                    $digits = preg_replace('/\D+/', '', $candidate->phone);
-
-                    return $digits !== '' && ($digits === $contactPhone || str_ends_with($digits, $suffix) || str_ends_with($contactPhone, $digits));
-                });
-            if ($card) {
-                return $card;
-            }
-        }
-
-        $username = trim((string) ($message['chat']['username'] ?? ''));
-        if ($username !== '') {
-            return LoyaltyCard::query()
-                ->whereRaw('LOWER(telegram_chat_id) = ?', [strtolower('@'.$username)])
-                ->first();
-        }
-
-        return null;
-    }
-
     /** @return array{name: string, required_visits: int, required_spend: float, reward_type: string, reward_percent: ?float, reward_product_id: ?string, active: bool} */
-    private function validatedRule(Request $request): array
+    private function validatedRule(Request $request, int $shopId): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
@@ -229,7 +227,7 @@ class LoyaltyRuleController extends Controller
             'requiredSpend' => ['required', 'numeric', 'min:0', 'max:10000000'],
             'rewardType' => ['required', Rule::in([LoyaltyRule::REWARD_PERCENT, LoyaltyRule::REWARD_FREE_PRODUCT])],
             'rewardPercent' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_PERCENT, 'numeric', 'gt:0', 'lte:100'],
-            'rewardProductId' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_FREE_PRODUCT, 'string', 'exists:products,id'],
+            'rewardProductId' => ['nullable', 'required_if:rewardType,'.LoyaltyRule::REWARD_FREE_PRODUCT, 'string', Rule::exists('products', 'id')->where(fn ($q) => $q->where('shop_id', $shopId))],
             'active' => ['required', 'boolean'],
         ]);
         if ((int) $data['requiredVisits'] === 0 && (float) $data['requiredSpend'] <= 0) {

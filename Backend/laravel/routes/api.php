@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\LoyaltyCardController;
 use App\Http\Controllers\Api\LoyaltyDashboardController;
 use App\Http\Controllers\Api\LoyaltyRewardController;
 use App\Http\Controllers\Api\LoyaltyRuleController;
+use App\Http\Controllers\Api\LoyaltyTelegramController;
 use App\Http\Controllers\Api\LoyaltyVisitController;
 use App\Http\Controllers\Api\OrderOtpController;
 use App\Http\Controllers\Api\PosController;
@@ -61,6 +62,10 @@ Route::post('/m/{slug}/orders', [PosController::class, 'publicOrderBySlug'])->mi
 
 // Pro-gated KHQR auto-verification webhook
 Route::post('/webhooks/khqr/{slug}', [KhqrWebhookController::class, 'verify'])->middleware('throttle:60,1');
+
+// Loyalty Telegram bot webhook & Mini App verified binding
+Route::post('/loyalty/telegram/webhook/{slug}', [LoyaltyTelegramController::class, 'webhook'])->middleware('throttle:120,1');
+Route::post('/loyalty/telegram/mini-app/bind', [LoyaltyTelegramController::class, 'miniAppBind'])->middleware('throttle:30,1');
 
 Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -156,17 +161,26 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
     Route::get('/loyalty/cards', [LoyaltyCardController::class, 'index']);
     Route::post('/loyalty/cards', [LoyaltyCardController::class, 'store']);
     Route::get('/loyalty/cards/find', [LoyaltyCardController::class, 'find']);
-    Route::get('/loyalty/cards/{card}', [LoyaltyCardController::class, 'show']);
-    Route::put('/loyalty/cards/{card}', [LoyaltyCardController::class, 'update']);
-    Route::delete('/loyalty/cards/{card}', [LoyaltyCardController::class, 'destroy']);
-    Route::post('/loyalty/cards/{card}/visits', [LoyaltyVisitController::class, 'store']);
-    Route::post('/loyalty/rewards/{reward}/send', [LoyaltyRewardController::class, 'send']);
-    Route::post('/loyalty/rewards/{reward}/void', [LoyaltyRewardController::class, 'void']);
+    Route::post('/loyalty/cards/verify', [LoyaltyCardController::class, 'verify']);
+    Route::get('/loyalty/cards/{cardId}', [LoyaltyCardController::class, 'show'])->whereNumber('cardId');
+    Route::put('/loyalty/cards/{cardId}', [LoyaltyCardController::class, 'update'])->whereNumber('cardId');
+    Route::delete('/loyalty/cards/{cardId}', [LoyaltyCardController::class, 'destroy'])->whereNumber('cardId');
+    Route::post('/loyalty/cards/{cardId}/visits', [LoyaltyVisitController::class, 'store'])->whereNumber('cardId');
+    Route::post('/loyalty/cards/{cardId}/redeem', [LoyaltyCardController::class, 'redeem'])->whereNumber('cardId');
+    Route::post('/loyalty/cards/{cardId}/dispatch-card', [LoyaltyCardController::class, 'dispatchCard'])->whereNumber('cardId');
+    Route::post('/loyalty/cards/{cardId}/dispatch-receipt', [LoyaltyCardController::class, 'dispatchReceipt'])->whereNumber('cardId');
+    Route::post('/loyalty/cards/{cardId}/bind-link', [LoyaltyTelegramController::class, 'createBindLink'])->whereNumber('cardId');
+    Route::post('/loyalty/cards/{cardId}/receipt-link', [LoyaltyTelegramController::class, 'createReceiptLink'])->whereNumber('cardId');
+    Route::get('/loyalty/cards/{cardId}/transactions', [LoyaltyCardController::class, 'transactions'])->whereNumber('cardId');
+    Route::get('/loyalty/cards/{cardId}/dispatch-logs', [LoyaltyCardController::class, 'dispatchLogs'])->whereNumber('cardId');
+    Route::get('/loyalty/telegram/resolve/{startParam}', [LoyaltyTelegramController::class, 'resolveToken']);
+    Route::post('/loyalty/rewards/{rewardId}/send', [LoyaltyRewardController::class, 'send'])->whereNumber('rewardId');
+    Route::post('/loyalty/rewards/{rewardId}/void', [LoyaltyRewardController::class, 'void'])->whereNumber('rewardId');
     Route::post('/loyalty/campaigns/send', [LoyaltyCampaignController::class, 'send']);
     Route::get('/loyalty/rules', [LoyaltyRuleController::class, 'index']);
     Route::post('/loyalty/rules', [LoyaltyRuleController::class, 'store']);
-    Route::put('/loyalty/rules/{rule}', [LoyaltyRuleController::class, 'update']);
-    Route::delete('/loyalty/rules/{rule}', [LoyaltyRuleController::class, 'destroy']);
+    Route::put('/loyalty/rules/{ruleId}', [LoyaltyRuleController::class, 'update'])->whereNumber('ruleId');
+    Route::delete('/loyalty/rules/{ruleId}', [LoyaltyRuleController::class, 'destroy'])->whereNumber('ruleId');
     Route::get('/loyalty/settings', [LoyaltyRuleController::class, 'settings']);
     Route::put('/loyalty/settings', [LoyaltyRuleController::class, 'saveSettings']);
     Route::post('/loyalty/telegram/test', [LoyaltyRuleController::class, 'testTelegram']);

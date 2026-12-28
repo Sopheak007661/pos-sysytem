@@ -522,7 +522,7 @@ export default function SavePointsPage({ app }) {
                             <td>
                                 <div className="loyalty-customer-cell">
                                     <strong>{card.name}</strong>
-                                    <small>{card.code}{card.telegramChatId ? ` · TG ${card.telegramChatId}` : ''}</small>
+                                    <small>{card.memberCode || card.code} · {card.pointsBalance ?? 0} {tUI('pts')}{card.telegramLinked ? ` · ${tUI('TG Linked')}` : ''}{card.cardSentAt ? ` · ${tUI('Card Sent')}` : ''}</small>
                                 </div>
                             </td>
                             <td>{card.phone}</td>

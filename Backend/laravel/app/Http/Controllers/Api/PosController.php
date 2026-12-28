@@ -1659,6 +1659,11 @@ class PosController extends Controller
      */
     private function resolveLoyalty(array $data, float $subtotal): array
     {
+        $shop = app(ShopContext::class)->resolveEffectiveShop();
+        if ($shop && $shop->loyalty_enabled === false) {
+            return [null, null, 0.0, null, null];
+        }
+
         $code = trim((string) ($data['loyaltyCardCode'] ?? ''));
         if ($code === '') {
             return [null, null, 0.0, null, null];

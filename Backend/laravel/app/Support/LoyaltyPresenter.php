@@ -3,8 +3,10 @@
 namespace App\Support;
 
 use App\Models\LoyaltyCard;
+use App\Models\LoyaltyDispatchLog;
 use App\Models\LoyaltyReward;
 use App\Models\LoyaltyRule;
+use App\Models\LoyaltyTransaction;
 use App\Models\LoyaltyVisit;
 use App\Services\LoyaltyService;
 use Carbon\CarbonImmutable;
@@ -15,9 +17,10 @@ class LoyaltyPresenter
     public function __construct(private readonly LoyaltyService $loyalty) {}
 
     /** @return Collection<int, LoyaltyRule> */
-    public function activeRules(): Collection
+    public function activeRules(?int $shopId = null): Collection
     {
-        return LoyaltyRule::query()
+        return LoyaltyRule::withoutShopScope()
+            ->when($shopId !== null, fn ($q) => $q->where('shop_id', $shopId))
             ->with('rewardProduct')
             ->where('active', true)
             ->orderBy('required_spend')
@@ -33,26 +36,43 @@ class LoyaltyPresenter
             $card->rewards->loadMissing(['rewardProduct', 'rule']);
             $rawAvailable = $card->rewards->where('status', LoyaltyReward::STATUS_AVAILABLE)->values();
         } else {
-            $rawAvailable = $card->rewards()->where('status', LoyaltyReward::STATUS_AVAILABLE)->with(['rewardProduct', 'rule'])->get();
+            $rawAvailable = $card->rewards()
+                ->where('shop_id', $card->shop_id)
+                ->where('status', LoyaltyReward::STATUS_AVAILABLE)
+                ->with(['rewardProduct', 'rule'])
+                ->get();
         }
 
-        $activeRules = $activeRules ?? $this->activeRules();
+        $activeRules = $activeRules ?? $this->activeRules((int) $card->shop_id);
         [$expiredRewards, $activeRewards] = $rawAvailable->partition(fn (LoyaltyReward $reward) => $reward->isExpiredRuleReward());
         $activeRewards = $activeRewards->values();
         $expiredRewards = $expiredRewards->values();
         $nextReward = $this->nextReward($card, $activeRules);
+        $isRepeat = $card->isRepeatCustomer();
+        $telegramLinked = filled($card->telegram_chat_id) && preg_match('/^-?\d{5,20}$/', (string) $card->telegram_chat_id) === 1;
 
         return [
             'id' => $card->id,
+            'shopId' => $card->shop_id,
             'code' => $card->code,
+            'memberCode' => $card->member_code ?: $card->code,
+            'cardQrToken' => $card->card_qr_token,
             'name' => $card->name,
             'phone' => $card->phone,
             'telegramChatId' => $card->telegram_chat_id,
+            'telegramLinked' => $telegramLinked,
             'note' => $card->note,
             'totalVisits' => $card->total_visits,
             'totalSpent' => (float) $card->total_spent,
             'cycleVisits' => $card->cycle_visits,
             'cycleSpend' => (float) $card->cycle_spend,
+            'pointsBalance' => (int) ($card->points_balance ?? 0),
+            'cardIssuedAt' => $card->card_issued_at?->toISOString(),
+            'cardSentAt' => $card->card_sent_at?->toISOString(),
+            'cardPrintedAt' => $card->card_printed_at?->toISOString(),
+            'isRepeatCustomer' => $isRepeat,
+            'canSendCard' => ! $isRepeat && $card->card_sent_at === null && $telegramLinked,
+            'canPrintCard' => ! $isRepeat && $card->card_printed_at === null,
             'hasActiveRules' => $activeRules->isNotEmpty(),
             'isExpiredCard' => $activeRules->isEmpty(),
             'availableRewards' => $activeRewards->map(fn (LoyaltyReward $reward) => $this->reward($reward))->values()->all(),
@@ -117,6 +137,38 @@ class LoyaltyPresenter
             'orderId' => $visit->order_id,
             'recordedBy' => $visit->recordedBy?->name,
             'visitedAt' => $visit->visited_at?->toISOString(),
+        ];
+    }
+
+    public function transaction(LoyaltyTransaction $tx): array
+    {
+        return [
+            'id' => $tx->id,
+            'cardId' => $tx->loyalty_card_id,
+            'orderId' => $tx->order_id,
+            'type' => $tx->type,
+            'pointsDelta' => (int) $tx->points_delta,
+            'amount' => (float) $tx->amount,
+            'balanceAfter' => (int) $tx->balance_after,
+            'reference' => $tx->reference,
+            'note' => $tx->note,
+            'recordedBy' => $tx->recordedBy?->name,
+            'createdAt' => $tx->created_at?->toISOString(),
+        ];
+    }
+
+    public function dispatchLog(LoyaltyDispatchLog $log): array
+    {
+        return [
+            'id' => $log->id,
+            'cardId' => $log->loyalty_card_id,
+            'orderId' => $log->order_id,
+            'dispatchType' => $log->dispatch_type,
+            'channel' => $log->channel,
+            'status' => $log->status,
+            'error' => $log->error,
+            'dispatchedBy' => $log->dispatchedBy?->name,
+            'dispatchedAt' => $log->dispatched_at?->toISOString(),
         ];
     }
 

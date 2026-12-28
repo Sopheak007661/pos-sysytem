@@ -4,14 +4,13 @@ import { api } from '../services/api';
 export default function LoyaltyCardModal({ card, tUI, notify, onSaved, onClose }) {
     const [name, setName] = useState(card?.name || '');
     const [phone, setPhone] = useState(card?.phone || '');
-    const [telegramChatId, setTelegramChatId] = useState(card?.telegramChatId || '');
     const [note, setNote] = useState(card?.note || '');
     const [saving, setSaving] = useState(false);
 
     async function saveCard(event) {
         event.preventDefault();
         if (!name.trim() || phone.trim().length < 5) {
-            notify(tUI('Enter the customer name and their phone or Telegram number.'));
+            notify(tUI('Enter the customer name and their phone number.'));
             return;
         }
         setSaving(true);
@@ -19,7 +18,6 @@ export default function LoyaltyCardModal({ card, tUI, notify, onSaved, onClose }
             const payload = {
                 name: name.trim(),
                 phone: phone.trim(),
-                telegramChatId: telegramChatId.trim() || null,
                 note: note.trim() || null
             };
             const saved = card
@@ -43,12 +41,10 @@ export default function LoyaltyCardModal({ card, tUI, notify, onSaved, onClose }
             <form onSubmit={saveCard}>
                 <div className="form-grid">
                     <label className="field-label field-full">{tUI('Customer name')}<input className="text-field" value={name} onChange={event => setName(event.target.value)} required maxLength="80" placeholder={tUI('Full name')} /></label>
-                    <label className="field-label">{tUI('Telegram phone number')}<input className="text-field" value={phone} onChange={event => setPhone(event.target.value)} required minLength="5" maxLength="40" inputMode="tel" placeholder="098 765 432" /></label>
-                    <label className="field-label">{tUI('Telegram chat ID (numeric)')}<input className="text-field" value={telegramChatId} onChange={event => setTelegramChatId(event.target.value)} maxLength="40" placeholder="5551234" /></label>
+                    <label className="field-label field-full">{tUI('Phone number')}<input className="text-field" value={phone} onChange={event => setPhone(event.target.value)} required minLength="5" maxLength="40" inputMode="tel" placeholder="098 765 432" /></label>
                     <label className="field-label field-full">{tUI('Note')}<input className="text-field" value={note} onChange={event => setNote(event.target.value)} maxLength="255" placeholder={tUI('Favorite drink, allergies, preferences...')} /></label>
                 </div>
-                {telegramChatId.trim().startsWith('@') && <p className="qr-scanner-error">{tUI('Telegram bots cannot send messages to personal @usernames. Enter a numeric chat ID (e.g. 5551234), or leave blank and ask the customer to tap Start on your bot.')}</p>}
-                <p className="promotion-hint">{tUI('Every card gets a unique QR code. A Telegram phone number is required. Bots can only message a numeric Telegram chat ID after the customer presses Start on your bot.')}</p>
+                <p className="promotion-hint">{tUI('Telegram cannot be entered manually. After creating the card, use the verified Telegram bind link inside the Card QR modal so the customer links safely.')}</p>
                 <div className="modal-actions">
                     <button type="button" className="button button-outline" onClick={onClose} disabled={saving}>{tUI('Cancel')}</button>
                     <button className="button button-primary" disabled={saving}>{tUI(saving ? 'Saving...' : 'Save card')}</button>
