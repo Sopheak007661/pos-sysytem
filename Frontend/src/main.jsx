@@ -1416,6 +1416,8 @@ Object.assign(km, {
     'Ready': 'រួចរាល់',
     'Waiting for Super Admin': 'រង់ចាំអ្នកគ្រប់គ្រងកំពូល',
     'Managed by Super Admin. Shop admins cannot change bot settings.': 'គ្រប់គ្រងដោយអ្នកគ្រប់គ្រងកំពូល។ ម្ចាស់ហាងមិនអាចកែប្រែការកំណត់បូតបានទេ។',
+    'Managed by Super Admin. Shop admins cannot change shop name or logo.': 'គ្រប់គ្រងដោយអ្នកគ្រប់គ្រងកំពូល។ ម្ចាស់ហាងមិនអាចកែប្រែឈ្មោះ ឬឡូហ្គោហាងបានទេ។',
+    'Shop settings saved.': 'បានរក្សាទុកការកំណត់ហាងរួចរាល់។',
     'Your Telegram bot is waiting for Super Admin activation.': 'បូត Telegram របស់អ្នកកំពុងរង់ចាំអ្នកគ្រប់គ្រងកំពូលបើកដំណើរការ។',
     'No Telegram bot assigned yet.': 'មិនទាន់មានបូត Telegram ត្រូវបានកំណត់ទេ។',
     'Custom Token': 'Token ផ្ទាល់ខ្លួន',

@@ -1394,6 +1394,12 @@ class PosController extends Controller
     public function uploadAdminShopLogo(Request $request): JsonResponse
     {
         $this->managerOnly($request);
+        if (! $request->user()->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Shop name and logo are managed by Super Admin. Please contact Super Admin to update them.',
+                'code' => 'BRANDING_MANAGED_BY_SUPER_ADMIN',
+            ], 403);
+        }
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         abort_unless($shop, 404, 'No active shop found.');
 
@@ -1422,6 +1428,12 @@ class PosController extends Controller
     public function deleteAdminShopLogo(Request $request): JsonResponse
     {
         $this->managerOnly($request);
+        if (! $request->user()->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Shop name and logo are managed by Super Admin. Please contact Super Admin to update them.',
+                'code' => 'BRANDING_MANAGED_BY_SUPER_ADMIN',
+            ], 403);
+        }
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         abort_unless($shop, 404, 'No active shop found.');
 
@@ -1444,7 +1456,7 @@ class PosController extends Controller
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         abort_unless($shop, 404, 'No active shop found.');
 
-        // Admins cannot change plan, status, expires_at, or Telegram bot credentials/settings.
+        // Admins cannot change plan, status, expires_at, shop name/logo, or Telegram bot credentials/settings.
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'logoUrl' => ['nullable', 'string', 'max:500'],
@@ -1456,6 +1468,15 @@ class PosController extends Controller
             'telegramChatId' => ['nullable', 'string', 'max:80'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
         ]);
+
+        // Only Super Admin may change shop name or logo.
+        $isChangingBranding = array_key_exists('name', $data) || array_key_exists('logoUrl', $data);
+        if ($isChangingBranding && ! $request->user()->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Shop name and logo are managed by Super Admin. Please contact Super Admin to update them.',
+                'code' => 'BRANDING_MANAGED_BY_SUPER_ADMIN',
+            ], 403);
+        }
 
         // Only Super Admin may configure Telegram bot settings or Chat ID.
         $isChangingTelegram = array_key_exists('telegramDailyEnabled', $data) || array_key_exists('telegramChatId', $data);

@@ -226,15 +226,13 @@ export default function AdminProfilePage({ app }) {
 
     async function saveShop(event) {
         event.preventDefault();
-        if (!isValidImageInput(shopForm.logoUrl)) {
+        if (isSuperAdmin && !isValidImageInput(shopForm.logoUrl)) {
             notify(tUI('Please enter a valid http(s):// or /storage/ image URL.'));
             return;
         }
         setSavingShop(true);
         try {
             const payload = {
-                name: shopForm.name.trim(),
-                logoUrl: shopForm.logoUrl.trim() || null,
                 taxRate: Number(shopForm.taxRate || 0),
                 exchangeRate: Number(shopForm.exchangeRate || 4000),
                 allowOnlineOrder: Boolean(shopForm.allowOnlineOrder),
@@ -242,6 +240,8 @@ export default function AdminProfilePage({ app }) {
                 otpChannel: shopForm.requirePhoneOtp ? (shopForm.otpChannel || 'none') : (shopForm.otpChannel || 'none')
             };
             if (isSuperAdmin) {
+                payload.name = shopForm.name.trim();
+                payload.logoUrl = shopForm.logoUrl.trim() || null;
                 payload.telegramChatId = shopForm.telegramChatId.trim() || null;
                 payload.telegramDailyEnabled = Boolean(shopForm.telegramDailyEnabled);
             }
@@ -250,7 +250,7 @@ export default function AdminProfilePage({ app }) {
                 setShopSnapshot(res.shop);
                 onShopUpdated?.(res.shop);
             }
-            notify(tUI('Shop branding and settings saved.'));
+            notify(tUI(isSuperAdmin ? 'Shop branding and settings saved.' : 'Shop settings saved.'));
         } catch (error) {
             notify(error.message || 'Could not update shop settings.');
         } finally {
@@ -351,51 +351,72 @@ export default function AdminProfilePage({ app }) {
                             {activeShop?.plan === 'pro' ? 'Pro' : 'Starter'}
                         </span>
                     </div>
-                    <div className="saas-logo-upload-row">
-                        <div className="saas-logo-preview">
-                            {effectiveLogoUrl && !logoImgFailed ? (
-                                <img src={effectiveLogoUrl} alt={shopForm.name || 'Shop logo'} onError={() => setLogoImgFailed(true)} />
-                            ) : (
-                                <ImageIcon size={22} strokeWidth={1.6} aria-hidden="true" />
-                            )}
-                        </div>
-                        <div className="saas-media-meta">
-                            <strong>{tUI('Shop Logo')}</strong>
-                            <p className="profile-photo-hint">{tUI('Upload JPG, PNG, or WebP (max 2 MB) or enter a Logo URL.')}</p>
-                            <div className="profile-photo-controls">
-                                <label className="button button-outline button-small">
-                                    <Upload size={14} /> {tUI(savingLogo ? 'Saving...' : 'Upload Logo')}
-                                    <input
-                                        ref={logoInputRef}
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp"
-                                        onChange={handleUploadShopLogo}
-                                        disabled={savingLogo}
-                                        hidden
-                                    />
-                                </label>
-                                {(shopSnapshot?.logoUrl || shopForm.logoUrl) && (
-                                    <button type="button" className="button button-outline button-small" onClick={handleRemoveShopLogo} disabled={savingLogo}>
-                                        <Trash2 size={14} /> {tUI('Remove Logo')}
-                                    </button>
+                    {isSuperAdmin ? (
+                        <>
+                            <div className="saas-logo-upload-row">
+                                <div className="saas-logo-preview">
+                                    {effectiveLogoUrl && !logoImgFailed ? (
+                                        <img src={effectiveLogoUrl} alt={shopForm.name || 'Shop logo'} onError={() => setLogoImgFailed(true)} />
+                                    ) : (
+                                        <ImageIcon size={22} strokeWidth={1.6} aria-hidden="true" />
+                                    )}
+                                </div>
+                                <div className="saas-media-meta">
+                                    <strong>{tUI('Shop Logo')}</strong>
+                                    <p className="profile-photo-hint">{tUI('Upload JPG, PNG, or WebP (max 2 MB) or enter a Logo URL.')}</p>
+                                    <div className="profile-photo-controls">
+                                        <label className="button button-outline button-small">
+                                            <Upload size={14} /> {tUI(savingLogo ? 'Saving...' : 'Upload Logo')}
+                                            <input
+                                                ref={logoInputRef}
+                                                type="file"
+                                                accept="image/jpeg,image/png,image/webp"
+                                                onChange={handleUploadShopLogo}
+                                                disabled={savingLogo}
+                                                hidden
+                                            />
+                                        </label>
+                                        {(shopSnapshot?.logoUrl || shopForm.logoUrl) && (
+                                            <button type="button" className="button button-outline button-small" onClick={handleRemoveShopLogo} disabled={savingLogo}>
+                                                <Trash2 size={14} /> {tUI('Remove Logo')}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                            <label className="field-label">
+                                {tUI('Shop Name')}
+                                <input className="text-field" value={shopForm.name} onChange={e => setShopForm({ ...shopForm, name: e.target.value })} required />
+                            </label>
+                            <label className="field-label">
+                                {tUI('Logo URL')}
+                                <input
+                                    className="text-field"
+                                    type="text"
+                                    value={shopForm.logoUrl}
+                                    onChange={e => setShopForm({ ...shopForm, logoUrl: e.target.value })}
+                                    placeholder="https://... or /storage/..."
+                                />
+                            </label>
+                        </>
+                    ) : (
+                        <div className="saas-logo-upload-row">
+                            <div className="saas-logo-preview">
+                                {effectiveLogoUrl && !logoImgFailed ? (
+                                    <img src={effectiveLogoUrl} alt={shopForm.name || 'Shop logo'} onError={() => setLogoImgFailed(true)} />
+                                ) : (
+                                    <ImageIcon size={22} strokeWidth={1.6} aria-hidden="true" />
                                 )}
                             </div>
+                            <div className="saas-media-meta">
+                                <strong>{shopForm.name || activeShop?.name || '-'}</strong>
+                                <p className="muted-copy icon-text-inline">
+                                    <ShieldCheck size={15} aria-hidden="true" />
+                                    <span>{tUI('Managed by Super Admin. Shop admins cannot change shop name or logo.')}</span>
+                                </p>
+                            </div>
                         </div>
-                    </div>
-                    <label className="field-label">
-                        {tUI('Shop Name')}
-                        <input className="text-field" value={shopForm.name} onChange={e => setShopForm({ ...shopForm, name: e.target.value })} required />
-                    </label>
-                    <label className="field-label">
-                        {tUI('Logo URL')}
-                        <input
-                            className="text-field"
-                            type="text"
-                            value={shopForm.logoUrl}
-                            onChange={e => setShopForm({ ...shopForm, logoUrl: e.target.value })}
-                            placeholder="https://... or /storage/..."
-                        />
-                    </label>
+                    )}
                     <div className="form-grid">
                         <label className="field-label">
                             {tUI('Tax Rate (%)')}
