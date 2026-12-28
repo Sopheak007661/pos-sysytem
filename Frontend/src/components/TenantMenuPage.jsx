@@ -1,10 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+    AlertTriangle,
     CheckCircle2,
+    Clock,
+    Download,
     LocateFixed,
     MapPin,
     Minus,
     Plus,
+    Printer,
+    RefreshCw,
     Search,
     ShieldCheck,
     ShoppingBag,
@@ -26,6 +31,7 @@ import {
     ThemeSwitch,
     usePaginatedItems
 } from './common';
+import { getOrderStatusClass, resolveOrderDisplayStatus } from '../utils/onlineOrderStatus';
 
 function normalizeClientPhone(value) {
     const trimmed = String(value || '').trim();
@@ -81,8 +87,35 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
 
     const [submitting, setSubmitting] = useState(false);
     const [confirmation, setConfirmation] = useState(null);
+    const [statusTick, setStatusTick] = useState(() => Date.now());
+    const [refreshingStatus, setRefreshingStatus] = useState(false);
+    const [saveInvoiceMsg, setSaveInvoiceMsg] = useState('');
     const [orderError, setOrderError] = useState('');
     const menuTopRef = useRef(null);
+
+    useEffect(() => {
+        if (!confirmation?.invoice) return undefined;
+        const refreshStatus = async () => {
+            try {
+                const res = await api.get(`/m/${encodeURIComponent(slug)}/orders/${encodeURIComponent(confirmation.invoice)}/status`);
+                if (res?.status) {
+                    setConfirmation(prev => prev && prev.invoice === confirmation.invoice
+                        ? { ...prev, status: res.status, updatedAt: res.updatedAt || prev.updatedAt }
+                        : prev);
+                }
+            } catch {
+                // Keep showing last known status silently when offline.
+            }
+        };
+        const currentStatus = String(resolveOrderDisplayStatus({ ...confirmation, orderType: 'online' })).toLowerCase();
+        const isFinal = currentStatus === 'complete' || currentStatus === 'completed';
+        const pollTimer = isFinal ? null : window.setInterval(refreshStatus, 15000);
+        const clockTimer = window.setInterval(() => setStatusTick(Date.now()), 30000);
+        return () => {
+            if (pollTimer) window.clearInterval(pollTimer);
+            window.clearInterval(clockTimer);
+        };
+    }, [confirmation?.invoice, confirmation?.status, slug]);
 
     useEffect(() => {
         let active = true;
@@ -367,15 +400,203 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
         );
     }
 
+    async function handleRefreshOrderStatus() {
+        if (!confirmation?.invoice || refreshingStatus) return;
+        setRefreshingStatus(true);
+        try {
+            const res = await api.get(`/m/${encodeURIComponent(slug)}/orders/${encodeURIComponent(confirmation.invoice)}/status`);
+            if (res?.status) {
+                setConfirmation(prev => prev ? { ...prev, status: res.status, updatedAt: res.updatedAt || prev.updatedAt } : prev);
+            }
+            setStatusTick(Date.now());
+        } catch {
+            // Keep existing status
+        } finally {
+            setRefreshingStatus(false);
+        }
+    }
+
+    function handleSaveInvoicePng() {
+        if (!confirmation) return;
+        const displayStatus = resolveOrderDisplayStatus({ ...confirmation, orderType: 'online' }, statusTick);
+        const items = Array.isArray(confirmation.items) ? confirmation.items : [];
+        const width = 760;
+        const pad = 44;
+        const rowH = 34;
+        const metaLines = [
+            [tUI('Invoice'), String(confirmation.invoice || '')],
+            [tUI('Status'), tUI(displayStatus)],
+            [tUI('Date & Time'), confirmation.createdAt ? new Date(confirmation.createdAt).toLocaleString(language === 'km' ? 'km-KH' : 'en-US') : new Date().toLocaleString()],
+            [tUI('Order Type'), `${fulfillmentLabel(confirmation.fulfillmentType)}${confirmation.tableCode ? ` · ${confirmation.tableCode}` : ''}`],
+            ...(confirmation.customerName ? [[tUI('Customer'), String(confirmation.customerName)]] : []),
+            ...(confirmation.customerPhone ? [[tUI('Phone'), String(confirmation.customerPhone)]] : []),
+            ...(confirmation.deliveryAddress ? [[tUI('Delivery Address'), String(confirmation.deliveryAddress)]] : []),
+            ...(confirmation.customerNotes ? [[tUI('Notes'), String(confirmation.customerNotes)]] : [])
+        ];
+        const height = 220 + (metaLines.length * 32) + Math.max(1, items.length) * rowH + 170;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#0f9f5a';
+        ctx.fillRect(0, 0, width, 12);
+
+        const fontFamily = '"Noto Sans Khmer", "Inter", system-ui, sans-serif';
+        let y = 62;
+        ctx.fillStyle = '#0f9f5a';
+        ctx.font = `700 16px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(tUI('ORDER RECEIVED'), width / 2, y);
+        y += 42;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `700 32px ${fontFamily}`;
+        ctx.fillText(String(confirmation.shopName || slug), width / 2, y);
+        y += 38;
+
+        ctx.strokeStyle = '#d1fae5';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad, y, width - pad * 2, metaLines.length * 32 + 24);
+        y += 34;
+
+        ctx.font = `500 18px ${fontFamily}`;
+        for (const [label, value] of metaLines) {
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#64748b';
+            ctx.fillText(label, pad + 18, y);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#0f172a';
+            const clipped = value.length > 42 ? `${value.slice(0, 41)}…` : value;
+            ctx.fillText(clipped, width - pad - 18, y);
+            y += 32;
+        }
+        y += 28;
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.setLineDash([6, 6]);
+        ctx.moveTo(pad, y);
+        ctx.lineTo(width - pad, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        y += 34;
+
+        for (const item of items) {
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#1e293b';
+            ctx.font = `500 19px ${fontFamily}`;
+            ctx.fillText(`${item.quantity} × ${translate(item.name)}`, pad, y);
+            ctx.textAlign = 'right';
+            ctx.fillText(shopMoney(Number(item.price) * Number(item.quantity)), width - pad, y);
+            y += rowH;
+        }
+
+        y += 12;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(pad, y);
+        ctx.lineTo(width - pad, y);
+        ctx.stroke();
+        y += 32;
+
+        ctx.font = `500 18px ${fontFamily}`;
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'left';
+        ctx.fillText(tUI('Subtotal'), pad, y);
+        ctx.textAlign = 'right';
+        ctx.fillText(shopMoney(confirmation.subtotal), width - pad, y);
+        y += 30;
+        ctx.textAlign = 'left';
+        ctx.fillText(`${tUI('Tax')} (${confirmation.taxRate ?? taxRate}%)`, pad, y);
+        ctx.textAlign = 'right';
+        ctx.fillText(shopMoney(confirmation.tax), width - pad, y);
+        y += 40;
+
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fillRect(pad, y - 28, width - pad * 2, 52);
+        ctx.fillStyle = '#065f46';
+        ctx.font = `700 24px ${fontFamily}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(tUI('Total'), pad + 18, y + 6);
+        ctx.textAlign = 'right';
+        ctx.fillText(shopMoney(confirmation.total), width - pad - 18, y + 6);
+        y += 58;
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#64748b';
+        ctx.font = `500 15px ${fontFamily}`;
+        ctx.fillText(tUI('Have a lovely day. Come back soon!'), width / 2, y);
+
+        const dataUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = `${confirmation.invoice || 'invoice'}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setSaveInvoiceMsg(tUI('Invoice image saved.'));
+        window.setTimeout(() => setSaveInvoiceMsg(''), 3000);
+    }
+
     if (confirmation) {
         const hasCoords = confirmation.latitude !== null && confirmation.latitude !== undefined
             && confirmation.longitude !== null && confirmation.longitude !== undefined;
+        const displayStatus = resolveOrderDisplayStatus({ ...confirmation, orderType: 'online' }, statusTick);
+        const statusLower = String(displayStatus || '').trim().toLowerCase();
+        const statusClass = getOrderStatusClass(displayStatus);
+        const isComplete = statusLower === 'complete' || statusLower === 'completed' || statusLower === 'ready';
+        const isLate = statusLower === 'late';
+        const statusMessage = isComplete
+            ? tUI('Your order has been confirmed and completed by the shop.')
+            : isLate
+                ? tUI('No confirmation within 1 hour. Your order is marked as Late — please contact the shop.')
+                : tUI('Order sent to the shop! Please wait while staff review and confirm it.');
         return (
             <main className="customer-order-shell saas-tenant-state">
                 <section className="customer-order-success panel-card saas-confirmation-card">
-                    <CheckCircle2 size={46} className="saas-success-icon" />
-                    <span className="eyebrow">{tUI('ORDER RECEIVED')}</span>
-                    <h1>{confirmation.shopName}</h1>
+                    <div className="saas-confirmation-head">
+                        {isLate
+                            ? <AlertTriangle size={46} className="saas-status-icon is-late" />
+                            : isComplete
+                                ? <CheckCircle2 size={46} className="saas-success-icon" />
+                                : <Clock size={46} className="saas-status-icon is-pending" />}
+                        <span className="eyebrow">{tUI('ORDER RECEIVED')}</span>
+                        <h1>{confirmation.shopName}</h1>
+                    </div>
+
+                    <div className={`saas-order-status-banner ${statusClass}`} role="status">
+                        <div className="saas-order-status-top">
+                            <span className={`soft-tag ${statusClass}`}>{tUI(displayStatus)}</span>
+                            <button
+                                type="button"
+                                className="text-button no-print saas-refresh-status-btn"
+                                onClick={handleRefreshOrderStatus}
+                                disabled={refreshingStatus}
+                            >
+                                <RefreshCw size={13} className={refreshingStatus ? 'is-spinning' : ''} />
+                                <span>{tUI('Refresh')}</span>
+                            </button>
+                        </div>
+                        <p>{statusMessage}</p>
+                        <ol className="saas-order-steps" aria-label={tUI('Order status progress')}>
+                            <li className="is-done">
+                                <span className="saas-order-step-dot" />
+                                <span>{tUI('Order Sent')}</span>
+                            </li>
+                            <li className={isComplete ? 'is-done' : isLate ? 'is-late' : 'is-active'}>
+                                <span className="saas-order-step-dot" />
+                                <span>{isLate ? tUI('Late') : tUI('Waiting Confirmation')}</span>
+                            </li>
+                            <li className={isComplete ? 'is-done' : ''}>
+                                <span className="saas-order-step-dot" />
+                                <span>{tUI('Complete')}</span>
+                            </li>
+                        </ol>
+                    </div>
+
                     <div className="saas-confirmation-meta">
                         <div className="saas-confirmation-row">
                             <span>{tUI('Invoice')}</span>
@@ -383,8 +604,14 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                         </div>
                         <div className="saas-confirmation-row">
                             <span>{tUI('Status')}</span>
-                            <span className="saas-status-badge is-active">{tUI(confirmation.status || 'pending')}</span>
+                            <span className={`soft-tag ${statusClass}`}>{tUI(displayStatus)}</span>
                         </div>
+                        {confirmation.createdAt && (
+                            <div className="saas-confirmation-row">
+                                <span>{tUI('Date & Time')}</span>
+                                <strong>{new Date(confirmation.createdAt).toLocaleString(language === 'km' ? 'km-KH' : 'en-US')}</strong>
+                            </div>
+                        )}
                         <div className="saas-confirmation-row">
                             <span>{tUI('Order Type')}</span>
                             <strong>
@@ -455,7 +682,20 @@ export default function TenantMenuPage({ slug, tableCode, app }) {
                         <div className="summary-total"><strong>{tUI('Total')}</strong><strong>{shopMoney(confirmation.total)}</strong></div>
                     </div>
 
-                    <button type="button" className="button button-primary button-wide" onClick={() => setConfirmation(null)}>
+                    <div className="saas-confirmation-actions no-print">
+                        <button type="button" className="button button-outline" onClick={handleSaveInvoicePng}>
+                            <Download size={16} />
+                            <span>{tUI('Save Invoice')}</span>
+                        </button>
+                        <button type="button" className="button button-utility" onClick={() => window.print()}>
+                            <Printer size={16} />
+                            <span>{tUI('Print')}</span>
+                        </button>
+                    </div>
+                    {saveInvoiceMsg && <p className="saas-invoice-saved-msg no-print">{saveInvoiceMsg}</p>}
+                    <small className="muted-copy saas-confirmation-save-hint no-print">{tUI('Save this invoice image for your records.')}</small>
+
+                    <button type="button" className="button button-primary button-wide no-print" onClick={() => setConfirmation(null)}>
                         {tUI('Back to menu')}
                     </button>
                 </section>

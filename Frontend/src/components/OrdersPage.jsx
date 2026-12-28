@@ -6,6 +6,7 @@ import Pagination from './Pagination';
 import { SalesChart, SalesMetrics } from './SalesAnalytics';
 import TablePageActions from './TablePageActions';
 import { getFulfillmentLabel, getOrderMapsUrl, hasDeliveryDetails } from '../utils/orderLocation';
+import { getOrderStatusClass, resolveOrderDisplayStatus } from '../utils/onlineOrderStatus';
 
 export default function OrdersPage({ app }) {
     const { tUI, search, setSearch, changeOrderStatus, setReceipt, setOrderDraft, deleteOrder,
@@ -16,6 +17,12 @@ export default function OrdersPage({ app }) {
     const [pageData, setPageData] = useState({ data: [], current_page: 1, last_page: 1, total: 0, from: 0, to: 0 });
     const [loading, setLoading] = useState(true);
     const [summarizing, setSummarizing] = useState(false);
+    const [nowTick, setNowTick] = useState(() => Date.now());
+
+    useEffect(() => {
+        const timer = window.setInterval(() => setNowTick(Date.now()), 30000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         const timer = window.setTimeout(() => setQuery(search.trim()), 250);
@@ -134,7 +141,9 @@ export default function OrdersPage({ app }) {
                 const mapsUrl = getOrderMapsUrl(order);
                 const fulfillmentLabel = getFulfillmentLabel(order, tUI);
                 const showDelivery = hasDeliveryDetails(order);
-                return <tr key={order.id}><td className="invoice-number">{order.invoice}</td><td>{new Date(order.createdAt).toLocaleString()}</td><td><div className="order-customer-cell"><strong>{order.customerName || tUI('Walk-in')}</strong>{order.customerPhone && <a className="order-phone-link" href={`tel:${String(order.customerPhone).replace(/\s+/g, '')}`}><Phone size={11} strokeWidth={2} aria-hidden="true" /> {order.customerPhone}</a>}{showDelivery && mapsUrl && <a className="order-map-link" href={mapsUrl} target="_blank" rel="noreferrer"><MapPin size={11} strokeWidth={2} aria-hidden="true" /> {tUI('Open Map')} <ExternalLink size={10} strokeWidth={2} aria-hidden="true" /></a>}</div></td><td>{order.items.length} {tUI('items')}</td><td><div className="order-channel-cell"><span className="soft-tag">{tUI(order.orderType === 'online' ? 'Online' : 'Counter')}</span>{order.orderType === 'online' && fulfillmentLabel && fulfillmentLabel !== tUI('Online') && <span className={`soft-tag${order.fulfillmentType === 'delivery' ? ' is-delivery' : ''}`}>{fulfillmentLabel}</span>}</div></td><td><span className="soft-tag">{tUI(order.status || 'Complete')}</span></td><td><span className="soft-tag">{tUI(order.paymentMethod)}</span></td><td className="table-price">{money(order.total)}</td><td className="no-print"><div className="order-actions">
+                const displayStatus = resolveOrderDisplayStatus(order, nowTick);
+                const statusClass = getOrderStatusClass(displayStatus);
+                return <tr key={order.id}><td className="invoice-number">{order.invoice}</td><td>{new Date(order.createdAt).toLocaleString()}</td><td><div className="order-customer-cell"><strong>{order.customerName || tUI('Walk-in')}</strong>{order.customerPhone && <a className="order-phone-link" href={`tel:${String(order.customerPhone).replace(/\s+/g, '')}`}><Phone size={11} strokeWidth={2} aria-hidden="true" /> {order.customerPhone}</a>}{showDelivery && mapsUrl && <a className="order-map-link" href={mapsUrl} target="_blank" rel="noreferrer"><MapPin size={11} strokeWidth={2} aria-hidden="true" /> {tUI('Open Map')} <ExternalLink size={10} strokeWidth={2} aria-hidden="true" /></a>}</div></td><td>{order.items.length} {tUI('items')}</td><td><div className="order-channel-cell"><span className="soft-tag">{tUI(order.orderType === 'online' ? 'Online' : 'Counter')}</span>{order.orderType === 'online' && fulfillmentLabel && fulfillmentLabel !== tUI('Online') && <span className={`soft-tag${order.fulfillmentType === 'delivery' ? ' is-delivery' : ''}`}>{fulfillmentLabel}</span>}</div></td><td><span className={`soft-tag ${statusClass}`}>{tUI(displayStatus)}</span></td><td><span className="soft-tag">{tUI(order.paymentMethod)}</span></td><td className="table-price">{money(order.total)}</td><td className="no-print"><div className="order-actions">
                 <button className="text-button" onClick={() => printRecord('order', order)} aria-label={`${tUI('Print')} ${order.invoice}`}><Printer size={16} strokeWidth={1.85} />{tUI('Print')}</button>
                 {isAdmin && <><button type="button" className="icon-button" title={tUI('Edit order')} onClick={() => setOrderDraft(order)} aria-label={`${tUI('Edit order')} ${order.invoice}`}><EditIcon /></button><button type="button" className="icon-button danger-icon" title={tUI('Delete order')} onClick={() => deleteOrder(order)} aria-label={`${tUI('Delete order')} ${order.invoice}`}><DeleteIcon /></button></>}
                 {order.orderType === 'online' && order.status !== 'Complete' && <button className="text-button text-button-pay" onClick={() => changeOrderStatus(order)}><Check size={16} strokeWidth={2} />{tUI('Done')}</button>}

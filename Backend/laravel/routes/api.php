@@ -60,6 +60,7 @@ Route::get('/m/{slug}', [PosController::class, 'publicMenuBySlug'])->middleware(
 Route::post('/m/{slug}/otp/send', [OrderOtpController::class, 'send'])->middleware('throttle:5,1');
 Route::post('/m/{slug}/otp/verify', [OrderOtpController::class, 'verify'])->middleware('throttle:10,1');
 Route::post('/m/{slug}/orders', [PosController::class, 'publicOrderBySlug'])->middleware('throttle:30,1');
+Route::get('/m/{slug}/orders/{invoice}/status', [PosController::class, 'publicOrderStatusBySlug'])->middleware('throttle:60,1');
 
 // Pro-gated KHQR auto-verification webhook
 Route::post('/webhooks/khqr/{slug}', [KhqrWebhookController::class, 'verify'])->middleware('throttle:60,1');

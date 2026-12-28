@@ -341,6 +341,39 @@ class PosController extends Controller
         });
     }
 
+    public function publicOrderStatusBySlug(string $slug, string $invoice): JsonResponse
+    {
+        $shop = Shop::query()->where('slug', Str::lower($slug))->first();
+        if (! $shop || ! $shop->isAccessible()) {
+            return response()->json(['message' => 'Shop not found.'], 404);
+        }
+
+        $cleanInvoice = trim($invoice);
+        if ($cleanInvoice === '' || mb_strlen($cleanInvoice) > 64) {
+            return response()->json(['message' => 'Order not found.'], 404);
+        }
+
+        $this->markLateOnlineOrders((int) $shop->id);
+
+        $order = CafeOrder::withoutShopScope()
+            ->where('shop_id', $shop->id)
+            ->where('order_type', 'online')
+            ->where('invoice', $cleanInvoice)
+            ->first();
+
+        if (! $order) {
+            return response()->json(['message' => 'Order not found.'], 404);
+        }
+
+        return response()->json([
+            'invoice' => $order->invoice,
+            'status' => $order->status,
+            'fulfillmentType' => $order->fulfillment_type ?: ($order->table_code ? 'dine_in' : 'pickup'),
+            'createdAt' => $order->created_at?->toISOString(),
+            'updatedAt' => $order->updated_at?->toISOString(),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
     /** @return array<string, mixed> */
     private function publicOrderConfirmation(CafeOrder $order, Shop $shop): array
     {
@@ -766,6 +799,7 @@ class PosController extends Controller
     public function orders(Request $request): JsonResponse
     {
         $shopId = $this->requireShopIdForStaff($request);
+        $this->markLateOnlineOrders($shopId);
         $isManager = in_array($request->user()?->role, ['admin', 'super_admin'], true);
         $searchTerms = $this->searchTerms($request);
         [$todayStart, $tomorrowStart] = app(CafeTime::class)->utcBoundsForDate();
@@ -801,9 +835,10 @@ class PosController extends Controller
         $allTime = (bool) ($filters['all_time'] ?? false);
         $date = $allTime ? null : ($filters['date'] ?? now(config('app.cafe_timezone', 'Asia/Bangkok'))->toDateString());
         $dateBounds = $date ? app(CafeTime::class)->utcBoundsForDate($date) : null;
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
+        $this->markLateOnlineOrders($shopId);
         $onlineOrders = CafeOrder::query()->where('order_type', 'online')
             ->when($dateBounds, fn ($query) => $query->where('created_at', '>=', $dateBounds[0])->where('created_at', '<', $dateBounds[1]));
-        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
         $onlineItems = DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->whereNull('orders.deleted_at')
             ->where('orders.order_type', 'online')
@@ -2004,6 +2039,10 @@ class PosController extends Controller
             $totalOrderCount = (int) $allOrders->order_count;
         }
 
+        $effectiveShopId = app(ShopContext::class)->resolveEffectiveShopId();
+        $this->markLateOnlineOrders($effectiveShopId);
+        $lateCutoff = now()->subHour();
+
         return [
             'todayDate' => $today,
             'todaySales' => (float) (clone $todayOrders)->sum('total'),
@@ -2017,9 +2056,13 @@ class PosController extends Controller
             'todayDiscounts' => (float) $todayDiscounts,
             'totalSales' => $totalSales,
             'totalOrderCount' => $totalOrderCount,
-            'newOnlineCount' => CafeOrder::query()->where('order_type', 'online')->whereIn('status', ['New', 'pending'])->count(),
-            'lowStockCount' => (function (): int {
-                $activeShop = app(ShopContext::class)->resolveEffectiveShop();
+            'newOnlineCount' => CafeOrder::query()
+                ->where('order_type', 'online')
+                ->whereIn('status', ['New', 'pending'])
+                ->where('created_at', '>', $lateCutoff)
+                ->count(),
+            'lowStockCount' => (function () use ($effectiveShopId): int {
+                $activeShop = $effectiveShopId ? Shop::query()->find($effectiveShopId) : app(ShopContext::class)->resolveEffectiveShop();
                 if (! $activeShop || $activeShop->plan !== 'pro' || ! Schema::hasTable('stock_items')) {
                     return 0;
                 }
@@ -2032,6 +2075,7 @@ class PosController extends Controller
             'latestOnlineOrders' => CafeOrder::query()
                 ->where('order_type', 'online')
                 ->whereIn('status', ['New', 'pending'])
+                ->where('created_at', '>', $lateCutoff)
                 ->with(['items.product', 'loyaltyCard', 'loyaltyReward'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
@@ -2043,6 +2087,16 @@ class PosController extends Controller
             'bestSellers' => $bestSellers,
             'salesByCategory' => $salesByCategory,
         ];
+    }
+
+    private function markLateOnlineOrders(?int $shopId = null): void
+    {
+        CafeOrder::withoutShopScope()
+            ->when($shopId !== null, fn ($query) => $query->where('shop_id', $shopId))
+            ->where('order_type', 'online')
+            ->whereIn('status', ['New', 'pending'])
+            ->where('created_at', '<=', now()->subHour())
+            ->update(['status' => 'Late']);
     }
 
     /**

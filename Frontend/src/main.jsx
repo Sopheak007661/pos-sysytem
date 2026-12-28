@@ -17,6 +17,7 @@ import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRe
 import { cafeDate } from './utils/cafeDate';
 import PWAInstallButton from './components/PWAInstallButton';
 import { applyAppBrandingToDocument, fetchAppBranding, normalizeAppBranding, readCachedAppBranding, writeCachedAppBranding } from './utils/appBranding';
+import { isLateOnlineOrder } from './utils/onlineOrderStatus';
 
 const CategoriesPage = lazy(() => import('./components/CategoriesPage'));
 const DashboardPage = lazy(() => import('./components/DashboardPage'));
@@ -1599,6 +1600,17 @@ Object.assign(km, {
     'No alert ID': 'គ្មាន Alert ID',
     'Telegram bots require the Pro plan. Upgrade this shop to Pro to enable both bots and customer join alerts.': 'បូត Telegram តម្រូវឲ្យមានកញ្ចប់ Pro។ សូមដំឡើងហាងនេះទៅកញ្ចប់ Pro ដើម្បីបើកបូតទាំងពីរ និងការជូនដំណឹងពេលអតិថិជនចូលរួម។',
     'Could not update customer bot.': 'មិនអាចធ្វើបច្ចុប្បន្នភាពបូតអតិថិជនបានទេ។',
+    'Late': 'យឺត',
+    'Order Sent': 'បានផ្ញើការបញ្ជាទិញ',
+    'Waiting Confirmation': 'រង់ចាំការបញ្ជាក់',
+    'Order status progress': 'វឌ្ឍនភាពស្ថានភាពការបញ្ជាទិញ',
+    'Save Invoice': 'រក្សាទុកវិក្កយបត្រ',
+    'Invoice image saved.': 'បានរក្សាទុករូបភាពវិក្កយបត្រ។',
+    'Save this invoice image for your records.': 'សូមរក្សាទុករូបភាពវិក្កយបត្រនេះទុកជាភស្តុតាង។',
+    'Order sent to the shop! Please wait while staff review and confirm it.': 'ការបញ្ជាទិញត្រូវបានផ្ញើទៅហាងរួចហើយ! សូមរង់ចាំបុគ្គលិកពិនិត្យ និងបញ្ជាក់។',
+    'Your order has been confirmed and completed by the shop.': 'ការបញ្ជាទិញរបស់អ្នកត្រូវបានបញ្ជាក់ និងបញ្ចប់ដោយហាងរួចរាល់។',
+    'No confirmation within 1 hour. Your order is marked as Late — please contact the shop.': 'មិនមានការបញ្ជាក់ក្នុងរយៈពេល 1 ម៉ោង។ ការបញ្ជាទិញរបស់អ្នកត្រូវបានសម្គាល់ថា «យឺត» — សូមទាក់ទងហាង។',
+    'Date & Time': 'កាលបរិច្ឆេទ និងម៉ោង',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;
@@ -1968,10 +1980,19 @@ function App() {
                 setOpenShift(data.openShift);
                 setSettings(data.settings);
                 setDashboard(data.dashboard);
-                const incomingOnlineCount = Number(data.dashboard?.newOnlineCount || 0);
-                const latestOnlineOrders = Array.isArray(data.dashboard?.latestOnlineOrders)
+                const rawIncomingOnlineCount = Number(data.dashboard?.newOnlineCount || 0);
+                const rawLatestOnlineOrders = Array.isArray(data.dashboard?.latestOnlineOrders)
                     ? data.dashboard.latestOnlineOrders
                     : null;
+                const latestOnlineOrders = rawLatestOnlineOrders
+                    ? rawLatestOnlineOrders.filter(order => !isLateOnlineOrder(order))
+                    : null;
+                const filteredOutCount = rawLatestOnlineOrders
+                    ? rawLatestOnlineOrders.length - latestOnlineOrders.length
+                    : 0;
+                const incomingOnlineCount = rawLatestOnlineOrders && rawLatestOnlineOrders.length > 0 && latestOnlineOrders.length === 0
+                    ? 0
+                    : Math.max(0, rawIncomingOnlineCount - filteredOutCount);
                 const newestOrderId = latestOnlineOrders?.[0]?.id ?? latestOnlineOrders?.[0]?.invoice ?? null;
                 const hasNewByCount = lastOnlineCountRef.current !== null && incomingOnlineCount > lastOnlineCountRef.current;
                 const hasNewById = lastOnlineOrderIdRef.current !== null && newestOrderId !== null && newestOrderId !== lastOnlineOrderIdRef.current;
@@ -1981,14 +2002,18 @@ function App() {
                     if (!latestOnlineOrders) {
                         try {
                             const fallback = await api.get('/orders?search=New');
-                            alertOrders = (fallback?.data || []).filter(entry => entry.orderType === 'online' && entry.status === 'New').slice(0, 5);
+                            alertOrders = (fallback?.data || [])
+                                .filter(entry => entry.orderType === 'online' && entry.status === 'New' && !isLateOnlineOrder(entry))
+                                .slice(0, 5);
                         } catch {
                             alertOrders = [];
                         }
                     }
-                    setOnlineOrderAlert({ count: incomingOnlineCount, added, orders: alertOrders, triggeredAt: Date.now() });
-                    if (onlineSoundEnabledRef.current) {
-                        playOnlineOrderAlertSound();
+                    if (alertOrders.length > 0) {
+                        setOnlineOrderAlert({ count: incomingOnlineCount, added, orders: alertOrders, triggeredAt: Date.now() });
+                        if (onlineSoundEnabledRef.current) {
+                            playOnlineOrderAlertSound();
+                        }
                     }
                 }
                 lastOnlineCountRef.current = incomingOnlineCount;
@@ -2937,13 +2962,19 @@ function App() {
     }
     function confirmOnlineOrderAlert() {
         stopOnlineOrderAlertSound();
+        const targetOrder = Array.isArray(onlineOrderAlert?.orders) ? onlineOrderAlert.orders[0] || null : null;
         setOnlineOrderAlert(null);
+        setActiveView('orders');
+        setOrderRevision(previous => previous + 1);
+        if (targetOrder) {
+            setReceipt(targetOrder);
+        }
         notify(tUI('Order confirmed.'));
     }
     function viewOnlineOrdersFromAlert() {
         stopOnlineOrderAlertSound();
         setOnlineOrderAlert(null);
-        setActiveView('online');
+        setActiveView('orders');
     }
     const alertOrders = Array.isArray(onlineOrderAlert?.orders) ? onlineOrderAlert.orders : [];
     const mobileFooterItems = isSuperAdmin && !activeShop

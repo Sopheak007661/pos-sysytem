@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import Pagination from './Pagination';
 import { cafeDate } from '../utils/cafeDate';
 import { buildDeliveryShareText, getFulfillmentLabel, getOrderMapsUrl, hasDeliveryDetails } from '../utils/orderLocation';
+import { getOrderStatusClass, resolveOrderDisplayStatus } from '../utils/onlineOrderStatus';
 
 const emptyData = {
     allTime: false,
@@ -105,7 +106,7 @@ export default function OnlineOrdersDashboard({ tUI, money, onViewReceipt, notif
                         </div>
                     </td>
                     <td>{order.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</td>
-                    <td><span className="soft-tag">{tUI(order.status || 'New')}</span></td>
+                    <td><span className={`soft-tag ${getOrderStatusClass(resolveOrderDisplayStatus(order))}`}>{tUI(resolveOrderDisplayStatus(order))}</span></td>
                     <td className="table-price">{money(order.total)}</td>
                     <td className="no-print">
                         {onViewReceipt && (
