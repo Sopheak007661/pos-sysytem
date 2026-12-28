@@ -5186,6 +5186,53 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     gap: 12px;
 }
 
+.customer-bot-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    border-radius: 10px;
+    background: rgba(217, 119, 6, 0.1);
+    color: var(--ink);
+    font-size: 13px;
+}
+
+.customer-bot-error svg {
+    flex: 0 0 auto;
+    color: #d97706;
+}
+
+.customer-bot-error span {
+    flex: 1 1 180px;
+}
+
+.token-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.token-input-wrap .text-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-right: 42px;
+}
+
+.text-field.is-masked-token {
+    -webkit-text-security: disc;
+}
+
+.token-visibility-btn {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
 .customer-bot-actions {
     display: flex;
     flex-wrap: wrap;

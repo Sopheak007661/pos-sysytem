@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    Bell, Bot, CheckCircle2, Copy, Download, ExternalLink, Link2, Phone,
+    AlertTriangle, Bell, Bot, CheckCircle2, Copy, Download, ExternalLink, Eye, EyeOff, Link2, Phone,
     Printer, QrCode, RefreshCw, Save, Share2, ShieldCheck, Trash2, Users, Webhook, X
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
@@ -15,10 +15,17 @@ function resolveBackendBaseUrl() {
 
 export default function CustomerMenuBotCard({ app }) {
     const { tUI, windowOrigin, activeShop, notify, language } = app;
+    const shopId = activeShop?.id ?? null;
     const canvasRef = useRef(null);
     const posterCanvasRef = useRef(null);
+    const notifyRef = useRef(notify);
+    const tUIRef = useRef(tUI);
+    notifyRef.current = notify;
+    tUIRef.current = tUI;
 
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
     const [saving, setSaving] = useState(false);
     const [busyAction, setBusyAction] = useState('');
     const [settings, setSettings] = useState(null);
@@ -27,6 +34,7 @@ export default function CustomerMenuBotCard({ app }) {
     const [printPosterOpen, setPrintPosterOpen] = useState(false);
 
     const [botToken, setBotToken] = useState('');
+    const [showToken, setShowToken] = useState(false);
     const [botUsername, setBotUsername] = useState('');
     const [adminChatId, setAdminChatId] = useState('');
     const [botEnabled, setBotEnabled] = useState(false);
@@ -39,26 +47,31 @@ export default function CustomerMenuBotCard({ app }) {
         setBotEnabled(Boolean(data.customerBotEnabled));
     }, []);
 
-    const loadAll = useCallback(async () => {
-        setLoading(true);
-        try {
-            const [cfg, subs] = await Promise.all([
-                api.get('/admin/customer-bot'),
-                api.get('/admin/customer-bot/subscribers')
-            ]);
-            applySettings(cfg);
-            setSubscribers(Array.isArray(subs?.subscribers) ? subs.subscribers : []);
-            setSubscriberTotal(Number(subs?.total || 0));
-        } catch (error) {
-            notify(tUI(error.message));
-        } finally {
-            setLoading(false);
-        }
-    }, [applySettings, notify, tUI]);
-
     useEffect(() => {
-        void loadAll();
-    }, [loadAll, activeShop?.id]);
+        let active = true;
+        setLoading(true);
+        setLoadError('');
+        Promise.all([
+            api.get('/admin/customer-bot'),
+            api.get('/admin/customer-bot/subscribers')
+        ])
+            .then(([cfg, subs]) => {
+                if (!active) return;
+                applySettings(cfg);
+                setSubscribers(Array.isArray(subs?.subscribers) ? subs.subscribers : []);
+                setSubscriberTotal(Number(subs?.total || 0));
+            })
+            .catch(error => {
+                if (!active) return;
+                const message = error?.message || 'Unable to load customer menu bot settings.';
+                setLoadError(message);
+                notifyRef.current?.(tUIRef.current ? tUIRef.current(message) : message);
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => { active = false; };
+    }, [shopId, reloadKey, applySettings]);
 
     const slug = settings?.shopSlug || activeShop?.slug || '';
     const shopName = settings?.shopName || activeShop?.name || '';
@@ -83,6 +96,8 @@ export default function CustomerMenuBotCard({ app }) {
             const updated = await api.put('/admin/customer-bot', payload);
             applySettings(updated);
             setBotToken('');
+            setShowToken(false);
+            setLoadError('');
             notify(tUI('Customer menu bot settings saved.'));
         } catch (error) {
             notify(tUI(error.message));
@@ -142,6 +157,7 @@ export default function CustomerMenuBotCard({ app }) {
             const updated = await api.delete('/admin/customer-bot/token');
             applySettings(updated);
             setBotToken('');
+            setShowToken(false);
             notify(tUI('Customer bot token removed.'));
         } catch (error) {
             notify(tUI(error.message));
@@ -207,21 +223,50 @@ export default function CustomerMenuBotCard({ app }) {
                 {tUI('Manage your own customer Telegram bot for no-login menu browsing, join alerts, and sending invoices by phone number.')}
             </p>
 
+            {loadError && !loading && (
+                <div className="customer-bot-error" role="alert">
+                    <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>{tUI(loadError)}</span>
+                    <button type="button" className="button button-utility" onClick={() => setReloadKey(key => key + 1)}>
+                        <RefreshCw size={14} strokeWidth={1.9} aria-hidden="true" />
+                        {tUI('Retry')}
+                    </button>
+                </div>
+            )}
+
             {loading ? (
                 <p className="muted-copy">{tUI('Loading...')}</p>
             ) : (
                 <div className="customer-bot-layout">
-                    <form className="customer-bot-form" onSubmit={handleSave}>
+                    <form className="customer-bot-form" autoComplete="off" onSubmit={handleSave}>
                         <label className="field-label">
                             {tUI('Customer Bot Token')}
-                            <input
-                                className="text-field"
-                                type="password"
-                                autoComplete="new-password"
-                                value={botToken}
-                                onChange={event => setBotToken(event.target.value)}
-                                placeholder={settings?.hasToken ? tUI('Saved (enter new token to replace)') : '123456789:AA...'}
-                            />
+                            <div className="token-input-wrap">
+                                <input
+                                    className={`text-field${showToken ? '' : ' is-masked-token'}`}
+                                    type="text"
+                                    name="customer_bot_api_token"
+                                    inputMode="text"
+                                    autoComplete="off"
+                                    autoCorrect="off"
+                                    autoCapitalize="none"
+                                    spellCheck={false}
+                                    data-lpignore="true"
+                                    data-1p-ignore="true"
+                                    value={botToken}
+                                    onChange={event => setBotToken(event.target.value)}
+                                    placeholder={settings?.hasToken ? tUI('Saved (enter new token to replace)') : '123456789:AA...'}
+                                />
+                                <button
+                                    type="button"
+                                    className="icon-button token-visibility-btn"
+                                    onClick={() => setShowToken(prev => !prev)}
+                                    aria-label={tUI(showToken ? 'Hide token' : 'Show token')}
+                                    title={tUI(showToken ? 'Hide token' : 'Show token')}
+                                >
+                                    {showToken ? <EyeOff size={16} strokeWidth={1.85} aria-hidden="true" /> : <Eye size={16} strokeWidth={1.85} aria-hidden="true" />}
+                                </button>
+                            </div>
                             <small className="muted-copy icon-text-inline">
                                 <ShieldCheck size={13} aria-hidden="true" />
                                 <span>{settings?.hasToken ? tUI('Token stored securely and never shown again.') : tUI('Separate from the Super Admin daily report bot.')}</span>
@@ -234,6 +279,11 @@ export default function CustomerMenuBotCard({ app }) {
                                 <span>t.me/</span>
                                 <input
                                     className="text-field"
+                                    name="customer_bot_handle"
+                                    autoComplete="off"
+                                    autoCorrect="off"
+                                    autoCapitalize="none"
+                                    spellCheck={false}
                                     value={botUsername}
                                     onChange={event => setBotUsername(event.target.value)}
                                     placeholder="my_shop_menu_bot"
