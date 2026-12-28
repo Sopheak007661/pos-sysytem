@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Trust Railway's reverse proxy so client IPs (rate limiting) and HTTPS URLs resolve accurately.
         $middleware->trustProxies(at: '*');
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/');
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,
             'shop.active' => \App\Http\Middleware\EnsureShopActive::class,
