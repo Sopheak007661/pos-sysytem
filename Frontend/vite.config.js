@@ -49,7 +49,8 @@ export default defineConfig(({ mode }) => {
         },
         build: {
             outDir: 'dist',
-            emptyOutDir: true
+            emptyOutDir: true,
+            sourcemap: 'hidden'
         }
     };
 });

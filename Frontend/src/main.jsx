@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
     AlertTriangle, BarChart3, BellRing, Building2, Calculator, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Crown, Globe, History,
@@ -7,29 +7,8 @@ import {
 } from 'lucide-react';
 import { playAlertTestSound, playOnlineOrderAlertSound, stopOnlineOrderAlertSound, unlockAudio } from './utils/sound';
 import AuthPage from './components/AuthPage';
-import CategoriesPage from './components/CategoriesPage';
-import DashboardPage from './components/DashboardPage';
-import OrdersPage from './components/OrdersPage';
-import OnlinePage from './components/OnlinePage';
 import PosPage from './components/PosPage';
-import ProductsPage from './components/ProductsPage';
-import PromotionsPage from './components/PromotionsPage';
-import DigitalMenuPage from './components/DigitalMenuPage';
-import PublicOrderPage from './components/PublicOrderPage';
-import TenantMenuPage from './components/TenantMenuPage';
-import MenuHubPage from './components/MenuHubPage';
-import SuperAdminConsole from './components/SuperAdminConsole';
-import SuperAdminProfilePage from './components/SuperAdminProfilePage';
-import AdminProfilePage from './components/AdminProfilePage';
-import CashierProfilePage from './components/CashierProfilePage';
-import SlidesPage from './components/SlidesPage';
-import StockAlertsPage from './components/StockAlertsPage';
 import UpgradePromptModal from './components/UpgradePromptModal';
-import ReportsPage from './components/ReportsPage';
-import SavePointsPage from './components/SavePointsPage';
-import TaxPage from './components/TaxPage';
-import UsersPage from './components/UsersPage';
-import ShiftHistoryPage from './components/ShiftHistoryPage';
 import SoundSettingsPopover from './components/SoundSettingsPopover';
 import UserAvatar from './components/UserAvatar';
 import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/common';
@@ -38,6 +17,34 @@ import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRe
 import { cafeDate } from './utils/cafeDate';
 import PWAInstallButton from './components/PWAInstallButton';
 import { applyAppBrandingToDocument, fetchAppBranding, normalizeAppBranding, readCachedAppBranding, writeCachedAppBranding } from './utils/appBranding';
+
+const CategoriesPage = lazy(() => import('./components/CategoriesPage'));
+const DashboardPage = lazy(() => import('./components/DashboardPage'));
+const OrdersPage = lazy(() => import('./components/OrdersPage'));
+const OnlinePage = lazy(() => import('./components/OnlinePage'));
+const ProductsPage = lazy(() => import('./components/ProductsPage'));
+const PromotionsPage = lazy(() => import('./components/PromotionsPage'));
+const DigitalMenuPage = lazy(() => import('./components/DigitalMenuPage'));
+const PublicOrderPage = lazy(() => import('./components/PublicOrderPage'));
+const TenantMenuPage = lazy(() => import('./components/TenantMenuPage'));
+const MenuHubPage = lazy(() => import('./components/MenuHubPage'));
+const SuperAdminConsole = lazy(() => import('./components/SuperAdminConsole'));
+const SuperAdminProfilePage = lazy(() => import('./components/SuperAdminProfilePage'));
+const AdminProfilePage = lazy(() => import('./components/AdminProfilePage'));
+const CashierProfilePage = lazy(() => import('./components/CashierProfilePage'));
+const SlidesPage = lazy(() => import('./components/SlidesPage'));
+const StockAlertsPage = lazy(() => import('./components/StockAlertsPage'));
+const ReportsPage = lazy(() => import('./components/ReportsPage'));
+const SavePointsPage = lazy(() => import('./components/SavePointsPage'));
+const TaxPage = lazy(() => import('./components/TaxPage'));
+const UsersPage = lazy(() => import('./components/UsersPage'));
+const ShiftHistoryPage = lazy(() => import('./components/ShiftHistoryPage'));
+
+if (typeof document !== 'undefined') {
+    document.querySelectorAll('link[data-async-font="true"]').forEach((link) => {
+        link.rel = 'stylesheet';
+    });
+}
 
 function parseMenuHubRoute() {
     const params = new URLSearchParams(window.location.search);
@@ -2780,15 +2787,21 @@ function App() {
         appBranding, onAppBrandingChange: handleAppBrandingChange
     };
 
+    const routeFallback = (
+        <div role="status" aria-live="polite" style={{ padding: '2rem', textAlign: 'center', opacity: 0.75 }}>
+            {tUI('Loading...')}
+        </div>
+    );
+
     if (menuHubRoute) {
-        return <MenuHubPage slug={menuHubRoute.slug} app={componentApp} />;
+        return <Suspense fallback={routeFallback}><MenuHubPage slug={menuHubRoute.slug} app={componentApp} /></Suspense>;
     }
 
     if (tenantMenuRoute) {
-        return <TenantMenuPage slug={tenantMenuRoute.slug} tableCode={tenantMenuRoute.tableCode} app={componentApp} />;
+        return <Suspense fallback={routeFallback}><TenantMenuPage slug={tenantMenuRoute.slug} tableCode={tenantMenuRoute.tableCode} app={componentApp} /></Suspense>;
     }
 
-    if (digitalMenuMode) return <DigitalMenuPage app={componentApp} />;
+    if (digitalMenuMode) return <Suspense fallback={routeFallback}><DigitalMenuPage app={componentApp} /></Suspense>;
 
     if (shopBlockedError) {
         return (
@@ -2806,7 +2819,7 @@ function App() {
     if (!currentUser) return <AuthPage app={componentApp} />;
 
     if (publicOrderMode && (currentUser.role === 'admin' || currentUser.role === 'cashier')) {
-        return <PublicOrderPage app={componentApp} />;
+        return <Suspense fallback={routeFallback}><PublicOrderPage app={componentApp} /></Suspense>;
     }
 
     const navItems = [
@@ -3025,7 +3038,7 @@ function App() {
                     </button>
                 </div>
             )}
-            <header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>{activeShop?.name || 'Goodday SaaS'}</span>{activeShop?.plan && <span className={`saas-plan-badge saas-topbar-plan${activeShop.plan === 'pro' ? ' is-pro' : ''}`}>{activeShop.plan === 'pro' ? 'Pro' : 'Starter'}</span>}<span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}{(!isSuperAdmin || activeShop) && <div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div>}<SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area">{pages[view]?.()}</div></section>
+            <header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>{activeShop?.name || 'Goodday SaaS'}</span>{activeShop?.plan && <span className={`saas-plan-badge saas-topbar-plan${activeShop.plan === 'pro' ? ' is-pro' : ''}`}>{activeShop.plan === 'pro' ? 'Pro' : 'Starter'}</span>}<span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}{(!isSuperAdmin || activeShop) && <div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div>}<SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area"><Suspense fallback={routeFallback}>{pages[view]?.()}</Suspense></div></section>
         <nav className="mobile-bottom-nav" aria-label={tUI('Main navigation')}>
             {mobileFooterItems.map(({ key, label, Icon, badge }) => {
                 const isMenu = key === 'menu';
