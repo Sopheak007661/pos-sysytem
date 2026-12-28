@@ -219,11 +219,23 @@ export function CategoryFilterBar({ categories, categoryRecords = [], products =
     </div>;
 }
 
-export function ProductCard({ product, onAdd, unavailableLabel, language, translate, money, compact = false }) {
+export function ProductCard({ product, onAdd, unavailableLabel, language, translate, money, compact = false, hideAddButton = false }) {
     const t = (text) => translate(text, language);
     const promotion = product.promotion;
     const orderLabel = language === 'km' ? 'កម្ម៉ង់' : 'Order';
-    return <article className={`product-card${compact ? ' product-card-compact' : ''}${product.available ? '' : ' product-unavailable'}`} onClick={() => onAdd(product)}>
+    const cardLabel = `${t(product.name)} ${money(product.salePrice ?? product.price)}`;
+    function handleKeyDown(event) {
+        if (!hideAddButton || !product.available) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onAdd(product);
+        }
+    }
+    return <article
+        className={`product-card${compact ? ' product-card-compact' : ''}${hideAddButton ? ' product-card-tile' : ''}${product.available ? '' : ' product-unavailable'}`}
+        onClick={() => onAdd(product)}
+        {...(hideAddButton ? { role: 'button', tabIndex: product.available ? 0 : -1, 'aria-label': product.available ? `${orderLabel} ${cardLabel}` : `${cardLabel} (${unavailableLabel})`, onKeyDown: handleKeyDown } : {})}
+    >
         <div className="product-photo-wrap">
             <img className="product-photo" src={assetUrl(product.image)} alt={t(product.name)} loading="lazy" onError={event => { event.currentTarget.src = 'https://placehold.co/600x420/f2eee6/7d7568?text=Goodday+Cafe'; }} />
             {promotion && <span className="product-promo-badge">-{promotion.discountPercent}%</span>}
@@ -236,7 +248,7 @@ export function ProductCard({ product, onAdd, unavailableLabel, language, transl
                     <strong className={`product-price${promotion ? ' product-sale-price' : ''}`}>{money(product.salePrice ?? product.price)}</strong>
                     {promotion && <del className="product-original-price">{money(product.price)}</del>}
                 </div>
-                {product.available && (compact
+                {!hideAddButton && product.available && (compact
                     ? <button type="button" className="product-add-btn" onClick={event => { event.stopPropagation(); onAdd(product); }} aria-label={`${orderLabel} ${t(product.name)}`}><Plus size={16} strokeWidth={2} aria-hidden="true" /></button>
                     : <button type="button" className="product-order-btn" onClick={event => { event.stopPropagation(); onAdd(product); }}><Plus size={14} strokeWidth={2} aria-hidden="true" /><span>{orderLabel}</span></button>)}
             </div>

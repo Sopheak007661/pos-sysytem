@@ -126,7 +126,7 @@ export default function PosPage({ app }) {
                     ariaLabel={tUI('Filter category')}
                 />
             </div>
-            <div className="product-grid pos-product-grid">{productPage.pagedItems.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} compact />)}
+            <div className="product-grid pos-product-grid">{productPage.pagedItems.map(product => <ProductCard key={product.id} product={product} onAdd={addToCart} unavailableLabel={tUI('Sold out')} language={language} translate={translate} money={money} compact hideAddButton />)}
                 {!filteredProducts.length && <div className="empty-state"><span className="empty-state-icon" aria-hidden="true"><Coffee size={32} strokeWidth={1.75} /></span><h3>{tUI('Nothing brewing here')}</h3><p>{tUI('Try a different search or category.')}</p></div>}
             </div>
             <ProductPagination
