@@ -1,4 +1,5 @@
 import React from 'react';
+import { getFulfillmentLabel, getOrderCoordinates, getOrderMapsUrl } from '../utils/orderLocation';
 
 function formatDate(value, locale) {
     return value ? new Date(value).toLocaleString(locale) : '—';
@@ -75,6 +76,14 @@ function buildRecordDetails(type, record, tUI, money, locale) {
             detail(tUI('Cashier'), record.cashierName),
             detail(tUI('Cashier ID'), record.userId),
             detail(tUI('Order type'), tUI(record.orderType === 'online' ? 'Online' : 'Counter')),
+            detail(tUI('Fulfillment'), getFulfillmentLabel(record, tUI) || null),
+            detail(tUI('Delivery Address'), record.deliveryAddress),
+            detail(tUI('GPS Coordinates'), (() => {
+                const coords = getOrderCoordinates(record);
+                return coords ? `${coords.lat}, ${coords.lng}` : null;
+            })()),
+            detail(tUI('Map link'), getOrderMapsUrl(record) || null),
+            detail(tUI('Notes'), record.customerNotes),
             detail(tUI('Status'), tUI(record.status || 'Complete')),
             detail(tUI('Payment method'), tUI(record.paymentMethod)),
             detail(tUI('Shift ID'), record.shiftId),
@@ -137,6 +146,10 @@ function buildRecordSummary(type, record, tUI, money, locale) {
     return [
         detail(tUI('Invoice'), record.invoice),
         detail(tUI('Date & time'), formatDate(record.createdAt, locale)),
+        detail(tUI('Customer'), record.customerName || tUI('Walk-in')),
+        detail(tUI('Phone'), record.customerPhone),
+        detail(tUI('Delivery Address'), record.deliveryAddress),
+        detail(tUI('Map link'), getOrderMapsUrl(record) || null),
         detail(tUI('Cashier'), record.cashierName),
         detail(tUI('Payment'), tUI(record.paymentMethod)),
         detail(tUI('Items'), (record.items || []).map(item => `${item.name} × ${item.quantity} (${money(item.price * item.quantity)})`).join(', ')),
@@ -286,11 +299,11 @@ export default function RecordPrintModal({ recordToPrint, tUI, money, language, 
             {summary && type === 'order' ? <section className="record-order-summary-table-section"><h3>{tUI('Order items')}</h3><OrderSummaryTable orders={records} tUI={tUI} money={money} /></section> : entries.map((entry, index) => <article className="record-print-entry" key={entry.record.id ?? index}>
                 {isPagePrint && <h3 className="record-print-entry-title">{entry.recordTitle}</h3>}
                 {summary ? <dl className="record-print-fields record-summary-fields">
-                    {entry.summaryFields.map(field => <div className="record-print-field" key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}
+                    {entry.summaryFields.map(field => <div className="record-print-field" key={field.label}><dt>{field.label}</dt><dd>{typeof field.value === 'string' && /^https:\/\/([a-z0-9-]+\.)?(google\.[a-z.]+|goo\.gl|maps\.app\.goo\.gl)\//i.test(field.value) ? <a className="order-map-link" href={field.value} target="_blank" rel="noreferrer">{field.value}</a> : field.value}</dd></div>)}
                 </dl> : <>
                     {entry.imageUrl && <img className="record-print-image" src={entry.imageUrl} alt={entry.record.name} />}
                     <dl className="record-print-fields">
-                        {entry.fields.map(field => <div className="record-print-field" key={field.label}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}
+                        {entry.fields.map(field => <div className="record-print-field" key={field.label}><dt>{field.label}</dt><dd>{typeof field.value === 'string' && /^https:\/\/([a-z0-9-]+\.)?(google\.[a-z.]+|goo\.gl|maps\.app\.goo\.gl)\//i.test(field.value) ? <a className="order-map-link" href={field.value} target="_blank" rel="noreferrer">{field.value}</a> : field.value}</dd></div>)}
                     </dl>
                 </>}
                 {!summary && entry.itemDetails.length > 0 && <section className="record-print-items">

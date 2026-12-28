@@ -5,14 +5,14 @@ import CustomerMenuBotCard from './CustomerMenuBotCard';
 
 export default function OnlinePage({ app }) {
     const { tUI, windowOrigin, windowPath, isAdmin, isSuperAdmin, activeShop, settings, updateTelegramName, setActiveView, cart, shareOrder,
-        customerName, total, notify, money } = app;
+        customerName, total, notify, money, setReceipt } = app;
     const orderUrl = `${windowOrigin}${windowPath}?order=online`;
     const digitalMenuPath = activeShop?.slug ? `/m/${encodeURIComponent(activeShop.slug)}` : `${windowPath}?menu=digital`;
     const digitalMenuUrl = `${windowOrigin}${digitalMenuPath}`;
     const rawBotUsername = activeShop?.telegramBotUsername || settings.telegramBotUsername || '';
     const safeBotUsername = String(rawBotUsername).replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '');
     const botReady = Boolean(activeShop?.telegramBotReady || (activeShop?.telegramBotEnabled && safeBotUsername));
-    return <section>{isAdmin && <OnlineOrdersDashboard tUI={tUI} money={money} />}<div className="online-grid">
+    return <section>{isAdmin && <OnlineOrdersDashboard tUI={tUI} money={money} onViewReceipt={setReceipt} notify={notify} />}<div className="online-grid">
         <div className="online-card">
             <span className="online-icon"><Globe size={20} strokeWidth={1.85} /></span>
             <span className="eyebrow icon-text-inline"><Lock size={12} strokeWidth={2} aria-hidden="true" />{tUI('Staff Login Required')}</span>

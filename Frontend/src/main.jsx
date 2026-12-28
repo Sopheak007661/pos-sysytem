@@ -1553,6 +1553,16 @@ Object.assign(km, {
     'Telegram PDF report sent for': 'បានផ្ញើរបាយការណ៍ PDF ទៅ Telegram សម្រាប់',
     'Telegram PDF report failed.': 'ការផ្ញើរបាយការណ៍ PDF ទៅ Telegram បានបរាជ័យ។',
     'PDF report downloaded for': 'បានទាញយករបាយការណ៍ PDF សម្រាប់',
+    'Open Map Location': 'បើកទីតាំងលើផែនទី',
+    'Open Map': 'បើកផែនទី',
+    'GPS Coordinates': 'កូអរដោនេ GPS',
+    'Map link': 'តំណផែនទី',
+    'Delivery info copied.': 'បានចម្លងព័ត៌មានដឹកជញ្ជូន។',
+    'Could not copy delivery info.': 'មិនអាចចម្លងព័ត៌មានដឹកជញ្ជូនបានទេ។',
+    'LOCATION / DELIVERY': 'ទីតាំង / ដឹកជញ្ជូន',
+    'Fulfillment': 'វិធីទទួលទំនិញ',
+    'Copy delivery info': 'ចម្លងព័ត៌មានដឹកជញ្ជូន',
+    'Notes': 'កំណត់ចំណាំ',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;

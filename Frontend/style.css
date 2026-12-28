@@ -5583,3 +5583,184 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
         text-align: left;
     }
 }
+
+.receipt-phone-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.receipt-phone-link:hover {
+    color: var(--green);
+    text-decoration: underline;
+}
+
+.receipt-delivery-box {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #c9e2d3;
+    background: #f2faf5;
+    display: grid;
+    gap: 7px;
+    font-size: 11px;
+}
+
+.receipt-delivery-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.receipt-delivery-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #3a5b48;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.receipt-delivery-value {
+    color: #0d1f15;
+    word-break: break-word;
+    line-height: 1.4;
+}
+
+.receipt-delivery-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+.receipt-map-button {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.receipt-delivery-print-url {
+    display: none;
+    font-size: 9px;
+    word-break: break-all;
+    color: #111827;
+}
+
+:root[data-theme="dark"] .receipt-delivery-box {
+    border-color: #2f5440;
+    background: #14271d;
+}
+
+:root[data-theme="dark"] .receipt-delivery-label {
+    color: #93c9aa;
+}
+
+:root[data-theme="dark"] .receipt-delivery-value {
+    color: #eef7f1;
+}
+
+.order-customer-cell,
+.order-delivery-cell,
+.order-channel-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+}
+
+.order-delivery-cell {
+    min-width: 170px;
+    max-width: 260px;
+}
+
+.order-address-text,
+.order-notes-text {
+    display: block;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--muted);
+    word-break: break-word;
+}
+
+.order-notes-text {
+    font-style: italic;
+}
+
+.order-phone-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.order-phone-link:hover {
+    color: var(--green);
+    text-decoration: underline;
+}
+
+.order-location-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+.order-map-link,
+.order-copy-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #007a36;
+    text-decoration: none;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.order-map-link:hover,
+.order-copy-link:hover {
+    text-decoration: underline;
+}
+
+:root[data-theme="dark"] .order-map-link,
+:root[data-theme="dark"] .order-copy-link {
+    color: #4ade80;
+}
+
+.soft-tag.is-delivery {
+    background: #dcfce7;
+    color: #166534;
+}
+
+:root[data-theme="dark"] .soft-tag.is-delivery {
+    background: #14532d;
+    color: #bbf7d0;
+}
+
+@media print {
+    .receipt-delivery-box {
+        border: 1px dashed #374151 !important;
+        background: #ffffff !important;
+    }
+
+    .receipt-delivery-label,
+    .receipt-delivery-value {
+        color: #000000 !important;
+    }
+
+    .receipt-delivery-print-url {
+        display: block !important;
+    }
+}

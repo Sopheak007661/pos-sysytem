@@ -406,8 +406,30 @@ class CustomerMenuBotService
             $isKm ? "🧾 វិក្កយបត្រ — {$shop->name}" : "🧾 Invoice — {$shop->name}",
             ($isKm ? 'លេខវិក្កយបត្រ' : 'Invoice').": {$order->invoice}",
             ($isKm ? 'កាលបរិច្ឆេទ' : 'Date').": {$date}",
-            '------------------------',
         ];
+
+        $fulfillment = $this->formatFulfillmentLabel($order, $isKm);
+        if ($fulfillment !== '') {
+            $lines[] = ($isKm ? 'ប្រភេទកម្ម៉ង់' : 'Order type').": {$fulfillment}";
+        }
+        if (filled($order->customer_name)) {
+            $lines[] = ($isKm ? 'អតិថិជន' : 'Customer').": {$order->customer_name}";
+        }
+        if (filled($order->customer_phone)) {
+            $lines[] = ($isKm ? 'លេខទូរស័ព្ទ' : 'Phone').": {$order->customer_phone}";
+        }
+        if (filled($order->delivery_address)) {
+            $lines[] = ($isKm ? 'អាសយដ្ឋានដឹកជញ្ជូន' : 'Delivery address').": {$order->delivery_address}";
+        }
+        $mapsUrl = self::resolveMapsUrl($order);
+        if ($mapsUrl !== null) {
+            $lines[] = ($isKm ? 'ទីតាំងផែនទី' : 'Map link').": {$mapsUrl}";
+        }
+        if (filled($order->customer_notes)) {
+            $lines[] = ($isKm ? 'កំណត់ចំណាំ' : 'Notes').": {$order->customer_notes}";
+        }
+
+        $lines[] = '------------------------';
 
         foreach ($order->items as $item) {
             $lineTotal = number_format((float) $item->price * (int) $item->quantity, 2, '.', '');
@@ -429,6 +451,135 @@ class CustomerMenuBotService
         $lines[] = $isKm ? 'សូមអរគុណដែលបានមកគាំទ្រ! ☕' : 'Thank you for your order! ☕';
 
         return implode("\n", $lines);
+    }
+
+    public function notifyShopNewOnlineOrder(Shop $shop, CafeOrder $order): void
+    {
+        $adminChatId = trim((string) ($shop->customer_bot_admin_chat_id ?: $shop->telegram_chat_id ?: ''));
+        if ($adminChatId === '') {
+            return;
+        }
+
+        $order->loadMissing('items');
+        $isKm = TelegramDailyReportService::resolveLanguage() === 'km';
+        $exchangeRate = (float) ($shop->exchange_rate ?: 4000);
+        $totalUsd = number_format((float) $order->total, 2, '.', '');
+        $totalKhr = number_format(round((float) $order->total * $exchangeRate), 0, '.', ',');
+        $fulfillment = $this->formatFulfillmentLabel($order, $isKm);
+        $mapsUrl = self::resolveMapsUrl($order);
+
+        $lines = [
+            $isKm ? "🛒 មានការបញ្ជាទិញអនឡាញថ្មី — {$shop->name}" : "🛒 New Online Order — {$shop->name}",
+            ($isKm ? 'លេខវិក្កយបត្រ' : 'Invoice').": {$order->invoice}",
+        ];
+        if ($fulfillment !== '') {
+            $lines[] = ($isKm ? 'ប្រភេទ' : 'Type').": {$fulfillment}";
+        }
+        if (filled($order->customer_name)) {
+            $lines[] = ($isKm ? 'អតិថិជន' : 'Customer').": {$order->customer_name}";
+        }
+        if (filled($order->customer_phone)) {
+            $lines[] = ($isKm ? 'ទូរស័ព្ទ' : 'Phone').": {$order->customer_phone}";
+        }
+        if (filled($order->delivery_address)) {
+            $lines[] = ($isKm ? 'អាសយដ្ឋានដឹកជញ្ជូន' : 'Address').": {$order->delivery_address}";
+        }
+        if ($mapsUrl !== null) {
+            $lines[] = ($isKm ? '📍 ផែនទីទីតាំង' : '📍 Map link').": {$mapsUrl}";
+        }
+        if (filled($order->customer_notes)) {
+            $lines[] = ($isKm ? '📝 កំណត់ចំណាំ' : '📝 Notes').": {$order->customer_notes}";
+        }
+
+        $lines[] = '------------------------';
+        foreach ($order->items as $item) {
+            $lineTotal = number_format((float) $item->price * (int) $item->quantity, 2, '.', '');
+            $lines[] = "{$item->quantity}× {$item->name} — \${$lineTotal}";
+        }
+        $lines[] = '------------------------';
+        $lines[] = ($isKm ? 'សរុប' : 'Total').": \${$totalUsd} / {$totalKhr} KHR";
+
+        $text = implode("\n", $lines);
+        $replyMarkup = $mapsUrl !== null
+            ? [
+                'inline_keyboard' => [[
+                    [
+                        'text' => $isKm ? '📍 បើកផែនទីដឹកជញ្ជូន' : '📍 Open Delivery Map',
+                        'url' => $mapsUrl,
+                    ],
+                ]],
+            ]
+            : null;
+
+        if ($shop->hasCustomerBotToken() && filled($shop->customer_bot_admin_chat_id)) {
+            $this->sendMessage($shop, $adminChatId, $text, $replyMarkup);
+
+            return;
+        }
+
+        // Fallback to the shop's main Telegram bot when only telegram_chat_id is configured.
+        $messenger = app(TelegramMessenger::class);
+        if ($messenger->isConfigured($shop)) {
+            $messenger->send($adminChatId, $text, $shop);
+        }
+    }
+
+    public static function resolveMapsUrl(CafeOrder $order): ?string
+    {
+        if ($order->latitude !== null && $order->longitude !== null) {
+            $lat = (float) $order->latitude;
+            $lng = (float) $order->longitude;
+            if ($lat >= -90 && $lat <= 90 && $lng >= -180 && $lng <= 180) {
+                return 'https://maps.google.com/?q='.rawurlencode("{$lat},{$lng}");
+            }
+        }
+
+        $address = trim((string) ($order->delivery_address ?? ''));
+        if ($address === '') {
+            return null;
+        }
+
+        if (preg_match('/(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})/', $address, $m)) {
+            $lat = (float) $m[1];
+            $lng = (float) $m[2];
+            if ($lat >= -90 && $lat <= 90 && $lng >= -180 && $lng <= 180) {
+                return 'https://maps.google.com/?q='.rawurlencode("{$lat},{$lng}");
+            }
+        }
+
+        if (preg_match('#https?://[^\s]+#i', $address, $urlMatch)) {
+            $parts = parse_url($urlMatch[0]);
+            $host = strtolower((string) ($parts['host'] ?? ''));
+            if ($host !== '' && preg_match('/(^|\.)(google\.[a-z.]+|goo\.gl|maps\.app\.goo\.gl)$/i', $host)) {
+                return $urlMatch[0];
+            }
+        }
+
+        if ($order->fulfillment_type === 'delivery') {
+            return 'https://maps.google.com/?q='.rawurlencode($address);
+        }
+
+        return null;
+    }
+
+    private function formatFulfillmentLabel(CafeOrder $order, bool $isKm): string
+    {
+        $type = strtolower((string) ($order->fulfillment_type ?? ''));
+        if ($type === 'delivery') {
+            return $isKm ? 'ដឹកជញ្ជូន' : 'Delivery';
+        }
+        if ($type === 'dine_in') {
+            $base = $isKm ? 'ញ៉ាំនៅហាង' : 'Dine-in';
+
+            return filled($order->table_code)
+                ? "{$base} (".($isKm ? 'តុ' : 'Table')." {$order->table_code})"
+                : $base;
+        }
+        if ($type === 'pickup') {
+            return $isKm ? 'មកយកផ្ទាល់' : 'Pickup';
+        }
+
+        return '';
     }
 
     /** @return array{sent: bool, error: ?string} */

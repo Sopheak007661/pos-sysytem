@@ -178,7 +178,9 @@ class PosController extends Controller
         }
 
         return app(ShopContext::class)->runForShop((int) $shop->id, function () use ($shop, $data, $fulfillmentType, $normalizedPhone): JsonResponse {
-            return DB::transaction(function () use ($shop, $data, $fulfillmentType, $normalizedPhone): JsonResponse {
+            $newOnlineOrder = null;
+
+            $response = DB::transaction(function () use ($shop, $data, $fulfillmentType, $normalizedPhone, &$newOnlineOrder): JsonResponse {
                 if (filled($data['clientRequestId'] ?? null)) {
                     $existing = CafeOrder::query()
                         ->where('shop_id', $shop->id)
@@ -272,6 +274,26 @@ class PosController extends Controller
                     default => 'Pickup online',
                 };
 
+                $deliveryAddress = ($fulfillmentType === 'delivery' && filled($data['deliveryAddress'] ?? null))
+                    ? trim((string) $data['deliveryAddress'])
+                    : null;
+                $latitude = ($fulfillmentType === 'delivery' && isset($data['latitude']))
+                    ? round((float) $data['latitude'], 7)
+                    : null;
+                $longitude = ($fulfillmentType === 'delivery' && isset($data['longitude']))
+                    ? round((float) $data['longitude'], 7)
+                    : null;
+                if ($fulfillmentType === 'delivery' && ($latitude === null || $longitude === null) && $deliveryAddress !== null) {
+                    if (preg_match('/(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})/', $deliveryAddress, $m)) {
+                        $candLat = (float) $m[1];
+                        $candLng = (float) $m[2];
+                        if ($candLat >= -90 && $candLat <= 90 && $candLng >= -180 && $candLng <= 180) {
+                            $latitude = round($candLat, 7);
+                            $longitude = round($candLng, 7);
+                        }
+                    }
+                }
+
                 $order = CafeOrder::query()->create([
                     'id' => (string) Str::orderedUuid(),
                     'shop_id' => $shop->id,
@@ -286,15 +308,9 @@ class PosController extends Controller
                     'fulfillment_type' => $fulfillmentType,
                     'table_code' => $tableCode,
                     'customer_notes' => filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
-                    'delivery_address' => ($fulfillmentType === 'delivery' && filled($data['deliveryAddress'] ?? null))
-                        ? trim((string) $data['deliveryAddress'])
-                        : null,
-                    'latitude' => ($fulfillmentType === 'delivery' && isset($data['latitude']))
-                        ? round((float) $data['latitude'], 7)
-                        : null,
-                    'longitude' => ($fulfillmentType === 'delivery' && isset($data['longitude']))
-                        ? round((float) $data['longitude'], 7)
-                        : null,
+                    'delivery_address' => $deliveryAddress,
+                    'latitude' => $latitude,
+                    'longitude' => $longitude,
                     'phone_verified_at' => $phoneVerifiedAt,
                     'status' => 'pending',
                     'subtotal' => $subtotal,
@@ -304,9 +320,24 @@ class PosController extends Controller
                 ]);
                 $order->items()->createMany($lineItems);
                 app(StockService::class)->deductForOrder($shop, $order, $lineItems, null);
+                $newOnlineOrder = $order->load('items');
 
-                return response()->json($this->publicOrderConfirmation($order->load('items'), $shop), 201);
+                return response()->json($this->publicOrderConfirmation($newOnlineOrder, $shop), 201);
             });
+
+            if ($newOnlineOrder instanceof CafeOrder) {
+                try {
+                    app(CustomerMenuBotService::class)->notifyShopNewOnlineOrder($shop, $newOnlineOrder);
+                } catch (\Throwable $e) {
+                    Log::warning('Failed to notify shop Telegram about new online order', [
+                        'shop_id' => $shop->id,
+                        'order_id' => $newOnlineOrder->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            return $response;
         });
     }
 
@@ -325,6 +356,7 @@ class PosController extends Controller
             'deliveryAddress' => $order->delivery_address,
             'latitude' => $order->latitude === null ? null : (float) $order->latitude,
             'longitude' => $order->longitude === null ? null : (float) $order->longitude,
+            'mapsUrl' => CustomerMenuBotService::resolveMapsUrl($order),
             'phoneVerified' => $order->phone_verified_at !== null,
             'tableCode' => $order->table_code,
             'status' => $order->status,
@@ -1652,6 +1684,7 @@ class PosController extends Controller
             'deliveryAddress' => $order->delivery_address,
             'latitude' => $order->latitude === null ? null : (float) $order->latitude,
             'longitude' => $order->longitude === null ? null : (float) $order->longitude,
+            'mapsUrl' => CustomerMenuBotService::resolveMapsUrl($order),
             'phoneVerifiedAt' => $order->phone_verified_at?->toISOString(),
             'khqrReference' => $order->khqr_reference,
             'paymentVerifiedAt' => $order->payment_verified_at?->toISOString(),
