@@ -844,9 +844,15 @@ class SuperAdminController extends Controller
     public function getSettings(): JsonResponse
     {
         $hasDbToken = filled(DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value'));
+        $branding = $this->brandingPayload();
 
         return response()->json([
-            'platformName' => DB::table('settings')->where('key', 'platformName')->value('value') ?? 'Goodday SaaS POS',
+            'platformName' => $branding['platformName'],
+            'appShortName' => $branding['shortName'],
+            'appLogoUrl' => $branding['appLogoUrl'],
+            'appThemeColor' => $branding['themeColor'],
+            'appBackgroundColor' => $branding['backgroundColor'],
+            'appLogoUpdatedAt' => $branding['updatedAt'],
             'supportContact' => DB::table('settings')->where('key', 'supportContact')->value('value') ?? '',
             'defaultTrialDays' => (int) (DB::table('settings')->where('key', 'defaultTrialDays')->value('value') ?? 30),
             'telegramConfigured' => $hasDbToken || filled(env('TELEGRAM_BOT_TOKEN')),
@@ -860,6 +866,10 @@ class SuperAdminController extends Controller
     {
         $data = $request->validate([
             'platformName' => ['nullable', 'string', 'max:120'],
+            'appShortName' => ['nullable', 'string', 'max:20'],
+            'appLogoUrl' => ['nullable', 'string', 'max:500'],
+            'appThemeColor' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'appBackgroundColor' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'supportContact' => ['nullable', 'string', 'max:180'],
             'defaultTrialDays' => ['nullable', 'integer', 'min:1', 'max:365'],
             'telegramBotToken' => ['nullable', 'string', 'max:255'],
@@ -868,34 +878,55 @@ class SuperAdminController extends Controller
             'telegramBotId' => ['nullable', 'string', 'max:64'],
         ]);
 
-        foreach (['platformName', 'supportContact', 'defaultTrialDays'] as $key) {
+        if (array_key_exists('appLogoUrl', $data)) {
+            $rawLogo = trim((string) ($data['appLogoUrl'] ?? ''));
+            if ($rawLogo !== '' && ! $this->isSafeLogoUrl($rawLogo)) {
+                return response()->json(['message' => 'App logo URL must start with http://, https://, or /storage/.'], 422);
+            }
+            $oldLogo = (string) (DB::table('settings')->where('key', 'platformAppLogoUrl')->value('value') ?? '');
+            $this->upsertSetting('platformAppLogoUrl', $rawLogo);
+            $this->upsertSetting('platformAppLogoUpdatedAt', (string) now()->timestamp);
+            if ($oldLogo !== '' && $oldLogo !== $rawLogo) {
+                $this->deleteStoredPlatformLogo($oldLogo);
+            }
+        }
+
+        if (array_key_exists('platformName', $data)) {
+            $this->upsertSetting('platformName', trim((string) ($data['platformName'] ?? '')));
+            $this->upsertSetting('platformAppLogoUpdatedAt', (string) now()->timestamp);
+        }
+        foreach (['supportContact', 'defaultTrialDays'] as $key) {
             if (array_key_exists($key, $data)) {
-                DB::table('settings')->updateOrInsert(
-                    ['key' => $key],
-                    ['value' => (string) ($data[$key] ?? ''), 'updated_at' => now(), 'created_at' => now()],
-                );
+                $this->upsertSetting($key, (string) ($data[$key] ?? ''));
+            }
+        }
+        if (array_key_exists('appShortName', $data)) {
+            $this->upsertSetting('platformAppShortName', trim((string) ($data['appShortName'] ?? '')));
+            $this->upsertSetting('platformAppLogoUpdatedAt', (string) now()->timestamp);
+        }
+        if (array_key_exists('appThemeColor', $data) && filled($data['appThemeColor'])) {
+            $this->upsertSetting('platformAppThemeColor', strtolower(trim((string) $data['appThemeColor'])));
+            $this->upsertSetting('platformAppLogoUpdatedAt', (string) now()->timestamp);
+        }
+        if (array_key_exists('appBackgroundColor', $data) && filled($data['appBackgroundColor'])) {
+            $this->upsertSetting('platformAppBackgroundColor', strtolower(trim((string) $data['appBackgroundColor'])));
+            $this->upsertSetting('platformAppLogoUpdatedAt', (string) now()->timestamp);
+            $currentLogo = (string) (DB::table('settings')->where('key', 'platformAppLogoUrl')->value('value') ?? '');
+            if (str_starts_with($currentLogo, '/storage/platform/')) {
+                $this->generatePlatformIconSet(ltrim(substr($currentLogo, strlen('/storage/')), '/'));
             }
         }
 
         if ((bool) ($data['clearTelegramBotToken'] ?? false)) {
             DB::table('settings')->where('key', 'platform_telegram_bot_token')->delete();
         } elseif (filled($data['telegramBotToken'] ?? null)) {
-            DB::table('settings')->updateOrInsert(
-                ['key' => 'platform_telegram_bot_token'],
-                ['value' => Crypt::encryptString(trim((string) $data['telegramBotToken'])), 'updated_at' => now(), 'created_at' => now()],
-            );
+            $this->upsertSetting('platform_telegram_bot_token', Crypt::encryptString(trim((string) $data['telegramBotToken'])));
         }
         if (array_key_exists('telegramBotUsername', $data)) {
-            DB::table('settings')->updateOrInsert(
-                ['key' => 'platform_telegram_bot_username'],
-                ['value' => ltrim(trim((string) ($data['telegramBotUsername'] ?? '')), '@'), 'updated_at' => now(), 'created_at' => now()],
-            );
+            $this->upsertSetting('platform_telegram_bot_username', ltrim(trim((string) ($data['telegramBotUsername'] ?? '')), '@'));
         }
         if (array_key_exists('telegramBotId', $data)) {
-            DB::table('settings')->updateOrInsert(
-                ['key' => 'platform_telegram_bot_id'],
-                ['value' => trim((string) ($data['telegramBotId'] ?? '')), 'updated_at' => now(), 'created_at' => now()],
-            );
+            $this->upsertSetting('platform_telegram_bot_id', trim((string) ($data['telegramBotId'] ?? '')));
         }
 
         ActivityLogger::record('super_admin_updated_settings', $request->user(), 'platform', null, [
@@ -903,5 +934,355 @@ class SuperAdminController extends Controller
         ], $request);
 
         return $this->getSettings();
+    }
+
+    public function uploadAppLogo(Request $request): JsonResponse
+    {
+        $request->validate([
+            'logo' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:4096'],
+        ]);
+
+        $oldUrl = (string) (DB::table('settings')->where('key', 'platformAppLogoUrl')->value('value') ?? '');
+        $path = $request->file('logo')->store('platform', 'public');
+        if (! $path) {
+            return response()->json(['message' => 'Unable to save the home screen logo.'], 500);
+        }
+
+        $logoUrl = '/storage/'.ltrim($path, '/');
+        $version = (string) now()->timestamp;
+        $this->upsertSetting('platformAppLogoUrl', $logoUrl);
+        $this->upsertSetting('platformAppLogoUpdatedAt', $version);
+        $this->generatePlatformIconSet($path);
+
+        if ($oldUrl !== '' && $oldUrl !== $logoUrl) {
+            $this->deleteStoredPlatformLogo($oldUrl);
+        }
+
+        ActivityLogger::record('super_admin_uploaded_app_logo', $request->user(), 'platform', null, [], $request);
+
+        return response()->json([
+            'appLogoUrl' => $logoUrl,
+            'appLogoUpdatedAt' => $version,
+            'branding' => $this->brandingPayload(),
+        ]);
+    }
+
+    public function deleteAppLogo(Request $request): JsonResponse
+    {
+        $oldUrl = (string) (DB::table('settings')->where('key', 'platformAppLogoUrl')->value('value') ?? '');
+        $version = (string) now()->timestamp;
+        $this->upsertSetting('platformAppLogoUrl', '');
+        $this->upsertSetting('platformAppLogoUpdatedAt', $version);
+
+        if ($oldUrl !== '') {
+            $this->deleteStoredPlatformLogo($oldUrl);
+        }
+        $this->deleteGeneratedPlatformIcons();
+
+        ActivityLogger::record('super_admin_deleted_app_logo', $request->user(), 'platform', null, [], $request);
+
+        return response()->json([
+            'appLogoUrl' => '',
+            'appLogoUpdatedAt' => $version,
+            'branding' => $this->brandingPayload(),
+        ]);
+    }
+
+    public function publicBranding(): JsonResponse
+    {
+        return response()
+            ->json($this->brandingPayload())
+            ->header('Cache-Control', 'no-cache, max-age=0, must-revalidate');
+    }
+
+    public function manifest()
+    {
+        $branding = $this->brandingPayload();
+        $version = rawurlencode($branding['updatedAt'] ?: '1');
+        $hasLogo = $branding['appLogoUrl'] !== '';
+        $isLocalLogo = $hasLogo && str_starts_with($branding['appLogoUrl'], '/storage/');
+
+        if ($isLocalLogo) {
+            $icons = [
+                [
+                    'src' => "/api/app-icon/192.png?v={$version}",
+                    'sizes' => '192x192',
+                    'type' => 'image/png',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => "/api/app-icon/512.png?v={$version}",
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => "/api/app-icon/maskable-512.png?v={$version}",
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'maskable',
+                ],
+            ];
+        } elseif ($hasLogo) {
+            $iconType = $this->guessImageMime($branding['appLogoUrl']);
+            $icons = [
+                [
+                    'src' => $branding['appLogoUrl'],
+                    'sizes' => '192x192',
+                    'type' => $iconType,
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => $branding['appLogoUrl'],
+                    'sizes' => '512x512',
+                    'type' => $iconType,
+                    'purpose' => 'any',
+                ],
+            ];
+        } else {
+            $icons = [
+                [
+                    'src' => '/pwa-192x192.png',
+                    'sizes' => '192x192',
+                    'type' => 'image/png',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => '/pwa-512x512.png',
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => '/pwa-maskable-512x512.png',
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'maskable',
+                ],
+            ];
+        }
+
+        $manifest = [
+            'id' => '/',
+            'name' => $branding['platformName'],
+            'short_name' => $branding['shortName'],
+            'description' => 'Multi-tenant cafe & restaurant POS system for orders, menus, stock alerts, and reports.',
+            'start_url' => '/',
+            'scope' => '/',
+            'display' => 'standalone',
+            'orientation' => 'any',
+            'theme_color' => $branding['themeColor'],
+            'background_color' => $branding['backgroundColor'],
+            'icons' => $icons,
+        ];
+
+        return response()
+            ->json($manifest, 200, ['Content-Type' => 'application/manifest+json; charset=utf-8'])
+            ->header('Cache-Control', 'no-cache, max-age=0, must-revalidate');
+    }
+
+    public function appIcon(string $variant)
+    {
+        $allowed = [
+            'favicon.png' => 'platform/icons/favicon-32x32.png',
+            '180.png' => 'platform/icons/apple-touch-icon.png',
+            '192.png' => 'platform/icons/pwa-192x192.png',
+            '512.png' => 'platform/icons/pwa-512x512.png',
+            'maskable-512.png' => 'platform/icons/pwa-maskable-512x512.png',
+        ];
+        if (! isset($allowed[$variant])) {
+            abort(404);
+        }
+
+        $disk = Storage::disk('public');
+        $generatedPath = $allowed[$variant];
+        if ($disk->exists($generatedPath)) {
+            return response($disk->get($generatedPath), 200, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=300',
+            ]);
+        }
+
+        $logoUrl = (string) (DB::table('settings')->where('key', 'platformAppLogoUrl')->value('value') ?? '');
+        if ($logoUrl !== '' && str_starts_with($logoUrl, '/storage/platform/')) {
+            $rel = ltrim(substr($logoUrl, strlen('/storage/')), '/');
+            if ($disk->exists($rel)) {
+                $mime = $disk->mimeType($rel) ?: 'image/png';
+
+                return response($disk->get($rel), 200, [
+                    'Content-Type' => $mime,
+                    'Cache-Control' => 'public, max-age=300',
+                ]);
+            }
+        } elseif ($logoUrl !== '' && $this->isSafeLogoUrl($logoUrl)) {
+            return redirect()->away($logoUrl, 302);
+        }
+
+        $staticFallbacks = [
+            'favicon.png' => '/favicon-32x32.png',
+            '180.png' => '/apple-touch-icon.png',
+            '192.png' => '/pwa-192x192.png',
+            '512.png' => '/pwa-512x512.png',
+            'maskable-512.png' => '/pwa-maskable-512x512.png',
+        ];
+
+        return redirect($staticFallbacks[$variant], 302);
+    }
+
+    private function brandingPayload(): array
+    {
+        $platformName = trim((string) (DB::table('settings')->where('key', 'platformName')->value('value') ?? ''));
+        if ($platformName === '') {
+            $platformName = 'Goodday SaaS POS';
+        }
+        $shortName = trim((string) (DB::table('settings')->where('key', 'platformAppShortName')->value('value') ?? ''));
+        if ($shortName === '') {
+            $shortName = mb_substr($platformName, 0, 12);
+        }
+        $rawLogo = trim((string) (DB::table('settings')->where('key', 'platformAppLogoUrl')->value('value') ?? ''));
+        $appLogoUrl = ($rawLogo !== '' && $this->isSafeLogoUrl($rawLogo)) ? $rawLogo : '';
+        $themeColor = trim((string) (DB::table('settings')->where('key', 'platformAppThemeColor')->value('value') ?? ''));
+        if (! preg_match('/^#[0-9a-fA-F]{6}$/', $themeColor)) {
+            $themeColor = '#009944';
+        }
+        $bgColor = trim((string) (DB::table('settings')->where('key', 'platformAppBackgroundColor')->value('value') ?? ''));
+        if (! preg_match('/^#[0-9a-fA-F]{6}$/', $bgColor)) {
+            $bgColor = '#08120c';
+        }
+        $updatedAt = (string) (DB::table('settings')->where('key', 'platformAppLogoUpdatedAt')->value('value') ?? '');
+
+        return [
+            'platformName' => $platformName,
+            'shortName' => $shortName,
+            'appLogoUrl' => $appLogoUrl,
+            'themeColor' => strtolower($themeColor),
+            'backgroundColor' => strtolower($bgColor),
+            'updatedAt' => $updatedAt,
+            'iconsReady' => $appLogoUrl !== '' && str_starts_with($appLogoUrl, '/storage/platform/'),
+        ];
+    }
+
+    private function upsertSetting(string $key, string $value): void
+    {
+        DB::table('settings')->updateOrInsert(
+            ['key' => $key],
+            ['value' => $value, 'updated_at' => now(), 'created_at' => now()],
+        );
+    }
+
+    private function isSafeLogoUrl(string $url): bool
+    {
+        if (str_starts_with($url, '/storage/') && ! str_contains($url, '..')) {
+            return true;
+        }
+
+        return (bool) (preg_match('#^https?://#i', $url) && filter_var($url, FILTER_VALIDATE_URL));
+    }
+
+    private function guessImageMime(string $url): string
+    {
+        $path = strtolower((string) parse_url($url, PHP_URL_PATH));
+        if (str_ends_with($path, '.jpg') || str_ends_with($path, '.jpeg')) {
+            return 'image/jpeg';
+        }
+        if (str_ends_with($path, '.webp')) {
+            return 'image/webp';
+        }
+
+        return 'image/png';
+    }
+
+    private function deleteStoredPlatformLogo(string $logoUrl): void
+    {
+        if (! str_starts_with($logoUrl, '/storage/platform/')) {
+            return;
+        }
+        $rel = ltrim(substr($logoUrl, strlen('/storage/')), '/');
+        if ($rel !== '' && ! str_contains($rel, '..')) {
+            Storage::disk('public')->delete($rel);
+        }
+    }
+
+    private function deleteGeneratedPlatformIcons(): void
+    {
+        $disk = Storage::disk('public');
+        foreach (['favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'] as $file) {
+            $disk->delete("platform/icons/{$file}");
+        }
+    }
+
+    private function generatePlatformIconSet(string $relativePath): void
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagecreatefromstring')) {
+            return;
+        }
+
+        $disk = Storage::disk('public');
+        if (! $disk->exists($relativePath)) {
+            return;
+        }
+        $bytes = $disk->get($relativePath);
+        $source = @imagecreatefromstring($bytes);
+        if (! $source) {
+            return;
+        }
+
+        $srcW = imagesx($source);
+        $srcH = imagesy($source);
+        if ($srcW <= 0 || $srcH <= 0) {
+            imagedestroy($source);
+
+            return;
+        }
+
+        $bgHex = trim((string) (DB::table('settings')->where('key', 'platformAppBackgroundColor')->value('value') ?? '#08120c'));
+        if (! preg_match('/^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/', $bgHex, $m)) {
+            $m = [null, '08', '12', '0c'];
+        }
+        $bgR = hexdec($m[1]);
+        $bgG = hexdec($m[2]);
+        $bgB = hexdec($m[3]);
+
+        $specs = [
+            'platform/icons/favicon-32x32.png' => [32, 0.0, false],
+            'platform/icons/apple-touch-icon.png' => [180, 0.06, true],
+            'platform/icons/pwa-192x192.png' => [192, 0.0, false],
+            'platform/icons/pwa-512x512.png' => [512, 0.0, false],
+            'platform/icons/pwa-maskable-512x512.png' => [512, 0.14, true],
+        ];
+
+        foreach ($specs as $outPath => [$size, $padRatio, $opaqueBg]) {
+            $canvas = imagecreatetruecolor($size, $size);
+            imagealphablending($canvas, true);
+            imagesavealpha($canvas, ! $opaqueBg);
+
+            if ($opaqueBg) {
+                $bg = imagecolorallocate($canvas, $bgR, $bgG, $bgB);
+                imagefilledrectangle($canvas, 0, 0, $size, $size, $bg);
+            } else {
+                $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+                imagefill($canvas, 0, 0, $transparent);
+            }
+
+            $inner = (int) round($size * (1 - $padRatio * 2));
+            $scale = min($inner / $srcW, $inner / $srcH);
+            $drawW = max(1, (int) round($srcW * $scale));
+            $drawH = max(1, (int) round($srcH * $scale));
+            $dstX = (int) round(($size - $drawW) / 2);
+            $dstY = (int) round(($size - $drawH) / 2);
+
+            imagecopyresampled($canvas, $source, $dstX, $dstY, 0, 0, $drawW, $drawH, $srcW, $srcH);
+
+            ob_start();
+            imagepng($canvas, null, 6);
+            $png = ob_get_clean();
+            imagedestroy($canvas);
+
+            if (is_string($png) && $png !== '') {
+                $disk->put($outPath, $png);
+            }
+        }
+
+        imagedestroy($source);
     }
 }

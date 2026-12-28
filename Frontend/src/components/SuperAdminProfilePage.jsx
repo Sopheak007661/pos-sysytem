@@ -1,22 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Save, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { Bot, Monitor, Save, ShieldCheck, Smartphone, Trash2, Upload } from 'lucide-react';
 import { api } from '../services/api';
 import UserAvatar from './UserAvatar';
-
-function isValidImageInput(value) {
-    const trimmed = String(value || '').trim();
-    if (!trimmed) return true;
-    if (trimmed.startsWith('/storage/')) return true;
-    try {
-        const parsed = new URL(trimmed);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-    } catch {
-        return false;
-    }
-}
+import {
+    isValidBrandingImageUrl as isValidImageInput,
+    normalizeAppBranding,
+    resolveHomeScreenIconSrc
+} from '../utils/appBranding';
 
 export default function SuperAdminProfilePage({ app }) {
-    const { currentUser, profileSaved, notify, tUI } = app;
+    const { currentUser, profileSaved, notify, tUI, appBranding, onAppBrandingChange } = app;
     const [profile, setProfile] = useState({
         name: currentUser?.name || '',
         email: currentUser?.email || '',
@@ -26,7 +19,12 @@ export default function SuperAdminProfilePage({ app }) {
         password_confirmation: ''
     });
     const [platformSettings, setPlatformSettings] = useState({
-        platformName: 'Goodday SaaS POS',
+        platformName: appBranding?.platformName || 'Goodday SaaS POS',
+        appShortName: appBranding?.shortName || 'Goodday POS',
+        appLogoUrl: appBranding?.appLogoUrl || '',
+        appThemeColor: appBranding?.themeColor || '#009944',
+        appBackgroundColor: appBranding?.backgroundColor || '#08120c',
+        appLogoUpdatedAt: appBranding?.updatedAt || '',
         supportContact: '',
         defaultTrialDays: 30,
         telegramConfigured: false,
@@ -38,13 +36,18 @@ export default function SuperAdminProfilePage({ app }) {
     });
     const [savingProfile, setSavingProfile] = useState(false);
     const [savingPhoto, setSavingPhoto] = useState(false);
+    const [savingAppLogo, setSavingAppLogo] = useState(false);
     const [savingSettings, setSavingSettings] = useState(false);
     const [photoPreview, setPhotoPreview] = useState('');
+    const [appLogoPreview, setAppLogoPreview] = useState('');
     const previewRef = useRef('');
+    const appLogoPreviewRef = useRef('');
     const fileInputRef = useRef(null);
+    const appLogoInputRef = useRef(null);
 
     useEffect(() => () => {
         if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+        if (appLogoPreviewRef.current) URL.revokeObjectURL(appLogoPreviewRef.current);
     }, []);
 
     useEffect(() => {
@@ -71,6 +74,68 @@ export default function SuperAdminProfilePage({ app }) {
         if (previewRef.current) URL.revokeObjectURL(previewRef.current);
         previewRef.current = file ? URL.createObjectURL(file) : '';
         setPhotoPreview(previewRef.current);
+    }
+
+    function setLocalAppLogoPreview(file) {
+        if (appLogoPreviewRef.current) URL.revokeObjectURL(appLogoPreviewRef.current);
+        appLogoPreviewRef.current = file ? URL.createObjectURL(file) : '';
+        setAppLogoPreview(appLogoPreviewRef.current);
+    }
+
+    async function handleUploadAppLogo(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setLocalAppLogoPreview(file);
+        const formData = new FormData();
+        formData.append('logo', file);
+        setSavingAppLogo(true);
+        try {
+            const res = await api.postForm('/super-admin/app-logo', formData);
+            const nextBranding = normalizeAppBranding(res?.branding || {
+                ...platformSettings,
+                appLogoUrl: res?.appLogoUrl || '',
+                updatedAt: res?.appLogoUpdatedAt || ''
+            });
+            setPlatformSettings(prev => ({
+                ...prev,
+                appLogoUrl: nextBranding.appLogoUrl,
+                appLogoUpdatedAt: nextBranding.updatedAt
+            }));
+            if (onAppBrandingChange) onAppBrandingChange(nextBranding);
+            setLocalAppLogoPreview(null);
+            notify(tUI('Home screen logo updated.'));
+        } catch (error) {
+            setLocalAppLogoPreview(null);
+            notify(error.message || tUI('Could not upload home screen logo.'));
+        } finally {
+            setSavingAppLogo(false);
+            if (appLogoInputRef.current) appLogoInputRef.current.value = '';
+        }
+    }
+
+    async function handleRemoveAppLogo() {
+        setSavingAppLogo(true);
+        try {
+            const res = await api.delete('/super-admin/app-logo');
+            const nextBranding = normalizeAppBranding(res?.branding || {
+                ...platformSettings,
+                appLogoUrl: '',
+                updatedAt: res?.appLogoUpdatedAt || '',
+                iconsReady: false
+            });
+            setPlatformSettings(prev => ({
+                ...prev,
+                appLogoUrl: '',
+                appLogoUpdatedAt: nextBranding.updatedAt
+            }));
+            if (onAppBrandingChange) onAppBrandingChange(nextBranding);
+            setLocalAppLogoPreview(null);
+            notify(tUI('Home screen logo reset to default.'));
+        } catch (error) {
+            notify(error.message || tUI('Could not remove home screen logo.'));
+        } finally {
+            setSavingAppLogo(false);
+        }
     }
 
     async function handleUploadPhoto(event) {
@@ -147,10 +212,23 @@ export default function SuperAdminProfilePage({ app }) {
 
     async function savePlatform(event) {
         event.preventDefault();
+        const trimmedAppLogo = String(platformSettings.appLogoUrl || '').trim();
+        if (!isValidImageInput(trimmedAppLogo)) {
+            notify(tUI('Please enter a valid http(s):// or /storage/ image URL.'));
+            return;
+        }
         setSavingSettings(true);
         try {
             const payload = {
                 platformName: platformSettings.platformName,
+                appShortName: String(platformSettings.appShortName || '').trim(),
+                appLogoUrl: trimmedAppLogo,
+                appThemeColor: /^#[0-9a-fA-F]{6}$/.test(String(platformSettings.appThemeColor || ''))
+                    ? String(platformSettings.appThemeColor).toLowerCase()
+                    : '#009944',
+                appBackgroundColor: /^#[0-9a-fA-F]{6}$/.test(String(platformSettings.appBackgroundColor || ''))
+                    ? String(platformSettings.appBackgroundColor).toLowerCase()
+                    : '#08120c',
                 supportContact: platformSettings.supportContact,
                 defaultTrialDays: Number(platformSettings.defaultTrialDays || 30),
                 telegramBotUsername: String(platformSettings.telegramBotUsername || '').trim().replace(/^@/, ''),
@@ -168,6 +246,16 @@ export default function SuperAdminProfilePage({ app }) {
                 telegramBotToken: '',
                 clearTelegramBotToken: false
             }));
+            if (onAppBrandingChange) {
+                onAppBrandingChange(normalizeAppBranding({
+                    platformName: updated?.platformName || payload.platformName,
+                    shortName: updated?.appShortName || payload.appShortName,
+                    appLogoUrl: updated?.appLogoUrl ?? payload.appLogoUrl,
+                    themeColor: updated?.appThemeColor || payload.appThemeColor,
+                    backgroundColor: updated?.appBackgroundColor || payload.appBackgroundColor,
+                    updatedAt: updated?.appLogoUpdatedAt || String(Date.now())
+                }));
+            }
             notify(tUI('Platform settings saved.'));
         } catch (error) {
             notify(error.message || 'Could not save platform settings.');
@@ -177,6 +265,16 @@ export default function SuperAdminProfilePage({ app }) {
     }
 
     const effectiveProfileUrl = photoPreview || (isValidImageInput(profile.profileImageUrl) ? profile.profileImageUrl.trim() : currentUser?.profileImage);
+    const previewBranding = normalizeAppBranding({
+        platformName: platformSettings.platformName,
+        shortName: platformSettings.appShortName,
+        appLogoUrl: isValidImageInput(platformSettings.appLogoUrl) ? platformSettings.appLogoUrl : '',
+        themeColor: platformSettings.appThemeColor,
+        backgroundColor: platformSettings.appBackgroundColor,
+        updatedAt: platformSettings.appLogoUpdatedAt
+    });
+    const effectiveAppLogoUrl = appLogoPreview || resolveHomeScreenIconSrc(previewBranding, '180.png');
+    const previewShortName = previewBranding.shortName || 'Goodday POS';
 
     return (
         <section className="saas-profile-page">
@@ -270,6 +368,142 @@ export default function SuperAdminProfilePage({ app }) {
                         {tUI('Default Trial Days')}
                         <input className="text-field" type="number" min={1} max={365} value={platformSettings.defaultTrialDays} onChange={e => setPlatformSettings({ ...platformSettings, defaultTrialDays: e.target.value })} />
                     </label>
+
+                    <div className="saas-pro-section app-branding-section">
+                        <div className="saas-card-head">
+                            <Smartphone size={17} />
+                            <strong>{tUI('Home Screen & App Logo')}</strong>
+                        </div>
+                        <p className="muted-copy">
+                            {tUI('Shown when users add this app to their home screen on iPhone, Android, or Desktop.')}
+                        </p>
+
+                        <div className="saas-logo-upload-row app-branding-upload-row">
+                            <div
+                                className="app-branding-preview-main"
+                                style={{ backgroundColor: previewBranding.backgroundColor }}
+                            >
+                                <img src={effectiveAppLogoUrl} alt={previewShortName} />
+                            </div>
+                            <div className="saas-media-meta">
+                                <strong>{tUI('App Icon (PNG, JPG, WebP)')}</strong>
+                                <p className="profile-photo-hint">
+                                    {tUI('Use a square image (512×512 recommended, max 4 MB). Automatically sized for iPhone, Android, and Desktop.')}
+                                </p>
+                                <div className="profile-photo-controls">
+                                    <label className="button button-outline button-small">
+                                        <Upload size={14} /> {tUI(savingAppLogo ? 'Saving...' : 'Upload Logo')}
+                                        <input
+                                            ref={appLogoInputRef}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            onChange={handleUploadAppLogo}
+                                            disabled={savingAppLogo}
+                                            hidden
+                                        />
+                                    </label>
+                                    {platformSettings.appLogoUrl && (
+                                        <button
+                                            type="button"
+                                            className="button button-outline button-small"
+                                            onClick={handleRemoveAppLogo}
+                                            disabled={savingAppLogo}
+                                        >
+                                            <Trash2 size={14} /> {tUI('Reset Default')}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        <label className="field-label">
+                            {tUI('Home Screen Logo URL (optional)')}
+                            <input
+                                className="text-field"
+                                type="text"
+                                value={platformSettings.appLogoUrl || ''}
+                                onChange={e => setPlatformSettings({ ...platformSettings, appLogoUrl: e.target.value })}
+                                placeholder="https://... or /storage/..."
+                            />
+                        </label>
+
+                        <label className="field-label">
+                            {tUI('Home Screen Short Name (max 12 chars)')}
+                            <input
+                                className="text-field"
+                                maxLength={20}
+                                value={platformSettings.appShortName || ''}
+                                onChange={e => setPlatformSettings({ ...platformSettings, appShortName: e.target.value })}
+                                placeholder="Goodday POS"
+                            />
+                            <small>{tUI('Short labels prevent "..." truncation under the icon on iPhone and Android.')}</small>
+                        </label>
+
+                        <div className="form-grid">
+                            <label className="field-label">
+                                {tUI('Theme Color')}
+                                <div className="color-field-row">
+                                    <input
+                                        type="color"
+                                        className="color-swatch-input"
+                                        value={previewBranding.themeColor}
+                                        onChange={e => setPlatformSettings({ ...platformSettings, appThemeColor: e.target.value })}
+                                        aria-label={tUI('Theme Color')}
+                                    />
+                                    <input
+                                        className="text-field"
+                                        value={platformSettings.appThemeColor || ''}
+                                        onChange={e => setPlatformSettings({ ...platformSettings, appThemeColor: e.target.value })}
+                                        placeholder="#009944"
+                                        maxLength={7}
+                                    />
+                                </div>
+                            </label>
+                            <label className="field-label">
+                                {tUI('Icon Background Color')}
+                                <div className="color-field-row">
+                                    <input
+                                        type="color"
+                                        className="color-swatch-input"
+                                        value={previewBranding.backgroundColor}
+                                        onChange={e => setPlatformSettings({ ...platformSettings, appBackgroundColor: e.target.value })}
+                                        aria-label={tUI('Icon Background Color')}
+                                    />
+                                    <input
+                                        className="text-field"
+                                        value={platformSettings.appBackgroundColor || ''}
+                                        onChange={e => setPlatformSettings({ ...platformSettings, appBackgroundColor: e.target.value })}
+                                        placeholder="#08120c"
+                                        maxLength={7}
+                                    />
+                                </div>
+                            </label>
+                        </div>
+
+                        <div className="app-icon-device-previews" aria-label={tUI('Home screen icon previews')}>
+                            <div className="app-icon-preview-item">
+                                <div className="app-icon-shape is-ios" style={{ backgroundColor: previewBranding.backgroundColor }}>
+                                    <img src={effectiveAppLogoUrl} alt="" />
+                                </div>
+                                <span className="app-icon-preview-label">{previewShortName}</span>
+                                <small>{tUI('iPhone')}</small>
+                            </div>
+                            <div className="app-icon-preview-item">
+                                <div className="app-icon-shape is-android" style={{ backgroundColor: previewBranding.backgroundColor }}>
+                                    <img src={effectiveAppLogoUrl} alt="" />
+                                </div>
+                                <span className="app-icon-preview-label">{previewShortName}</span>
+                                <small>{tUI('Android')}</small>
+                            </div>
+                            <div className="app-icon-preview-item">
+                                <div className="app-icon-shape is-desktop" style={{ backgroundColor: previewBranding.backgroundColor }}>
+                                    <img src={effectiveAppLogoUrl} alt="" />
+                                </div>
+                                <span className="app-icon-preview-label"><Monitor size={11} aria-hidden="true" /> {tUI('Desktop')}</span>
+                                <small>{tUI('Tab / Dock')}</small>
+                            </div>
+                        </div>
+                    </div>
 
                     <div className="saas-pro-section">
                         <div className="saas-card-head">

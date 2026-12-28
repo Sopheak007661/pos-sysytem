@@ -1,9 +1,10 @@
 import React from 'react';
 import { ArrowRight, BookOpen, Lock } from 'lucide-react';
 import { Logo, LanguageSwitch, ThemeSwitch } from './common';
+import PWAInstallButton from './PWAInstallButton';
 
 export default function AuthPage({ app }) {
-    const { language, changeLanguage, theme, changeTheme, tUI, auth, setAuth, login, loginPending, authMessage, setAuthMessage, publicOrderMode, windowPath } = app;
+    const { language, changeLanguage, theme, changeTheme, tUI, auth, setAuth, login, loginPending, authMessage, setAuthMessage, publicOrderMode, windowPath, appBranding } = app;
     return <main className="auth-shell">
         <section className="auth-story"><Logo light /><div className="auth-story-copy"><h1>{tUI('Make room')}<br />{tUI('for a good day.')}</h1></div><div className="auth-orb auth-orb-one" /><div className="auth-orb auth-orb-two" /></section>
         <section className="auth-panel"><div className="auth-form-wrap"><div className="auth-language-switch"><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /></div><h2>{tUI('Sign in')}</h2>
@@ -15,6 +16,7 @@ export default function AuthPage({ app }) {
             </form>
             {authMessage && <p className="form-message" role="alert">{tUI(authMessage)}</p>}
             <a className="button button-utility button-wide auth-digital-menu-link" href={`${windowPath || '/'}?menu=digital`}><BookOpen size={17} strokeWidth={1.85} aria-hidden="true" /><span>{tUI('Digital Menu')}</span></a>
+            <PWAInstallButton tUI={tUI} appBranding={appBranding} variant="auth" />
         </div>
         </section>
     </main>;

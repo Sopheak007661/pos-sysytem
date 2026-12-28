@@ -46,6 +46,12 @@ Route::get('/health', function () {
     }
 });
 
+// Public App Branding & PWA Manifest (dynamic logo & name set by Super Admin)
+Route::get('/app-branding', [SuperAdminController::class, 'publicBranding']);
+Route::get('/manifest.webmanifest', [SuperAdminController::class, 'manifest']);
+Route::get('/app-icon/{variant}', [SuperAdminController::class, 'appIcon'])
+    ->where('variant', 'favicon\.png|180\.png|192\.png|512\.png|maskable-512\.png');
+
 // Public Digital Menu (legacy single-shop + multi-tenant slug routes)
 Route::get('/menu', [PosController::class, 'menu']);
 Route::get('/m/{slug}', [PosController::class, 'publicMenuBySlug'])->middleware('throttle:120,1');
@@ -83,6 +89,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
         Route::get('/settings', [SuperAdminController::class, 'getSettings']);
         Route::put('/settings', [SuperAdminController::class, 'saveSettings']);
+        Route::post('/app-logo', [SuperAdminController::class, 'uploadAppLogo']);
+        Route::delete('/app-logo', [SuperAdminController::class, 'deleteAppLogo']);
     });
 
     // Admin Shop Settings & System Health (admin or super_admin)

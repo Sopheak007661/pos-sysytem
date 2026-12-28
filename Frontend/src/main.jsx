@@ -35,6 +35,8 @@ import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/
 import Modals from './components/Modals';
 import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRequiredHandler } from './services/api';
 import { cafeDate } from './utils/cafeDate';
+import PWAInstallButton from './components/PWAInstallButton';
+import { applyAppBrandingToDocument, fetchAppBranding, normalizeAppBranding, readCachedAppBranding, writeCachedAppBranding } from './utils/appBranding';
 
 function parseTenantMenuRoute() {
     const params = new URLSearchParams(window.location.search);
@@ -1284,6 +1286,30 @@ Object.assign(km, {
     'Save Platform Settings': 'រក្សាទុកការកំណត់វេទិកា',
     'Super Admin profile updated.': 'បានធ្វើបច្ចុប្បន្នភាពគណនីអ្នកគ្រប់គ្រងកំពូល។',
     'Platform settings saved.': 'បានរក្សាទុកការកំណត់វេទិកា។',
+    'Home Screen & App Logo': 'ឡូហ្គោកម្មវិធី និងអេក្រង់ដើម',
+    'Shown when users add this app to their home screen on iPhone, Android, or Desktop.': 'បង្ហាញនៅពេលអ្នកប្រើបន្ថែមកម្មវិធីនេះទៅអេក្រង់ដើមលើ iPhone, Android ឬកុំព្យូទ័រ។',
+    'App Icon (PNG, JPG, WebP)': 'រូបសញ្ញាកម្មវិធី (PNG, JPG, WebP)',
+    'Use a square image (512×512 recommended, max 4 MB). Automatically sized for iPhone, Android, and Desktop.': 'សូមប្រើរូបភាពការេ (ណែនាំ 512×512, អតិបរមា 4 MB)។ កែទំហំដោយស្វ័យប្រវត្តិសម្រាប់ iPhone, Android និងកុំព្យូទ័រ។',
+    'Reset Default': 'កំណត់លំនាំដើម',
+    'Home Screen Logo URL (optional)': 'តំណភ្ជាប់ឡូហ្គោអេក្រង់ដើម URL (មិនបាច់ក៏បាន)',
+    'Home Screen Short Name (max 12 chars)': 'ឈ្មោះខ្លីលើអេក្រង់ដើម (អតិបរមា 12 តួអក្សរ)',
+    'Short labels prevent "..." truncation under the icon on iPhone and Android.': 'ឈ្មោះខ្លីជួយកុំឱ្យកាត់ជា "..." នៅក្រោមរូបតំណាងលើ iPhone និង Android។',
+    'Theme Color': 'ពណ៌ស្បែក (Theme)',
+    'Icon Background Color': 'ពណ៌ផ្ទៃខាងក្រោយរូបតំណាង',
+    'Home screen icon previews': 'មើលរូបតំណាងអេក្រង់ដើមជាមុន',
+    'iPhone': 'iPhone',
+    'Android': 'Android',
+    'Desktop': 'កុំព្យូទ័រ',
+    'Tab / Dock': 'Tab / Dock',
+    'Home screen logo updated.': 'បានធ្វើបច្ចុប្បន្នភាពឡូហ្គោអេក្រង់ដើមរួចរាល់។',
+    'Home screen logo reset to default.': 'បានកំណត់ឡូហ្គោអេក្រង់ដើមទៅលំនាំដើមវិញ។',
+    'Could not upload home screen logo.': 'មិនអាចបង្ហោះឡូហ្គោអេក្រង់ដើមបានទេ។',
+    'Could not remove home screen logo.': 'មិនអាចលុបឡូហ្គោអេក្រង់ដើមបានទេ។',
+    'Install App': 'ដំឡើងកម្មវិធី',
+    'Add to Home Screen': 'បន្ថែមទៅអេក្រង់ដើម',
+    'IPHONE & IPAD': 'IPHONE & IPAD',
+    'Tap the Share button in Safari.': 'ចុចប៊ូតុង Share ក្នុង Safari។',
+    'Scroll down and tap Add to Home Screen.': 'អូសចុះក្រោម ហើយចុច Add to Home Screen។',
     'SHOP ADMIN': 'អ្នកគ្រប់គ្រងហាង',
     'Profile & Shop Branding': 'គណនី និងអត្តសញ្ញាណហាង',
     'Manage your admin credentials, shop identity, tax/exchange rate, and daily reports.': 'គ្រប់គ្រងគណនី ឈ្មោះ/ឡូហ្គោហាង អត្រាពន្ធ/ប្តូរប្រាក់ និងរបាយការណ៍ប្រចាំថ្ងៃ។',
@@ -1541,6 +1567,26 @@ function App() {
     const [permissions, setPermissions] = useState([]);
     const [shopBlockedError, setShopBlockedError] = useState(null);
     const [upgradePrompt, setUpgradePrompt] = useState(null);
+    const [appBranding, setAppBranding] = useState(() => readCachedAppBranding());
+    const handleAppBrandingChange = next => {
+        const normalized = normalizeAppBranding(next);
+        setAppBranding(normalized);
+        writeCachedAppBranding(normalized);
+        applyAppBrandingToDocument(normalized);
+    };
+    useEffect(() => {
+        applyAppBrandingToDocument(appBranding);
+        let active = true;
+        fetchAppBranding().then(remote => {
+            if (active && remote) setAppBranding(remote);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, []);
+    useEffect(() => {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }
+    }, []);
     const [view, setView] = useState(() => viewFromPathname(window.location.pathname) || (currentUser?.role === 'super_admin' ? 'super-admin' : currentUser?.role === 'admin' ? 'dashboard' : 'pos'));
     const [expandedAdminGroup, setExpandedAdminGroup] = useState('sales');
     const [publicOrderMode] = useState(() => new URLSearchParams(window.location.search).get('order') === 'online');
@@ -2625,7 +2671,8 @@ function App() {
         userDraft, setUserDraft, saveUser, receipt,
         loyaltyCard, attachLoyaltyCard, lookupLoyaltyCard, clearLoyaltyCard,
         loyaltyRewardId, setLoyaltyRewardId, selectedLoyaltyReward, loyaltyDiscount,
-        publicOrderMode, digitalMenuMode
+        publicOrderMode, digitalMenuMode,
+        appBranding, onAppBrandingChange: handleAppBrandingChange
     };
 
     if (tenantMenuRoute) {
@@ -2855,7 +2902,7 @@ function App() {
                         </div>;
                     })}
                 </> : navItems.filter(([, , , admin]) => admin === false).map(renderNavItem)}
-            </nav></div><div className="sidebar-bottom"><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
+            </nav></div><div className="sidebar-bottom"><PWAInstallButton tUI={tUI} appBranding={appBranding} variant="sidebar" compact={!sidebarExpanded} /><div className="profile-row"><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} /></button><div className="profile-copy"><strong>{currentUser.name}</strong><span>{tUI(currentUser.role)}</span></div><button type="button" className="icon-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><Pencil size={16} strokeWidth={1.85} aria-hidden="true" /></button><button type="button" className="icon-button logout-button danger-icon" onClick={logout} title={tUI('Log out')} aria-label={tUI('Log out')}><LogOut size={16} strokeWidth={1.85} aria-hidden="true" /></button></div></div></aside>
         {mobileMenuOpen && <div className="mobile-backdrop" onClick={() => setMobileMenuOpen(false)} />}
         <section className={`main-area${sidebarExpanded ? '' : ' main-area-compact'}`}>
             {isSuperAdmin && activeShop && (
@@ -2897,4 +2944,8 @@ function App() {
     </div>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+const rootElement = document.getElementById('root');
+if (!window.__gooddayRoot) {
+    window.__gooddayRoot = createRoot(rootElement);
+}
+window.__gooddayRoot.render(<App />);

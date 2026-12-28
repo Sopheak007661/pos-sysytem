@@ -29,6 +29,12 @@ export default defineConfig(({ mode }) => {
     return {
         base: '/',
         plugins: [react()],
+        resolve: {
+            dedupe: ['react', 'react-dom']
+        },
+        optimizeDeps: {
+            include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'lucide-react', 'html5-qrcode', 'qrcode.react']
+        },
         server: {
             host: '0.0.0.0',
             port: 3000,

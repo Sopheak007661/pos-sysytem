@@ -4960,3 +4960,212 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     }
 }
 
+/* Home Screen & App Logo (PWA) Manager */
+.app-branding-section {
+    display: grid;
+    gap: 10px;
+}
+
+.app-branding-preview-main {
+    width: 68px;
+    height: 68px;
+    flex: 0 0 68px;
+    border-radius: 16px;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .16);
+}
+
+.app-branding-preview-main img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.color-field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.color-swatch-input {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+    cursor: pointer;
+}
+
+.app-icon-device-previews {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--workspace);
+}
+
+.app-icon-preview-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    min-width: 0;
+}
+
+.app-icon-shape {
+    width: 56px;
+    height: 56px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .2);
+}
+
+.app-icon-shape img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.app-icon-shape.is-ios {
+    border-radius: 14px;
+}
+
+.app-icon-shape.is-android {
+    border-radius: 50%;
+    padding: 6px;
+}
+
+.app-icon-shape.is-android img {
+    border-radius: 50%;
+    object-fit: contain;
+}
+
+.app-icon-shape.is-desktop {
+    width: 48px;
+    height: 48px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    border-radius: 10px;
+}
+
+.app-icon-preview-label {
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.app-icon-preview-item small {
+    color: var(--text-secondary);
+    font-size: 10px;
+}
+
+.pwa-install-auth-btn {
+    margin-top: 10px;
+}
+
+.pwa-install-nav-btn {
+    margin-bottom: 6px;
+    border: 1px dashed var(--line);
+    color: var(--green);
+}
+
+.pwa-install-nav-btn:hover {
+    background: var(--green-soft);
+    border-color: var(--green);
+    color: var(--green-dark);
+}
+
+.pwa-install-nav-btn.is-compact {
+    justify-content: center;
+    padding: 0;
+}
+
+.pwa-ios-modal {
+    max-width: 390px;
+}
+
+.pwa-ios-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 18px 12px;
+    margin: 8px 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--workspace);
+}
+
+.pwa-ios-preview-icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+    object-fit: cover;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .28);
+}
+
+.pwa-ios-preview span {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.pwa-ios-steps {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.pwa-ios-steps li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 13px;
+    color: var(--ink);
+}
+
+.pwa-ios-steps li svg {
+    flex: 0 0 auto;
+    color: var(--green);
+}
+
+@media (max-width: 480px) {
+    .app-icon-device-previews {
+        gap: 8px;
+        padding: 12px 8px;
+    }
+
+    .app-icon-shape {
+        width: 48px;
+        height: 48px;
+    }
+}
+
+
