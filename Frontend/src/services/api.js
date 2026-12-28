@@ -118,11 +118,19 @@ function buildApiError(response, data) {
 }
 
 export async function apiRequest(path, { method = 'GET', body } = {}) {
-    const headers = { Accept: 'application/json', 'X-App-Language': getAppLanguage() };
+    const isPublicRead = method.toUpperCase() === 'GET' && (
+        path.startsWith('/m/')
+        || path.startsWith('/menu-hub/')
+        || path.startsWith('/app-branding')
+    );
+    const headers = { Accept: 'application/json' };
+    if (!isPublicRead) {
+        headers['X-App-Language'] = getAppLanguage();
+    }
     const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (token && !isPublicRead) headers.Authorization = `Bearer ${token}`;
     const activeShopId = getActiveShopId();
-    if (activeShopId && !path.startsWith('/m/')) {
+    if (activeShopId && !path.startsWith('/m/') && !path.startsWith('/menu-hub/')) {
         headers['X-Shop-Id'] = activeShopId;
     }
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;

@@ -13,6 +13,7 @@ use App\Services\TelegramDailyReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 
 class CustomerMenuBotController extends Controller
 {
@@ -84,7 +85,7 @@ class CustomerMenuBotController extends Controller
             return response()->json(['ok' => true, 'ignored' => true]);
         }
 
-        $menuBaseUrl = (string) env('FRONTEND_URL', $request->getSchemeAndHttpHost());
+        $menuBaseUrl = $this->resolveShopMenuBaseUrl($shop, $request);
         $result = $botService->handleIncomingMessage($shop, $message, $menuBaseUrl, true);
 
         return response()->json([
@@ -110,7 +111,12 @@ class CustomerMenuBotController extends Controller
             'customerBotUsername' => ['nullable', 'string', 'max:64'],
             'customerBotEnabled' => ['sometimes', 'boolean'],
             'customerBotAdminChatId' => ['nullable', 'string', 'max:80'],
+            'menuBaseUrl' => ['nullable', 'string', 'max:255'],
         ]);
+
+        if (array_key_exists('menuBaseUrl', $data)) {
+            $this->saveShopMenuBaseUrl($shop, (string) ($data['menuBaseUrl'] ?? ''));
+        }
 
         $updates = [];
         if (array_key_exists('customerBotUsername', $data)) {
@@ -164,6 +170,9 @@ class CustomerMenuBotController extends Controller
     public function setWebhook(Request $request, CustomerMenuBotService $botService): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if (filled($request->input('menuBaseUrl'))) {
+            $this->saveShopMenuBaseUrl($shop, (string) $request->input('menuBaseUrl'));
+        }
         $baseUrl = trim((string) ($request->input('baseUrl') ?: env('APP_URL') ?: $request->getSchemeAndHttpHost()));
         $result = $botService->registerWebhook($shop, $baseUrl);
 
@@ -181,7 +190,10 @@ class CustomerMenuBotController extends Controller
     public function sync(Request $request, CustomerMenuBotService $botService): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
-        $menuBaseUrl = (string) ($request->input('menuBaseUrl') ?: env('FRONTEND_URL', ''));
+        if (filled($request->input('menuBaseUrl'))) {
+            $this->saveShopMenuBaseUrl($shop, (string) $request->input('menuBaseUrl'));
+        }
+        $menuBaseUrl = $this->resolveShopMenuBaseUrl($shop, $request);
         $result = $botService->syncSubscribers($shop, $menuBaseUrl);
 
         if (! $result['ok']) {
@@ -296,9 +308,63 @@ class CustomerMenuBotController extends Controller
         ]);
     }
 
+    private function menuBaseUrlSettingKey(Shop $shop): string
+    {
+        return "customer_menu_base_url_{$shop->id}";
+    }
+
+    private function normalizePublicOrigin(string $raw): string
+    {
+        $first = trim(explode(',', $raw)[0] ?? '');
+        if ($first === '' || ! preg_match('#^https?://#i', $first)) {
+            return '';
+        }
+        $parts = parse_url($first);
+        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return '';
+        }
+        $host = strtolower((string) $parts['host']);
+        if ($host === 'localhost' || $host === '127.0.0.1' || str_ends_with($host, '.run.app')) {
+            return '';
+        }
+        $port = isset($parts['port']) ? ":{$parts['port']}" : '';
+
+        return strtolower((string) $parts['scheme'])."://{$host}{$port}";
+    }
+
+    private function saveShopMenuBaseUrl(Shop $shop, string $raw): void
+    {
+        $clean = $this->normalizePublicOrigin($raw);
+        $key = $this->menuBaseUrlSettingKey($shop);
+        if ($clean === '') {
+            return;
+        }
+        DB::table('settings')->updateOrInsert(
+            ['key' => $key],
+            ['value' => $clean, 'updated_at' => now(), 'created_at' => now()],
+        );
+    }
+
+    private function resolveShopMenuBaseUrl(Shop $shop, ?Request $request = null): string
+    {
+        $stored = (string) (DB::table('settings')->where('key', $this->menuBaseUrlSettingKey($shop))->value('value') ?? '');
+        $normalizedStored = $this->normalizePublicOrigin($stored);
+        if ($normalizedStored !== '') {
+            return $normalizedStored;
+        }
+
+        $envOrigin = $this->normalizePublicOrigin((string) env('FRONTEND_URL', ''));
+        if ($envOrigin !== '') {
+            return $envOrigin;
+        }
+
+        return $request ? $request->getSchemeAndHttpHost() : '';
+    }
+
     private function settingsPayload(Shop $shop): array
     {
         $username = ltrim(trim((string) ($shop->customer_bot_username ?? '')), '@');
+        $menuBaseUrl = $this->resolveShopMenuBaseUrl($shop);
 
         return [
             'shopId' => $shop->id,
@@ -309,6 +375,7 @@ class CustomerMenuBotController extends Controller
             'customerBotEnabled' => (bool) $shop->customer_bot_enabled,
             'customerBotReady' => $shop->isCustomerBotReady(),
             'customerBotAdminChatId' => (string) ($shop->customer_bot_admin_chat_id ?? ''),
+            'menuBaseUrl' => $menuBaseUrl,
             'hasWebhookSecret' => filled($shop->customer_bot_webhook_secret),
             'menuHubPath' => '/menu-hub/'.rawurlencode($shop->slug),
             'digitalMenuPath' => '/m/'.rawurlencode($shop->slug),

@@ -464,16 +464,31 @@ class CustomerMenuBotService
         return ['sent' => true, 'error' => null];
     }
 
-    private function resolvePublicMenuUrl(Shop $shop, string $menuBaseUrl): string
+    public function resolvePublicMenuUrl(Shop $shop, string $menuBaseUrl): string
     {
-        $base = rtrim(trim($menuBaseUrl), '/');
-        if ($base === '') {
-            $base = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', config('app.url', ''))), '/');
+        $candidates = [];
+        foreach (explode(',', $menuBaseUrl) as $part) {
+            $candidates[] = trim($part);
         }
-        if ($base === '' || ! preg_match('#^https?://#i', $base)) {
-            return '';
+        $fallback = (string) config('app.frontend_url', env('FRONTEND_URL', config('app.url', '')));
+        foreach (explode(',', $fallback) as $part) {
+            $candidates[] = trim($part);
         }
 
-        return "{$base}/m/".rawurlencode($shop->slug);
+        foreach ($candidates as $candidate) {
+            if ($candidate === '' || ! preg_match('#^https?://#i', $candidate)) {
+                continue;
+            }
+            $parts = parse_url($candidate);
+            if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+                continue;
+            }
+            $port = isset($parts['port']) ? ":{$parts['port']}" : '';
+            $origin = "{$parts['scheme']}://{$parts['host']}{$port}";
+
+            return "{$origin}/m/".rawurlencode($shop->slug);
+        }
+
+        return '';
     }
 }

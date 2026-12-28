@@ -13,6 +13,16 @@ function resolveBackendBaseUrl() {
     return raw.replace(/\/api$/i, '');
 }
 
+function isPublicOrigin(origin) {
+    try {
+        const parsed = new URL(origin);
+        const host = parsed.hostname.toLowerCase();
+        return parsed.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1' && !host.endsWith('.run.app');
+    } catch {
+        return false;
+    }
+}
+
 export default function CustomerMenuBotCard({ app }) {
     const { tUI, windowOrigin, activeShop, notify, language } = app;
     const shopId = activeShop?.id ?? null;
@@ -37,6 +47,7 @@ export default function CustomerMenuBotCard({ app }) {
     const [showToken, setShowToken] = useState(false);
     const [botUsername, setBotUsername] = useState('');
     const [adminChatId, setAdminChatId] = useState('');
+    const [menuBaseUrl, setMenuBaseUrl] = useState(() => (isPublicOrigin(windowOrigin) ? windowOrigin : ''));
     const [botEnabled, setBotEnabled] = useState(false);
 
     const applySettings = useCallback((data) => {
@@ -44,6 +55,14 @@ export default function CustomerMenuBotCard({ app }) {
         setSettings(data);
         setBotUsername(data.customerBotUsername || '');
         setAdminChatId(data.customerBotAdminChatId || '');
+        const serverUrl = String(data.menuBaseUrl || '').trim();
+        if (serverUrl && !serverUrl.includes('.workers.dev')) {
+            setMenuBaseUrl(serverUrl);
+        } else if (isPublicOrigin(window.location.origin)) {
+            setMenuBaseUrl(window.location.origin);
+        } else if (serverUrl) {
+            setMenuBaseUrl(serverUrl);
+        }
         setBotEnabled(Boolean(data.customerBotEnabled));
     }, []);
 
@@ -88,6 +107,7 @@ export default function CustomerMenuBotCard({ app }) {
             const payload = {
                 customerBotUsername: botUsername.trim(),
                 customerBotAdminChatId: adminChatId.trim(),
+                menuBaseUrl: menuBaseUrl.trim() || (isPublicOrigin(windowOrigin) ? windowOrigin : ''),
                 customerBotEnabled: botEnabled
             };
             if (botToken.trim()) {
@@ -123,7 +143,11 @@ export default function CustomerMenuBotCard({ app }) {
         setBusyAction('webhook');
         try {
             const baseUrl = resolveBackendBaseUrl();
-            const payload = baseUrl ? { baseUrl } : {};
+            const liveMenuBase = menuBaseUrl.trim() || (isPublicOrigin(windowOrigin) ? windowOrigin : '');
+            const payload = {
+                ...(baseUrl ? { baseUrl } : {}),
+                ...(liveMenuBase ? { menuBaseUrl: liveMenuBase } : {})
+            };
             const result = await api.post('/admin/customer-bot/webhook', payload);
             if (result?.settings) applySettings(result.settings);
             notify(tUI('Webhook connected for customer menu bot.'));
@@ -137,7 +161,8 @@ export default function CustomerMenuBotCard({ app }) {
     async function handleSync() {
         setBusyAction('sync');
         try {
-            const result = await api.post('/admin/customer-bot/sync', { menuBaseUrl: windowOrigin });
+            const liveMenuBase = menuBaseUrl.trim() || (isPublicOrigin(windowOrigin) ? windowOrigin : '');
+            const result = await api.post('/admin/customer-bot/sync', { menuBaseUrl: liveMenuBase });
             notify(result?.newSubscribers > 0
                 ? `${tUI('New customers synced')}: ${result.newSubscribers}`
                 : tUI('No new customers found yet.'));
@@ -303,6 +328,20 @@ export default function CustomerMenuBotCard({ app }) {
                                 placeholder="e.g. 123456789 or -100123456789"
                             />
                             <small className="muted-copy">{tUI('Receive an alert in Telegram when a new customer joins this bot.')}</small>
+                        </label>
+
+                        <label className="field-label">
+                            {tUI('Public Menu Website URL')}
+                            <input
+                                className="text-field"
+                                type="url"
+                                name="customer_menu_base_url"
+                                autoComplete="off"
+                                value={menuBaseUrl}
+                                onChange={event => setMenuBaseUrl(event.target.value)}
+                                placeholder="https://sopheak.spstech.space"
+                            />
+                            <small className="muted-copy">{tUI('The link customers open when they tap Open Online Menu inside your Telegram bot.')}</small>
                         </label>
 
                         <label className="checkbox-label">
