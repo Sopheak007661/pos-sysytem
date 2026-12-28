@@ -1556,6 +1556,38 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 .customer-product-grid .product-info { gap: 8px; padding: 10px 11px 11px; }
 .customer-product-grid .product-info .product-title { font-size: 12px; }
 .customer-product-grid .product-price { font-size: 13px; }
+.pos-product-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+.pos-product-grid .product-card { border-radius: 10px; }
+.pos-product-grid .product-photo-wrap { height: clamp(82px, 7.2vw, 124px); border-radius: 9px 9px 0 0; }
+.pos-product-grid .product-promo-badge { top: 6px; left: 6px; padding: 2px 5px; font-size: 9px; }
+.pos-product-grid .sold-out-tag { right: 6px; bottom: 6px; padding: 3px 6px; font-size: 8px; }
+.pos-product-grid .product-info { gap: 6px; padding: 7px 8px 8px; }
+.pos-product-grid .product-info .product-title { font-size: 11px; line-height: 1.25; }
+.pos-product-grid .product-card-footer { gap: 4px; align-items: center; }
+.pos-product-grid .product-price-wrap { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.15; overflow: hidden; }
+.pos-product-grid .product-price { font-size: 12px; }
+.pos-product-grid .product-original-price { font-size: 9px; }
+.pos-product-grid .product-add-btn { flex: 0 0 24px; width: 24px; height: 24px; }
+.pos-product-grid .product-add-btn svg { width: 14px; height: 14px; }
+@media (max-width: 1180px) {
+    .pos-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .pos-product-grid .product-photo-wrap { height: clamp(110px, 14vw, 150px); }
+    .pos-product-grid .product-info { gap: 8px; padding: 9px 10px 10px; }
+    .pos-product-grid .product-info .product-title { font-size: 12px; }
+    .pos-product-grid .product-price { font-size: 13px; }
+    .pos-product-grid .product-add-btn { flex: 0 0 28px; width: 28px; height: 28px; }
+    .pos-product-grid .product-add-btn svg { width: 15px; height: 15px; }
+}
+@media (max-width: 900px) {
+    .pos-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+    .pos-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .pos-product-grid .product-photo-wrap { height: clamp(115px, 34vw, 165px); }
+    .pos-product-grid .product-info { padding: 9px; }
+    .pos-product-grid .product-add-btn { flex: 0 0 30px; width: 30px; height: 30px; }
+    .pos-product-grid .product-add-btn svg { width: 16px; height: 16px; }
+}
 .order-panel-head { padding-bottom: 12px; }
 .order-panel-head h2 { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: .2px; }
 .customer-field { margin-top: 10px; }

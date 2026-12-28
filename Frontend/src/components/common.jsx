@@ -245,6 +245,7 @@ export function ProductCard({ product, onAdd, unavailableLabel, language, transl
 }
 
 export const PRODUCT_PAGE_SIZE = 12;
+export const POS_PRODUCT_PAGE_SIZE = 24;
 
 export function usePaginatedItems(items, resetKey, pageSize = PRODUCT_PAGE_SIZE) {
     const [page, setPage] = useState(1);
