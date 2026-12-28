@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CafeOrder;
+use App\Models\CustomerBotSubscriber;
 use App\Models\Shop;
 use App\Models\TelegramReportLog;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\CustomerMenuBotService;
 use App\Services\TelegramDailyReportService;
 use App\Support\CafeTime;
 use App\Support\ShopContext;
@@ -152,7 +154,8 @@ class SuperAdminController extends Controller
             'adminPassword' => ['required', 'string', 'min:6'],
         ]);
 
-        if ((bool) ($data['requirePhoneOtp'] ?? false) && ($data['otpChannel'] ?? Shop::OTP_NONE) === Shop::OTP_NONE) {
+        $isProPlan = $data['plan'] === Shop::PLAN_PRO;
+        if ($isProPlan && (bool) ($data['requirePhoneOtp'] ?? false) && ($data['otpChannel'] ?? Shop::OTP_NONE) === Shop::OTP_NONE) {
             return response()->json([
                 'message' => 'Select an OTP delivery channel (SMS or Telegram) when phone OTP verification is enabled.',
                 'code' => 'OTP_CHANNEL_REQUIRED',
@@ -171,7 +174,7 @@ class SuperAdminController extends Controller
             $slug = $baseSlug.'-'.$counter++;
         }
 
-        $result = DB::transaction(function () use ($data, $slug): array {
+        $result = DB::transaction(function () use ($data, $slug, $isProPlan): array {
             $rawLogo = trim((string) ($data['logoUrl'] ?? ''));
             $safeLogo = ($rawLogo !== '' && (str_starts_with($rawLogo, '/storage/') || (preg_match('#^https?://#i', $rawLogo) && filter_var($rawLogo, FILTER_VALIDATE_URL)))) ? $rawLogo : null;
             $botToken = trim((string) ($data['telegramBotToken'] ?? ''));
@@ -187,11 +190,11 @@ class SuperAdminController extends Controller
                 'telegram_bot_token' => $botToken !== '' ? Crypt::encryptString($botToken) : null,
                 'telegram_bot_username' => $botUsername !== '' ? $botUsername : null,
                 'telegram_bot_id' => filled($data['telegramBotId'] ?? null) ? trim((string) $data['telegramBotId']) : null,
-                'telegram_bot_enabled' => (bool) ($data['telegramBotEnabled'] ?? false),
-                'telegram_daily_enabled' => (bool) ($data['telegramDailyEnabled'] ?? false),
-                'allow_online_order' => (bool) ($data['allowOnlineOrder'] ?? false),
-                'require_phone_otp' => (bool) ($data['requirePhoneOtp'] ?? false),
-                'otp_channel' => $data['otpChannel'] ?? Shop::OTP_NONE,
+                'telegram_bot_enabled' => $isProPlan && (bool) ($data['telegramBotEnabled'] ?? false),
+                'telegram_daily_enabled' => $isProPlan && (bool) ($data['telegramDailyEnabled'] ?? false),
+                'allow_online_order' => $isProPlan && (bool) ($data['allowOnlineOrder'] ?? false),
+                'require_phone_otp' => $isProPlan && (bool) ($data['requirePhoneOtp'] ?? false),
+                'otp_channel' => $isProPlan ? ($data['otpChannel'] ?? Shop::OTP_NONE) : Shop::OTP_NONE,
                 'tax_rate' => $data['taxRate'] ?? 10.0,
                 'exchange_rate' => $data['exchangeRate'] ?? 4000.0,
                 'khqr_config' => $data['khqrConfig'] ?? null,
@@ -266,13 +269,15 @@ class SuperAdminController extends Controller
             'adminActive' => ['sometimes', 'boolean'],
         ]);
 
+        $nextPlan = (string) ($data['plan'] ?? $shop->plan);
+        $isProPlan = $nextPlan === Shop::PLAN_PRO;
         $nextRequireOtp = array_key_exists('requirePhoneOtp', $data)
             ? (bool) $data['requirePhoneOtp']
             : (bool) $shop->require_phone_otp;
         $nextOtpChannel = array_key_exists('otpChannel', $data)
             ? (string) $data['otpChannel']
             : (string) ($shop->otp_channel ?: Shop::OTP_NONE);
-        if ($nextRequireOtp && $nextOtpChannel === Shop::OTP_NONE) {
+        if ($isProPlan && $nextRequireOtp && $nextOtpChannel === Shop::OTP_NONE) {
             return response()->json([
                 'message' => 'Select an OTP delivery channel (SMS or Telegram) when phone OTP verification is enabled.',
                 'code' => 'OTP_CHANNEL_REQUIRED',
@@ -339,6 +344,14 @@ class SuperAdminController extends Controller
             if (array_key_exists($inputKey, $data)) {
                 $updates[$column] = $data[$inputKey];
             }
+        }
+        if (! $isProPlan) {
+            $updates['allow_online_order'] = false;
+            $updates['require_phone_otp'] = false;
+            $updates['otp_channel'] = Shop::OTP_NONE;
+            $updates['telegram_bot_enabled'] = false;
+            $updates['telegram_daily_enabled'] = false;
+            $updates['customer_bot_enabled'] = false;
         }
         if (array_key_exists('logoUrl', $data)) {
             $rawLogo = trim((string) ($data['logoUrl'] ?? ''));
@@ -734,6 +747,13 @@ class SuperAdminController extends Controller
         $shops = Shop::query()->orderByDesc('id')->get();
         $platformConfigured = filled(DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value'))
             || filled(env('TELEGRAM_BOT_TOKEN'));
+        $subscriberCounts = CustomerBotSubscriber::withoutShopScope()
+            ->select('shop_id', DB::raw('COUNT(*) as total'))
+            ->groupBy('shop_id')
+            ->pluck('total', 'shop_id');
+        $menuUrls = DB::table('settings')
+            ->where('key', 'like', 'customer_menu_base_url_%')
+            ->pluck('value', 'key');
 
         return response()->json([
             'platformBot' => [
@@ -742,7 +762,13 @@ class SuperAdminController extends Controller
                 'botUsername' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? ''),
                 'botId' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_id')->value('value') ?? ''),
             ],
-            'data' => $shops->map(fn (Shop $shop): array => $shop->toApiArray(true))->values(),
+            'data' => $shops->map(function (Shop $shop) use ($subscriberCounts, $menuUrls): array {
+                $row = $shop->toApiArray(true);
+                $row['customerBotSubscribersCount'] = (int) ($subscriberCounts[$shop->id] ?? 0);
+                $row['customerBotMenuBaseUrl'] = (string) ($menuUrls["customer_menu_base_url_{$shop->id}"] ?? '');
+
+                return $row;
+            })->values(),
         ]);
     }
 
@@ -756,7 +782,25 @@ class SuperAdminController extends Controller
             'telegramChatId' => ['nullable', 'string', 'max:80'],
             'telegramBotEnabled' => ['sometimes', 'boolean'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
+            'customerBotToken' => ['nullable', 'string', 'max:255'],
+            'clearCustomerBotToken' => ['sometimes', 'boolean'],
+            'customerBotUsername' => ['nullable', 'string', 'max:64'],
+            'customerBotAdminChatId' => ['nullable', 'string', 'max:80'],
+            'customerBotEnabled' => ['sometimes', 'boolean'],
+            'customerBotMenuBaseUrl' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $wantsEnableAnyBot = (bool) ($data['telegramBotEnabled'] ?? false)
+            || (bool) ($data['telegramDailyEnabled'] ?? false)
+            || (bool) ($data['customerBotEnabled'] ?? false);
+        if (! $shop->isPro() && $wantsEnableAnyBot) {
+            return response()->json([
+                'message' => 'Telegram bots require the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
 
         $updates = [];
         if (array_key_exists('telegramBotUsername', $data)) {
@@ -772,10 +816,10 @@ class SuperAdminController extends Controller
             $updates['telegram_chat_id'] = $cleaned !== '' ? $cleaned : null;
         }
         if (array_key_exists('telegramBotEnabled', $data)) {
-            $updates['telegram_bot_enabled'] = (bool) $data['telegramBotEnabled'];
+            $updates['telegram_bot_enabled'] = $shop->isPro() && (bool) $data['telegramBotEnabled'];
         }
         if (array_key_exists('telegramDailyEnabled', $data)) {
-            $updates['telegram_daily_enabled'] = (bool) $data['telegramDailyEnabled'];
+            $updates['telegram_daily_enabled'] = $shop->isPro() && (bool) $data['telegramDailyEnabled'];
         }
         if ((bool) ($data['clearTelegramBotToken'] ?? false)) {
             $updates['telegram_bot_token'] = null;
@@ -783,14 +827,44 @@ class SuperAdminController extends Controller
             $updates['telegram_bot_token'] = Crypt::encryptString(trim((string) $data['telegramBotToken']));
         }
 
+        if (array_key_exists('customerBotUsername', $data)) {
+            $cleanCustomer = ltrim(trim((string) ($data['customerBotUsername'] ?? '')), '@');
+            $cleanCustomer = preg_replace('/^https?:\/\/t\.me\//i', '', $cleanCustomer) ?? $cleanCustomer;
+            $cleanCustomer = preg_replace('/[\/?#].*$/', '', $cleanCustomer) ?? $cleanCustomer;
+            $updates['customer_bot_username'] = $cleanCustomer !== '' ? $cleanCustomer : null;
+        }
+        if (array_key_exists('customerBotAdminChatId', $data)) {
+            $adminChatId = trim((string) ($data['customerBotAdminChatId'] ?? ''));
+            $updates['customer_bot_admin_chat_id'] = $adminChatId !== '' ? $adminChatId : null;
+        }
+        if (array_key_exists('customerBotEnabled', $data)) {
+            $updates['customer_bot_enabled'] = $shop->isPro() && (bool) $data['customerBotEnabled'];
+        }
+        if ((bool) ($data['clearCustomerBotToken'] ?? false)) {
+            $updates['customer_bot_token'] = null;
+            $updates['customer_bot_webhook_secret'] = null;
+            $updates['customer_bot_enabled'] = false;
+        } elseif (filled($data['customerBotToken'] ?? null)) {
+            $updates['customer_bot_token'] = Crypt::encryptString(trim((string) $data['customerBotToken']));
+        }
+
+        if (array_key_exists('customerBotMenuBaseUrl', $data)) {
+            $this->saveShopCustomerMenuBaseUrl($shop, (string) ($data['customerBotMenuBaseUrl'] ?? ''));
+        }
+
         if ($updates !== []) {
-            $shop->update($updates);
+            $shop->forceFill($updates)->save();
             ActivityLogger::record('super_admin_updated_shop_bot', $request->user(), 'shop', $shop->id, [
                 'changed' => array_keys($updates),
             ], $request, (int) $shop->id);
         }
 
-        return response()->json(['shop' => $shop->refresh()->toApiArray(true)]);
+        $refreshed = $shop->refresh();
+        $payload = $refreshed->toApiArray(true);
+        $payload['customerBotSubscribersCount'] = CustomerBotSubscriber::withoutShopScope()->where('shop_id', $refreshed->id)->count();
+        $payload['customerBotMenuBaseUrl'] = (string) (DB::table('settings')->where('key', "customer_menu_base_url_{$refreshed->id}")->value('value') ?? '');
+
+        return response()->json(['shop' => $payload]);
     }
 
     public function verifyShopBot(Request $request, Shop $shop): JsonResponse
@@ -846,6 +920,129 @@ class SuperAdminController extends Controller
             'firstName' => (string) ($response->json('result.first_name') ?? ''),
             'shop' => $shop->refresh()->toApiArray(true),
         ]);
+    }
+
+    public function verifyShopCustomerBot(Request $request, Shop $shop, CustomerMenuBotService $botService): JsonResponse
+    {
+        if (! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Customer Menu & Telegram Bot requires the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
+        $result = $botService->verifyBot($shop);
+        if (! $result['ok']) {
+            return response()->json(['message' => $result['error'] ?? 'Could not verify customer bot.'], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'botUsername' => $result['username'] ?? '',
+            'botId' => $result['botId'] ?? '',
+            'firstName' => $result['firstName'] ?? '',
+            'shop' => $shop->refresh()->toApiArray(true),
+        ]);
+    }
+
+    public function setShopCustomerBotWebhook(Request $request, Shop $shop, CustomerMenuBotService $botService): JsonResponse
+    {
+        if (! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Customer Menu & Telegram Bot requires the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
+        if (filled($request->input('customerBotMenuBaseUrl'))) {
+            $this->saveShopCustomerMenuBaseUrl($shop, (string) $request->input('customerBotMenuBaseUrl'));
+        }
+        $baseUrl = trim((string) ($request->input('baseUrl') ?: env('APP_URL') ?: $request->getSchemeAndHttpHost()));
+        $result = $botService->registerWebhook($shop, $baseUrl);
+        if (! $result['ok']) {
+            return response()->json(['message' => $result['error'] ?? 'Could not register webhook.'], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'webhookUrl' => $result['webhookUrl'],
+            'shop' => $shop->refresh()->toApiArray(true),
+        ]);
+    }
+
+    public function syncShopCustomerBot(Request $request, Shop $shop, CustomerMenuBotService $botService): JsonResponse
+    {
+        if (! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Customer Menu & Telegram Bot requires the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
+        if (filled($request->input('customerBotMenuBaseUrl'))) {
+            $this->saveShopCustomerMenuBaseUrl($shop, (string) $request->input('customerBotMenuBaseUrl'));
+        }
+        $menuBaseUrl = $this->resolveShopCustomerMenuBaseUrl($shop, $request);
+        $result = $botService->syncSubscribers($shop, $menuBaseUrl);
+        if (! $result['ok']) {
+            return response()->json(['message' => $result['error'] ?? 'Could not sync subscribers.'], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'synced' => $result['synced'],
+            'newSubscribers' => $result['newSubscribers'],
+            'subscriberCount' => CustomerBotSubscriber::withoutShopScope()->where('shop_id', $shop->id)->count(),
+        ]);
+    }
+
+    private function normalizeCustomerPublicOrigin(string $raw): string
+    {
+        $first = trim(explode(',', $raw)[0] ?? '');
+        if ($first === '' || ! preg_match('#^https?://#i', $first)) {
+            return '';
+        }
+        $parts = parse_url($first);
+        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return '';
+        }
+        $host = strtolower((string) $parts['host']);
+        if ($host === 'localhost' || $host === '127.0.0.1' || str_ends_with($host, '.run.app')) {
+            return '';
+        }
+        $port = isset($parts['port']) ? ":{$parts['port']}" : '';
+
+        return strtolower((string) $parts['scheme'])."://{$host}{$port}";
+    }
+
+    private function saveShopCustomerMenuBaseUrl(Shop $shop, string $raw): void
+    {
+        $clean = $this->normalizeCustomerPublicOrigin($raw);
+        if ($clean === '') {
+            return;
+        }
+        DB::table('settings')->updateOrInsert(
+            ['key' => "customer_menu_base_url_{$shop->id}"],
+            ['value' => $clean, 'updated_at' => now(), 'created_at' => now()],
+        );
+    }
+
+    private function resolveShopCustomerMenuBaseUrl(Shop $shop, Request $request): string
+    {
+        $stored = (string) (DB::table('settings')->where('key', "customer_menu_base_url_{$shop->id}")->value('value') ?? '');
+        $normalizedStored = $this->normalizeCustomerPublicOrigin($stored);
+        if ($normalizedStored !== '') {
+            return $normalizedStored;
+        }
+        $envOrigin = $this->normalizeCustomerPublicOrigin((string) env('FRONTEND_URL', ''));
+        if ($envOrigin !== '') {
+            return $envOrigin;
+        }
+
+        return $request->getSchemeAndHttpHost();
     }
 
     public function getSettings(): JsonResponse

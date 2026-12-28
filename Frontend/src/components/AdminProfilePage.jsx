@@ -230,20 +230,23 @@ export default function AdminProfilePage({ app }) {
             notify(tUI('Please enter a valid http(s):// or /storage/ image URL.'));
             return;
         }
+        const shopIsPro = (shopSnapshot?.plan || activeShop?.plan) === 'pro';
         setSavingShop(true);
         try {
             const payload = {
                 taxRate: Number(shopForm.taxRate || 0),
-                exchangeRate: Number(shopForm.exchangeRate || 4000),
-                allowOnlineOrder: Boolean(shopForm.allowOnlineOrder),
-                requirePhoneOtp: Boolean(shopForm.requirePhoneOtp),
-                otpChannel: shopForm.requirePhoneOtp ? (shopForm.otpChannel || 'none') : (shopForm.otpChannel || 'none')
+                exchangeRate: Number(shopForm.exchangeRate || 4000)
             };
             if (isSuperAdmin) {
                 payload.name = shopForm.name.trim();
                 payload.logoUrl = shopForm.logoUrl.trim() || null;
                 payload.telegramChatId = shopForm.telegramChatId.trim() || null;
                 payload.telegramDailyEnabled = Boolean(shopForm.telegramDailyEnabled);
+                if (shopIsPro) {
+                    payload.allowOnlineOrder = Boolean(shopForm.allowOnlineOrder);
+                    payload.requirePhoneOtp = Boolean(shopForm.requirePhoneOtp);
+                    payload.otpChannel = shopForm.otpChannel || 'none';
+                }
             }
             const res = await api.put('/admin/shop', payload);
             if (res?.shop) {
@@ -430,40 +433,79 @@ export default function AdminProfilePage({ app }) {
 
                     <div className="saas-pro-section">
                         <div className="saas-card-head">
+                            <Crown size={16} />
                             <strong>{tUI('Public Online Ordering & OTP')}</strong>
+                            <span className={`saas-status-badge is-${(shopSnapshot?.plan || activeShop?.plan) === 'pro' ? (shopForm.allowOnlineOrder ? 'active' : 'neutral') : 'neutral'}`}>
+                                {(shopSnapshot?.plan || activeShop?.plan) === 'pro'
+                                    ? tUI(shopForm.allowOnlineOrder ? 'On' : 'Off')
+                                    : tUI('Pro Only')}
+                            </span>
                         </div>
-                        <label className="checkbox-label">
-                            <input
-                                type="checkbox"
-                                checked={shopForm.allowOnlineOrder}
-                                onChange={e => setShopForm({ ...shopForm, allowOnlineOrder: e.target.checked })}
-                            />
-                            {tUI('Allow guest online orders on /m/{slug} (no login required)')}
-                        </label>
-                        <label className="checkbox-label">
-                            <input
-                                type="checkbox"
-                                checked={shopForm.requirePhoneOtp}
-                                onChange={e => setShopForm({
-                                    ...shopForm,
-                                    requirePhoneOtp: e.target.checked,
-                                    otpChannel: e.target.checked && shopForm.otpChannel === 'none' ? 'sms' : shopForm.otpChannel
-                                })}
-                            />
-                            {tUI('Require phone OTP verification before placing guest orders')}
-                        </label>
-                        <label className="field-label">
-                            {tUI('OTP Delivery Channel')}
-                            <select
-                                className="text-field"
-                                value={shopForm.otpChannel}
-                                onChange={e => setShopForm({ ...shopForm, otpChannel: e.target.value })}
-                            >
-                                <option value="none">{tUI('None')}</option>
-                                <option value="sms">{tUI('SMS Webhook')}</option>
-                                <option value="telegram">{tUI('Telegram')}</option>
-                            </select>
-                        </label>
+                        {(shopSnapshot?.plan || activeShop?.plan) !== 'pro' ? (
+                            <div className="saas-locked-notice">
+                                <span>{tUI('Upgrade to Pro to enable public online ordering and phone OTP verification.')}</span>
+                                {!isSuperAdmin && (
+                                    <button type="button" className="button button-outline button-small" onClick={() => onUpgradeClick?.({ message: 'Public online ordering and OTP verification require the Pro plan.' })}>
+                                        {tUI('See Pro Features')}
+                                    </button>
+                                )}
+                            </div>
+                        ) : isSuperAdmin ? (
+                            <>
+                                <label className="checkbox-label">
+                                    <input
+                                        type="checkbox"
+                                        checked={shopForm.allowOnlineOrder}
+                                        onChange={e => setShopForm({ ...shopForm, allowOnlineOrder: e.target.checked })}
+                                    />
+                                    {tUI('Allow guest online orders on /m/{slug} (no login required)')}
+                                </label>
+                                <label className="checkbox-label">
+                                    <input
+                                        type="checkbox"
+                                        checked={shopForm.requirePhoneOtp}
+                                        onChange={e => setShopForm({
+                                            ...shopForm,
+                                            requirePhoneOtp: e.target.checked,
+                                            otpChannel: e.target.checked && shopForm.otpChannel === 'none' ? 'sms' : shopForm.otpChannel
+                                        })}
+                                    />
+                                    {tUI('Require phone OTP verification before placing guest orders')}
+                                </label>
+                                <label className="field-label">
+                                    {tUI('OTP Delivery Channel')}
+                                    <select
+                                        className="text-field"
+                                        value={shopForm.otpChannel}
+                                        onChange={e => setShopForm({ ...shopForm, otpChannel: e.target.value })}
+                                    >
+                                        <option value="none">{tUI('None')}</option>
+                                        <option value="sms">{tUI('SMS Webhook')}</option>
+                                        <option value="telegram">{tUI('Telegram')}</option>
+                                    </select>
+                                </label>
+                            </>
+                        ) : (
+                            <div className="saas-bot-status">
+                                <p className="muted-copy icon-text-inline">
+                                    <ShieldCheck size={15} aria-hidden="true" />
+                                    <span>{tUI('Managed by Super Admin. Shop admins cannot change online ordering or OTP settings.')}</span>
+                                </p>
+                                <div className="saas-bot-ready-row">
+                                    <span className={`saas-tg-pill${shopForm.allowOnlineOrder ? ' is-on' : ''}`}>
+                                        {tUI('Guest Orders')}: {shopForm.allowOnlineOrder ? tUI('On') : tUI('Off')}
+                                    </span>
+                                    <span className={`saas-tg-pill${shopForm.requirePhoneOtp ? ' is-on' : ''}`}>
+                                        {tUI('Phone OTP')}: {shopForm.requirePhoneOtp ? tUI('On') : tUI('Off')}
+                                    </span>
+                                    {shopForm.requirePhoneOtp && (
+                                        <span className="saas-tg-pill">
+                                            {tUI('Channel')}: {shopForm.otpChannel === 'telegram' ? tUI('Telegram') : shopForm.otpChannel === 'sms' ? tUI('SMS Webhook') : tUI('None')}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     <div className="saas-pro-section">

@@ -93,6 +93,9 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::get('/bots', [SuperAdminController::class, 'indexBots']);
         Route::put('/shops/{shop}/bot', [SuperAdminController::class, 'saveShopBot']);
         Route::post('/shops/{shop}/bot/verify', [SuperAdminController::class, 'verifyShopBot']);
+        Route::post('/shops/{shop}/customer-bot/verify', [SuperAdminController::class, 'verifyShopCustomerBot']);
+        Route::post('/shops/{shop}/customer-bot/webhook', [SuperAdminController::class, 'setShopCustomerBotWebhook']);
+        Route::post('/shops/{shop}/customer-bot/sync', [SuperAdminController::class, 'syncShopCustomerBot']);
         Route::post('/shops/{shop}/test-telegram', [SuperAdminController::class, 'testTelegramReport']);
         Route::get('/shops/{shop}/report-pdf', [SuperAdminController::class, 'downloadShopReportPdf']);
         Route::get('/telegram-logs', [SuperAdminController::class, 'telegramLogs']);

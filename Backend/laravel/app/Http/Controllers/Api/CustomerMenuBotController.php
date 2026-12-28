@@ -42,7 +42,7 @@ class CustomerMenuBotController extends Controller
         }
 
         $username = ltrim(trim((string) ($shop->customer_bot_username ?? '')), '@');
-        $botReady = (bool) $shop->customer_bot_enabled && $username !== '';
+        $botReady = $shop->isPro() && (bool) $shop->customer_bot_enabled && $username !== '';
 
         return response()->json([
             'shop' => [
@@ -76,7 +76,7 @@ class CustomerMenuBotController extends Controller
             }
         }
 
-        if (! $shop->customer_bot_enabled || ! $shop->hasCustomerBotToken()) {
+        if (! $shop->isPro() || ! $shop->customer_bot_enabled || ! $shop->hasCustomerBotToken()) {
             return response()->json(['ok' => true, 'ignored' => true]);
         }
 
@@ -99,12 +99,15 @@ class CustomerMenuBotController extends Controller
     {
         $shop = $this->resolveLoyaltyShop($request);
 
-        return response()->json($this->settingsPayload($shop));
+        return response()->json($this->settingsPayload($shop, $request->user()?->isSuperAdmin() ?? false));
     }
 
     public function save(Request $request): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if ($denied = $this->requireSuperAdminAndPro($request, $shop)) {
+            return $denied;
+        }
         $data = $request->validate([
             'customerBotToken' => ['nullable', 'string', 'max:255'],
             'clearCustomerBotToken' => ['sometimes', 'boolean'],
@@ -146,12 +149,15 @@ class CustomerMenuBotController extends Controller
             ], $request, (int) $shop->id);
         }
 
-        return response()->json($this->settingsPayload($shop->refresh()));
+        return response()->json($this->settingsPayload($shop->refresh(), true));
     }
 
     public function verify(Request $request, CustomerMenuBotService $botService): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if ($denied = $this->requireSuperAdminAndPro($request, $shop)) {
+            return $denied;
+        }
         $result = $botService->verifyBot($shop);
 
         if (! $result['ok']) {
@@ -163,13 +169,16 @@ class CustomerMenuBotController extends Controller
             'botUsername' => $result['username'] ?? '',
             'botId' => $result['botId'] ?? '',
             'firstName' => $result['firstName'] ?? '',
-            'settings' => $this->settingsPayload($shop->refresh()),
+            'settings' => $this->settingsPayload($shop->refresh(), true),
         ]);
     }
 
     public function setWebhook(Request $request, CustomerMenuBotService $botService): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if ($denied = $this->requireSuperAdminAndPro($request, $shop)) {
+            return $denied;
+        }
         if (filled($request->input('menuBaseUrl'))) {
             $this->saveShopMenuBaseUrl($shop, (string) $request->input('menuBaseUrl'));
         }
@@ -183,13 +192,16 @@ class CustomerMenuBotController extends Controller
         return response()->json([
             'ok' => true,
             'webhookUrl' => $result['webhookUrl'],
-            'settings' => $this->settingsPayload($shop->refresh()),
+            'settings' => $this->settingsPayload($shop->refresh(), true),
         ]);
     }
 
     public function sync(Request $request, CustomerMenuBotService $botService): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if ($denied = $this->requireSuperAdminAndPro($request, $shop)) {
+            return $denied;
+        }
         if (filled($request->input('menuBaseUrl'))) {
             $this->saveShopMenuBaseUrl($shop, (string) $request->input('menuBaseUrl'));
         }
@@ -211,18 +223,27 @@ class CustomerMenuBotController extends Controller
     public function deleteToken(Request $request): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if ($denied = $this->requireSuperAdminAndPro($request, $shop)) {
+            return $denied;
+        }
         $shop->forceFill([
             'customer_bot_token' => null,
             'customer_bot_webhook_secret' => null,
             'customer_bot_enabled' => false,
         ])->save();
 
-        return response()->json($this->settingsPayload($shop->refresh()));
+        return response()->json($this->settingsPayload($shop->refresh(), true));
     }
 
     public function subscribers(Request $request): JsonResponse
     {
         $shop = $this->resolveLoyaltyShop($request);
+        if (! $shop->isPro()) {
+            return response()->json([
+                'total' => 0,
+                'subscribers' => [],
+            ]);
+        }
         $search = trim((string) $request->query('search', ''));
 
         $items = CustomerBotSubscriber::withoutShopScope()
@@ -361,26 +382,49 @@ class CustomerMenuBotController extends Controller
         return $request ? $request->getSchemeAndHttpHost() : '';
     }
 
-    private function settingsPayload(Shop $shop): array
+    private function requireSuperAdminAndPro(Request $request, Shop $shop): ?JsonResponse
+    {
+        if (! $request->user()?->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Customer Menu Bot settings are managed by Super Admin. Please contact Super Admin to update them.',
+                'code' => 'CUSTOMER_BOT_MANAGED_BY_SUPER_ADMIN',
+            ], 403);
+        }
+
+        if (! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Customer Menu & Telegram Bot requires the Pro plan.',
+                'code' => 'PLAN_UPGRADE_REQUIRED',
+                'requiredPlan' => Shop::PLAN_PRO,
+                'currentPlan' => $shop->plan,
+            ], 403);
+        }
+
+        return null;
+    }
+
+    private function settingsPayload(Shop $shop, bool $isSuperAdmin = false): array
     {
         $username = ltrim(trim((string) ($shop->customer_bot_username ?? '')), '@');
         $menuBaseUrl = $this->resolveShopMenuBaseUrl($shop);
+        $isPro = $shop->isPro();
 
         return [
             'shopId' => $shop->id,
             'shopSlug' => $shop->slug,
             'shopName' => $shop->name,
+            'plan' => $shop->plan,
             'hasToken' => $shop->hasCustomerBotToken(),
             'customerBotUsername' => $username,
-            'customerBotEnabled' => (bool) $shop->customer_bot_enabled,
+            'customerBotEnabled' => $isPro && (bool) $shop->customer_bot_enabled,
             'customerBotReady' => $shop->isCustomerBotReady(),
-            'customerBotAdminChatId' => (string) ($shop->customer_bot_admin_chat_id ?? ''),
+            'customerBotAdminChatId' => $isSuperAdmin ? (string) ($shop->customer_bot_admin_chat_id ?? '') : '',
             'menuBaseUrl' => $menuBaseUrl,
             'hasWebhookSecret' => filled($shop->customer_bot_webhook_secret),
             'menuHubPath' => '/menu-hub/'.rawurlencode($shop->slug),
             'digitalMenuPath' => '/m/'.rawurlencode($shop->slug),
-            'botDeepLink' => $username !== '' ? "https://t.me/{$username}?start=menu_".rawurlencode($shop->slug) : '',
-            'subscriberCount' => CustomerBotSubscriber::withoutShopScope()->where('shop_id', $shop->id)->count(),
+            'botDeepLink' => $isPro && $username !== '' ? "https://t.me/{$username}?start=menu_".rawurlencode($shop->slug) : '',
+            'subscriberCount' => $isPro ? CustomerBotSubscriber::withoutShopScope()->where('shop_id', $shop->id)->count() : 0,
         ];
     }
 }

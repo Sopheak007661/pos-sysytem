@@ -40,7 +40,7 @@ class OrderOtpController extends Controller
             ], 403);
         }
 
-        if (! $shop->allow_online_order) {
+        if (! $shop->isPro() || ! $shop->allow_online_order) {
             return response()->json([
                 'message' => 'Online ordering is currently disabled for this shop.',
                 'code' => 'ONLINE_ORDER_DISABLED',
@@ -141,7 +141,7 @@ class OrderOtpController extends Controller
             ], 403);
         }
 
-        if (! $shop->allow_online_order) {
+        if (! $shop->isPro() || ! $shop->allow_online_order) {
             return response()->json([
                 'message' => 'Online ordering is currently disabled for this shop.',
             ], 403);

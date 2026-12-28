@@ -111,9 +111,9 @@ class PosController extends Controller
 
             return response()->json([
                 'shop' => $shop->toPublicArray(),
-                'allowOnlineOrder' => (bool) $shop->allow_online_order,
-                'requirePhoneOtp' => (bool) $shop->require_phone_otp,
-                'otpChannel' => $shop->otp_channel ?: Shop::OTP_NONE,
+                'allowOnlineOrder' => $shop->isPro() && (bool) $shop->allow_online_order,
+                'requirePhoneOtp' => $shop->isPro() && (bool) $shop->require_phone_otp,
+                'otpChannel' => $shop->isPro() ? ($shop->otp_channel ?: Shop::OTP_NONE) : Shop::OTP_NONE,
                 'tableOrderingEnabled' => $shop->isPro(),
                 'products' => $products,
                 'categories' => $categories,
@@ -144,7 +144,7 @@ class PosController extends Controller
             ], 403);
         }
 
-        if (! $shop->allow_online_order) {
+        if (! $shop->isPro() || ! $shop->allow_online_order) {
             return response()->json([
                 'message' => 'Online ordering is currently disabled for this shop. Please show your selection to the cashier.',
                 'code' => 'ONLINE_ORDER_DISABLED',
@@ -1456,7 +1456,7 @@ class PosController extends Controller
         $shop = app(ShopContext::class)->resolveEffectiveShop();
         abort_unless($shop, 404, 'No active shop found.');
 
-        // Admins cannot change plan, status, expires_at, shop name/logo, or Telegram bot credentials/settings.
+        // Admins cannot change plan, status, expires_at, shop name/logo, online ordering/OTP, or Telegram bot credentials/settings.
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'logoUrl' => ['nullable', 'string', 'max:500'],
@@ -1478,6 +1478,32 @@ class PosController extends Controller
             ], 403);
         }
 
+        // Only Super Admin may configure public online ordering or phone OTP settings.
+        $isChangingOnlineOrder = array_key_exists('allowOnlineOrder', $data)
+            || array_key_exists('requirePhoneOtp', $data)
+            || array_key_exists('otpChannel', $data);
+        if ($isChangingOnlineOrder && ! $request->user()->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Public online ordering and OTP settings are managed by Super Admin. Please contact Super Admin to update them.',
+                'code' => 'ONLINE_ORDER_MANAGED_BY_SUPER_ADMIN',
+            ], 403);
+        }
+
+        // Only Pro shops can have public online ordering or OTP enabled.
+        if ($isChangingOnlineOrder && ! $shop->isPro()) {
+            $triesToEnable = (bool) ($data['allowOnlineOrder'] ?? false)
+                || (bool) ($data['requirePhoneOtp'] ?? false)
+                || (isset($data['otpChannel']) && $data['otpChannel'] !== Shop::OTP_NONE);
+            if ($triesToEnable) {
+                return response()->json([
+                    'message' => 'Public online ordering and OTP verification require the Pro plan.',
+                    'code' => 'PLAN_UPGRADE_REQUIRED',
+                    'requiredPlan' => Shop::PLAN_PRO,
+                    'currentPlan' => $shop->plan,
+                ], 403);
+            }
+        }
+
         // Only Super Admin may configure Telegram bot settings or Chat ID.
         $isChangingTelegram = array_key_exists('telegramDailyEnabled', $data) || array_key_exists('telegramChatId', $data);
         if ($isChangingTelegram && ! $request->user()->isSuperAdmin()) {
@@ -1493,7 +1519,7 @@ class PosController extends Controller
         $nextOtpChannel = array_key_exists('otpChannel', $data)
             ? (string) $data['otpChannel']
             : (string) ($shop->otp_channel ?: Shop::OTP_NONE);
-        if ($nextRequireOtp && $nextOtpChannel === Shop::OTP_NONE) {
+        if ($shop->isPro() && $nextRequireOtp && $nextOtpChannel === Shop::OTP_NONE) {
             return response()->json([
                 'message' => 'Select an OTP delivery channel (SMS or Telegram) when phone OTP verification is enabled.',
                 'code' => 'OTP_CHANNEL_REQUIRED',
@@ -1523,14 +1549,20 @@ class PosController extends Controller
         if (array_key_exists('exchangeRate', $data)) {
             $updates['exchange_rate'] = round((float) $data['exchangeRate'], 2);
         }
-        if (array_key_exists('allowOnlineOrder', $data)) {
-            $updates['allow_online_order'] = (bool) $data['allowOnlineOrder'];
-        }
-        if (array_key_exists('requirePhoneOtp', $data)) {
-            $updates['require_phone_otp'] = (bool) $data['requirePhoneOtp'];
-        }
-        if (array_key_exists('otpChannel', $data)) {
-            $updates['otp_channel'] = (string) $data['otpChannel'];
+        if ($shop->isPro()) {
+            if (array_key_exists('allowOnlineOrder', $data)) {
+                $updates['allow_online_order'] = (bool) $data['allowOnlineOrder'];
+            }
+            if (array_key_exists('requirePhoneOtp', $data)) {
+                $updates['require_phone_otp'] = (bool) $data['requirePhoneOtp'];
+            }
+            if (array_key_exists('otpChannel', $data)) {
+                $updates['otp_channel'] = (string) $data['otpChannel'];
+            }
+        } elseif ($isChangingOnlineOrder) {
+            $updates['allow_online_order'] = false;
+            $updates['require_phone_otp'] = false;
+            $updates['otp_channel'] = Shop::OTP_NONE;
         }
         if (array_key_exists('telegramChatId', $data)) {
             $updates['telegram_chat_id'] = $data['telegramChatId'];

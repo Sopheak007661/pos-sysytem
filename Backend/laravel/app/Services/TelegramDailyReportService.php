@@ -545,6 +545,17 @@ class TelegramDailyReportService
             'format' => 'pdf',
         ];
 
+        if (! $shop->isPro()) {
+            return TelegramReportLog::query()->create([
+                'shop_id' => $shop->id,
+                'report_date' => $date,
+                'status' => 'failed',
+                'error' => 'Telegram daily reports require the Pro plan.',
+                'payload_summary' => $logSummary,
+                'sent_at' => now(),
+            ]);
+        }
+
         if (! $shop->telegram_bot_enabled) {
             return TelegramReportLog::query()->create([
                 'shop_id' => $shop->id,

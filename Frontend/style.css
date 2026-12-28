@@ -4610,7 +4610,18 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 }
 
 .saas-bot-modal {
-    max-width: 560px;
+    max-width: 680px;
+}
+
+.saas-bot-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-muted);
 }
 
 .saas-status-badge.is-neutral {
@@ -5173,6 +5184,55 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 }
 
 /* Customer Menu Bot & Menu Hub QR Landing */
+.shop-bots-card {
+    grid-column: 1 / -1;
+}
+
+.shop-bots-managed-note {
+    margin: 0 0 12px;
+}
+
+.shop-bots-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+}
+
+.shop-bot-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-muted);
+}
+
+.shop-bot-item .saas-card-head {
+    width: 100%;
+}
+
+.shop-bot-item p {
+    margin: 0;
+}
+
+.shop-bot-item form {
+    width: 100%;
+}
+
+.shop-bot-handle {
+    margin: 2px 0;
+    font-size: 0.95rem;
+}
+
+@media (max-width: 720px) {
+    .shop-bots-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .customer-bot-card {
     grid-column: 1 / -1;
 }

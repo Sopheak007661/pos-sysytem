@@ -24,7 +24,8 @@ function isPublicOrigin(origin) {
 }
 
 export default function CustomerMenuBotCard({ app }) {
-    const { tUI, windowOrigin, activeShop, notify, language } = app;
+    const { currentUser, tUI, windowOrigin, activeShop, onUpgradeClick, notify, language } = app;
+    const isSuperAdmin = currentUser?.role === 'super_admin';
     const shopId = activeShop?.id ?? null;
     const canvasRef = useRef(null);
     const posterCanvasRef = useRef(null);
@@ -66,7 +67,17 @@ export default function CustomerMenuBotCard({ app }) {
         setBotEnabled(Boolean(data.customerBotEnabled));
     }, []);
 
+    const activePlanIsPro = String(activeShop?.plan || '').trim().toLowerCase() === 'pro';
+
     useEffect(() => {
+        if (!activePlanIsPro) {
+            setSettings(null);
+            setSubscribers([]);
+            setSubscriberTotal(0);
+            setLoadError('');
+            setLoading(false);
+            return undefined;
+        }
         let active = true;
         setLoading(true);
         setLoadError('');
@@ -90,7 +101,9 @@ export default function CustomerMenuBotCard({ app }) {
                 if (active) setLoading(false);
             });
         return () => { active = false; };
-    }, [shopId, reloadKey, applySettings]);
+    }, [shopId, activePlanIsPro, reloadKey, applySettings]);
+
+    const isShopPro = String(settings?.plan || activeShop?.plan || '').trim().toLowerCase() === 'pro';
 
     const slug = settings?.shopSlug || activeShop?.slug || '';
     const shopName = settings?.shopName || activeShop?.name || '';
@@ -238,8 +251,8 @@ export default function CustomerMenuBotCard({ app }) {
                     <Bot size={13} strokeWidth={2} aria-hidden="true" />
                     {tUI('CUSTOMER MENU BOT')}
                 </span>
-                <span className={`saas-status-badge is-${botReady ? 'active' : 'neutral'}`}>
-                    {tUI(botReady ? 'Bot Ready' : 'Not Ready')}
+                <span className={`saas-status-badge is-${isShopPro && botReady ? 'active' : 'neutral'}`}>
+                    {!isShopPro ? tUI('Pro Only') : tUI(botReady ? 'Bot Ready' : 'Not Ready')}
                 </span>
             </div>
 
@@ -248,6 +261,17 @@ export default function CustomerMenuBotCard({ app }) {
                 {tUI('Manage your own customer Telegram bot for no-login menu browsing, join alerts, and sending invoices by phone number.')}
             </p>
 
+            {!isShopPro ? (
+                <div className="saas-locked-notice">
+                    <span>{tUI('Upgrade to Pro to enable the Customer Menu & Telegram Bot.')}</span>
+                    {!isSuperAdmin && (
+                        <button type="button" className="button button-outline button-small" onClick={() => onUpgradeClick?.({ message: 'Customer Menu & Telegram Bot requires the Pro plan.' })}>
+                            {tUI('See Pro Features')}
+                        </button>
+                    )}
+                </div>
+            ) : (
+                <>
             {loadError && !loading && (
                 <div className="customer-bot-error" role="alert">
                     <AlertTriangle size={15} strokeWidth={2} aria-hidden="true" />
@@ -263,6 +287,7 @@ export default function CustomerMenuBotCard({ app }) {
                 <p className="muted-copy">{tUI('Loading...')}</p>
             ) : (
                 <div className="customer-bot-layout">
+                    {isSuperAdmin ? (
                     <form className="customer-bot-form" autoComplete="off" onSubmit={handleSave}>
                         <label className="field-label">
                             {tUI('Customer Bot Token')}
@@ -384,6 +409,26 @@ export default function CustomerMenuBotCard({ app }) {
                             </a>
                         )}
                     </form>
+                    ) : (
+                        <div className="customer-bot-form">
+                            <div className="saas-bot-status">
+                                <p className="muted-copy icon-text-inline">
+                                    <ShieldCheck size={15} aria-hidden="true" />
+                                    <span>{tUI('Managed by Super Admin. Shop admins cannot change customer bot settings.')}</span>
+                                </p>
+                                <div className="saas-bot-ready-row">
+                                    <span className={`saas-tg-pill${botEnabled ? ' is-on' : ''}`}>
+                                        {tUI('Bot Status')}: {botReady ? tUI('Bot Ready') : tUI('Not Ready')}
+                                    </span>
+                                    {safeBotUsername && (
+                                        <a href={settings?.botDeepLink || `https://t.me/${safeBotUsername}`} target="_blank" rel="noreferrer" className="saas-slug-link">
+                                            @{safeBotUsername} <ExternalLink size={12} />
+                                        </a>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="customer-bot-qr-panel">
                         <div className="saas-card-head">
@@ -479,8 +524,10 @@ export default function CustomerMenuBotCard({ app }) {
                     )}
                 </div>
             )}
+                </>
+            )}
 
-            {printPosterOpen && createPortal(
+            {isShopPro && printPosterOpen && createPortal(
                 <div className="modal-backdrop qr-modal-backdrop qr-print-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPrintPosterOpen(false); }}>
                     <section className="modal-card qr-modal-card customer-bot-poster" role="dialog" aria-modal="true">
                         <div className="modal-heading no-print">

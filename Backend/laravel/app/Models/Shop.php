@@ -133,14 +133,15 @@ class Shop extends Model
 
     public function isCustomerBotReady(): bool
     {
-        return (bool) $this->customer_bot_enabled
+        return $this->isPro()
+            && (bool) $this->customer_bot_enabled
             && $this->hasCustomerBotToken()
             && filled($this->customer_bot_username);
     }
 
     public function isTelegramBotReady(): bool
     {
-        if (! $this->telegram_bot_enabled) {
+        if (! $this->isPro() || ! $this->telegram_bot_enabled) {
             return false;
         }
 
@@ -211,16 +212,16 @@ class Shop extends Model
             'expiresAt' => $this->expires_at?->toISOString(),
             'taxRate' => (float) ($this->tax_rate ?? 10.0),
             'exchangeRate' => (float) ($this->exchange_rate ?? 4000.0),
-            'allowOnlineOrder' => (bool) $this->allow_online_order,
-            'requirePhoneOtp' => (bool) $this->require_phone_otp,
-            'otpChannel' => $this->otp_channel ?: self::OTP_NONE,
-            'telegramBotEnabled' => (bool) $this->telegram_bot_enabled,
+            'allowOnlineOrder' => $this->isPro() && (bool) $this->allow_online_order,
+            'requirePhoneOtp' => $this->isPro() && (bool) $this->require_phone_otp,
+            'otpChannel' => $this->isPro() ? ($this->otp_channel ?: self::OTP_NONE) : self::OTP_NONE,
+            'telegramBotEnabled' => $this->isPro() && (bool) $this->telegram_bot_enabled,
             'telegramBotReady' => $this->isTelegramBotReady(),
-            'telegramBotUsername' => $this->telegram_bot_username ?: null,
+            'telegramBotUsername' => $this->isPro() ? ($this->telegram_bot_username ?: null) : null,
             'loyaltyEnabled' => $this->loyalty_enabled === null ? true : (bool) $this->loyalty_enabled,
-            'customerBotEnabled' => (bool) $this->customer_bot_enabled,
+            'customerBotEnabled' => $this->isPro() && (bool) $this->customer_bot_enabled,
             'customerBotReady' => $this->isCustomerBotReady(),
-            'customerBotUsername' => $this->customer_bot_username ?: null,
+            'customerBotUsername' => $this->isPro() ? ($this->customer_bot_username ?: null) : null,
         ];
     }
 
@@ -230,13 +231,14 @@ class Shop extends Model
             ...$this->toPublicArray(),
             'logo_url' => $this->logo_url,
             'expires_at' => $this->expires_at?->toISOString(),
-            'telegramDailyEnabled' => (bool) $this->telegram_daily_enabled,
-            'telegram_daily_enabled' => (bool) $this->telegram_daily_enabled,
-            'allow_online_order' => (bool) $this->allow_online_order,
-            'require_phone_otp' => (bool) $this->require_phone_otp,
-            'otp_channel' => $this->otp_channel ?: self::OTP_NONE,
+            'telegramDailyEnabled' => ($includeSecrets || $this->isPro()) && (bool) $this->telegram_daily_enabled,
+            'telegram_daily_enabled' => ($includeSecrets || $this->isPro()) && (bool) $this->telegram_daily_enabled,
+            'allow_online_order' => $this->isPro() && (bool) $this->allow_online_order,
+            'require_phone_otp' => $this->isPro() && (bool) $this->require_phone_otp,
+            'otp_channel' => $this->isPro() ? ($this->otp_channel ?: self::OTP_NONE) : self::OTP_NONE,
             'hasTelegramChatId' => filled($this->telegram_chat_id),
             'hasTelegramBotToken' => $this->hasTelegramBotToken(),
+            'hasCustomerBotToken' => $this->hasCustomerBotToken(),
             'hasKhqrConfig' => ! empty($this->khqr_config),
             'permissions' => $this->permissions(),
             'createdAt' => $this->created_at?->toISOString(),
@@ -244,6 +246,13 @@ class Shop extends Model
         ];
 
         if ($includeSecrets) {
+            $data['telegramBotEnabled'] = (bool) $this->telegram_bot_enabled;
+            $data['telegramBotUsername'] = $this->telegram_bot_username ?: null;
+            $data['customerBotEnabled'] = (bool) $this->customer_bot_enabled;
+            $data['customerBotUsername'] = $this->customer_bot_username ?: null;
+            $data['customerBotAdminChatId'] = $this->customer_bot_admin_chat_id ?: null;
+            $data['customerBotReady'] = $this->isCustomerBotReady();
+            $data['hasCustomerBotWebhookSecret'] = filled($this->customer_bot_webhook_secret);
             $data['telegram_chat_id'] = $this->telegram_chat_id;
             $data['telegramChatId'] = $this->telegram_chat_id;
             $data['telegramBotId'] = $this->telegram_bot_id ?: null;
