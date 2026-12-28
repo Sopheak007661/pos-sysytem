@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, Gift, Minus, Plus, QrCode, Search, ShoppingBag, Trash2, X } from 'lucide-react';
-import { assetUrl } from '../services/api';
+import { AlertTriangle, Bot, CheckCircle2, Gift, Minus, Plus, QrCode, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { api, assetUrl } from '../services/api';
 import LoyaltyCardModal from './LoyaltyCardModal';
 import LoyaltyCardQrModal from './LoyaltyCardQrModal';
 import { parseLoyaltyQrValue } from '../utils/loyaltyQr';
@@ -11,6 +11,7 @@ const ProductQrScanner = lazy(() => import('./ProductQrScanner'));
 
 export default function Cart({ app, customer = false }) {
     const { tUI, cartCount, cart, customerName, setCustomerName, customerPhone, setCustomerPhone,
+        sendCustomerBotInvoice, setSendCustomerBotInvoice,
         changeQuantity, clearCart, removeCartItem, total, subtotal, tax, taxRate, paymentMethod, setPaymentMethod, submitOrder,
         orderPending, money, shiftIsOpen, notify, settings,
         loyaltyCard, attachLoyaltyCard, lookupLoyaltyCard, clearLoyaltyCard,
@@ -21,12 +22,50 @@ export default function Cart({ app, customer = false }) {
     const [scannerOpen, setScannerOpen] = useState(false);
     const [cardModalOpen, setCardModalOpen] = useState(false);
     const [qrCard, setQrCard] = useState(null);
+    const [botLookup, setBotLookup] = useState({ status: 'idle', name: '', botReady: false });
 
     useEffect(() => {
         if (!removalItemId) return undefined;
         const timer = window.setTimeout(() => setRemovalItemId(null), 2000);
         return () => window.clearTimeout(timer);
     }, [removalItemId]);
+
+    useEffect(() => {
+        if (customer) return undefined;
+        const digits = String(customerPhone || '').replace(/\D+/g, '');
+        if (digits.length < 7) {
+            setBotLookup({ status: 'idle', name: '', botReady: false });
+            return undefined;
+        }
+        let cancelled = false;
+        setBotLookup(prev => ({ ...prev, status: 'checking' }));
+        const timer = window.setTimeout(() => {
+            api.get(`/customer-bot/subscribers/lookup?phone=${encodeURIComponent(customerPhone.trim())}`)
+                .then(res => {
+                    if (cancelled) return;
+                    if (res?.found) {
+                        setBotLookup({
+                            status: 'found',
+                            name: res.subscriber?.name || '',
+                            botReady: Boolean(res.botReady)
+                        });
+                    } else {
+                        setBotLookup({
+                            status: 'not_found',
+                            name: '',
+                            botReady: Boolean(res?.botReady)
+                        });
+                    }
+                })
+                .catch(() => {
+                    if (!cancelled) setBotLookup({ status: 'idle', name: '', botReady: false });
+                });
+        }, 380);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [customer, customerPhone]);
 
     async function findLoyaltyCard(rawValue = loyaltyCode) {
         unlockAudio();
@@ -134,7 +173,41 @@ export default function Cart({ app, customer = false }) {
         </div>}
         {customer
             ? <><label className="field-label">{tUI('Your name')}<input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Name for the order')} required disabled={orderPending} /></label><label className="field-label">{tUI('Phone or contact')}<input className="text-field" value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder={tUI('How can we reach you?')} disabled={orderPending} /></label></>
-            : <label className="customer-field"><input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Customer name')} aria-label={tUI('Customer name')} disabled={orderPending} /></label>}
+            : <>
+                <label className="customer-field"><input className="text-field" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={tUI('Customer name')} aria-label={tUI('Customer name')} disabled={orderPending} /></label>
+                <div className="cart-bot-phone-wrap">
+                    <input
+                        className="text-field"
+                        type="tel"
+                        value={customerPhone}
+                        onChange={event => setCustomerPhone(event.target.value)}
+                        placeholder={tUI('Customer phone (Telegram invoice)')}
+                        aria-label={tUI('Customer phone (Telegram invoice)')}
+                        disabled={orderPending}
+                    />
+                    {botLookup.status !== 'idle' && (
+                        <div className={`cart-bot-status is-${botLookup.status}`}>
+                            <Bot size={13} strokeWidth={2} aria-hidden="true" />
+                            <span>
+                                {botLookup.status === 'checking' && tUI('Checking bot...')}
+                                {botLookup.status === 'found' && `${tUI('Joined bot')}${botLookup.name ? `: ${botLookup.name}` : ''}`}
+                                {botLookup.status === 'not_found' && tUI('Not in bot yet')}
+                            </span>
+                        </div>
+                    )}
+                    {botLookup.status === 'found' && setSendCustomerBotInvoice && (
+                        <label className="checkbox-label cart-bot-send-toggle">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(sendCustomerBotInvoice)}
+                                disabled={orderPending}
+                                onChange={event => setSendCustomerBotInvoice(event.target.checked)}
+                            />
+                            {tUI('Send invoice to Telegram bot')}
+                        </label>
+                    )}
+                </div>
+            </>}
         {cart.length ? <div className="cart-items">{cart.map(item => <div className="cart-item" key={item.id} onClick={() => setRemovalItemId(item.id)}>
             <img src={assetUrl(item.image)} alt="" />
             <div className="cart-item-copy"><strong>{tUI(item.name)}</strong>{item.promotionName

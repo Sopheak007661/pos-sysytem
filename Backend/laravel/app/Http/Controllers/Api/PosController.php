@@ -17,6 +17,7 @@ use App\Models\Slide;
 use App\Models\StockItem;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\CustomerMenuBotService;
 use App\Services\LoyaltyService;
 use App\Services\OrderOtpService;
 use App\Services\StockService;
@@ -506,6 +507,7 @@ class PosController extends Controller
             'clientRequestId' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
             'loyaltyCardCode' => ['nullable', 'string', 'max:80'],
             'loyaltyRewardId' => ['nullable', 'integer'],
+            'sendCustomerBotInvoice' => ['sometimes', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'string'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000'],
@@ -516,9 +518,10 @@ class PosController extends Controller
         }
 
         $issuedRewards = collect();
+        $createdOrder = null;
         try {
-            $response = app(ShopContext::class)->runForShop($shopId, function () use ($data, $user, $shop, $shopId, &$issuedRewards): JsonResponse {
-                return DB::transaction(function () use ($data, $user, $shop, $shopId, &$issuedRewards): JsonResponse {
+            $response = app(ShopContext::class)->runForShop($shopId, function () use ($data, $user, $shop, $shopId, &$issuedRewards, &$createdOrder): JsonResponse {
+                return DB::transaction(function () use ($data, $user, $shop, $shopId, &$issuedRewards, &$createdOrder): JsonResponse {
                 if (filled($data['clientRequestId'] ?? null)) {
                     $existingOrder = CafeOrder::query()
                         ->where('shop_id', $shopId)
@@ -649,8 +652,10 @@ class PosController extends Controller
                 $issuedRewards = app(LoyaltyService::class)->recordVisit($loyaltyCard, $taxable, $user, $order, null, (bool) $loyaltyReward)['rewards'];
             }
 
+            $createdOrder = $order->load(['items.product', 'loyaltyCard', 'loyaltyReward']);
+
             return response()->json([
-                ...$this->orderData($order->load(['items.product', 'loyaltyCard', 'loyaltyReward'])),
+                ...$this->orderData($createdOrder),
                 'earnedLoyaltyRewards' => $issuedRewards->map(fn (LoyaltyReward $reward): array => [
                     'id' => $reward->id,
                     'title' => $reward->title,
@@ -659,6 +664,39 @@ class PosController extends Controller
             ], 201);
                 });
             });
+
+            if (
+                $createdOrder
+                && $data['orderType'] === 'counter'
+                && ! empty($data['sendCustomerBotInvoice'])
+                && filled($data['customerPhone'] ?? null)
+            ) {
+                $invoiceResult = [
+                    'sent' => false,
+                    'matched' => false,
+                    'error' => null,
+                ];
+                try {
+                    $invoiceResult = app(ShopContext::class)->runForShop($shopId, function () use ($shop, $createdOrder, $data, $request): array {
+                        return app(CustomerMenuBotService::class)->sendInvoiceByPhone(
+                            $shop,
+                            $createdOrder,
+                            (string) $data['customerPhone'],
+                            TelegramDailyReportService::resolveLanguage($request),
+                        );
+                    });
+                } catch (\Throwable $error) {
+                    Log::warning('Customer bot invoice dispatch failed after order creation.', [
+                        'shop_id' => $shopId,
+                        'order_id' => $createdOrder->id,
+                        'error' => $error->getMessage(),
+                    ]);
+                    $invoiceResult['error'] = 'Could not deliver invoice to the customer Telegram bot.';
+                }
+                $payload = $response->getData(true);
+                $payload['customerBotInvoice'] = $invoiceResult;
+                $response->setData($payload);
+            }
         } catch (QueryException $error) {
             $sqlState = (string) ($error->errorInfo[0] ?? '');
             $driverCode = (int) ($error->errorInfo[1] ?? 0);

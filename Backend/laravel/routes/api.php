@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\CustomerMenuBotController;
 use App\Http\Controllers\Api\KhqrWebhookController;
 use App\Http\Controllers\Api\LoyaltyCampaignController;
 use App\Http\Controllers\Api\LoyaltyCardController;
@@ -63,6 +64,10 @@ Route::post('/m/{slug}/orders', [PosController::class, 'publicOrderBySlug'])->mi
 // Pro-gated KHQR auto-verification webhook
 Route::post('/webhooks/khqr/{slug}', [KhqrWebhookController::class, 'verify'])->middleware('throttle:60,1');
 
+// Public customer menu hub (two options: online menu & Telegram bot) + customer bot webhook
+Route::get('/menu-hub/{slug}', [CustomerMenuBotController::class, 'publicHub'])->middleware('throttle:120,1');
+Route::post('/customer-bot/webhook/{slug}', [CustomerMenuBotController::class, 'webhook'])->middleware('throttle:120,1');
+
 // Loyalty Telegram bot webhook & Mini App verified binding
 Route::post('/loyalty/telegram/webhook/{slug}', [LoyaltyTelegramController::class, 'webhook'])->middleware('throttle:120,1');
 Route::post('/loyalty/telegram/mini-app/bind', [LoyaltyTelegramController::class, 'miniAppBind'])->middleware('throttle:30,1');
@@ -102,6 +107,13 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
     Route::middleware('role:admin,super_admin')->group(function () {
         Route::get('/admin/shop', [PosController::class, 'getAdminShop']);
         Route::put('/admin/shop', [PosController::class, 'updateAdminShop']);
+        Route::get('/admin/customer-bot', [CustomerMenuBotController::class, 'show']);
+        Route::put('/admin/customer-bot', [CustomerMenuBotController::class, 'save']);
+        Route::post('/admin/customer-bot/verify', [CustomerMenuBotController::class, 'verify']);
+        Route::post('/admin/customer-bot/webhook', [CustomerMenuBotController::class, 'setWebhook']);
+        Route::post('/admin/customer-bot/sync', [CustomerMenuBotController::class, 'sync']);
+        Route::delete('/admin/customer-bot/token', [CustomerMenuBotController::class, 'deleteToken']);
+        Route::get('/admin/customer-bot/subscribers', [CustomerMenuBotController::class, 'subscribers']);
         Route::post('/admin/shop/logo', [PosController::class, 'uploadAdminShopLogo']);
         Route::delete('/admin/shop/logo', [PosController::class, 'deleteAdminShopLogo']);
         Route::get('/admin/system-health', [SystemHealthController::class, 'snapshot']);
@@ -188,6 +200,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
 
     Route::get('/orders', [PosController::class, 'orders']);
     Route::post('/orders', [PosController::class, 'storeOrder'])->middleware('throttle:30,1');
+    Route::get('/customer-bot/subscribers/lookup', [CustomerMenuBotController::class, 'lookupByPhone']);
+    Route::post('/customer-bot/orders/{orderId}/send-invoice', [CustomerMenuBotController::class, 'sendInvoice']);
     Route::get('/admin/online-orders/dashboard', [PosController::class, 'onlineOrderDashboard']);
     Route::get('/shifts', [PosController::class, 'shifts']);
     Route::get('/shifts/daily-sales', [PosController::class, 'dailyShiftSales']);

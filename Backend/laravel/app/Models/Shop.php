@@ -26,6 +26,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'tax_rate',
     'exchange_rate',
     'loyalty_enabled',
+    'customer_bot_token',
+    'customer_bot_username',
+    'customer_bot_enabled',
+    'customer_bot_admin_chat_id',
+    'customer_bot_webhook_secret',
 ])]
 class Shop extends Model
 {
@@ -48,6 +53,8 @@ class Shop extends Model
     /** @var list<string> */
     protected $hidden = [
         'telegram_bot_token',
+        'customer_bot_token',
+        'customer_bot_webhook_secret',
     ];
 
     protected function casts(): array
@@ -62,6 +69,7 @@ class Shop extends Model
             'tax_rate' => 'float',
             'exchange_rate' => 'float',
             'loyalty_enabled' => 'boolean',
+            'customer_bot_enabled' => 'boolean',
         ];
     }
 
@@ -86,6 +94,48 @@ class Shop extends Model
     public function hasTelegramBotToken(): bool
     {
         return filled($this->telegram_bot_token);
+    }
+
+    public function decryptedCustomerBotToken(): ?string
+    {
+        $stored = $this->customer_bot_token;
+        if (blank($stored)) {
+            return null;
+        }
+        try {
+            $token = trim((string) \Illuminate\Support\Facades\Crypt::decryptString((string) $stored));
+
+            return $token !== '' ? $token : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    public function decryptedCustomerBotWebhookSecret(): ?string
+    {
+        $stored = $this->customer_bot_webhook_secret;
+        if (blank($stored)) {
+            return null;
+        }
+        try {
+            $secret = trim((string) \Illuminate\Support\Facades\Crypt::decryptString((string) $stored));
+
+            return $secret !== '' ? $secret : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    public function hasCustomerBotToken(): bool
+    {
+        return filled($this->customer_bot_token);
+    }
+
+    public function isCustomerBotReady(): bool
+    {
+        return (bool) $this->customer_bot_enabled
+            && $this->hasCustomerBotToken()
+            && filled($this->customer_bot_username);
     }
 
     public function isTelegramBotReady(): bool
@@ -168,6 +218,9 @@ class Shop extends Model
             'telegramBotReady' => $this->isTelegramBotReady(),
             'telegramBotUsername' => $this->telegram_bot_username ?: null,
             'loyaltyEnabled' => $this->loyalty_enabled === null ? true : (bool) $this->loyalty_enabled,
+            'customerBotEnabled' => (bool) $this->customer_bot_enabled,
+            'customerBotReady' => $this->isCustomerBotReady(),
+            'customerBotUsername' => $this->customer_bot_username ?: null,
         ];
     }
 

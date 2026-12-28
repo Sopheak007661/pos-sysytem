@@ -17,6 +17,7 @@ import PromotionsPage from './components/PromotionsPage';
 import DigitalMenuPage from './components/DigitalMenuPage';
 import PublicOrderPage from './components/PublicOrderPage';
 import TenantMenuPage from './components/TenantMenuPage';
+import MenuHubPage from './components/MenuHubPage';
 import SuperAdminConsole from './components/SuperAdminConsole';
 import SuperAdminProfilePage from './components/SuperAdminProfilePage';
 import AdminProfilePage from './components/AdminProfilePage';
@@ -37,6 +38,23 @@ import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRe
 import { cafeDate } from './utils/cafeDate';
 import PWAInstallButton from './components/PWAInstallButton';
 import { applyAppBrandingToDocument, fetchAppBranding, normalizeAppBranding, readCachedAppBranding, writeCachedAppBranding } from './utils/appBranding';
+
+function parseMenuHubRoute() {
+    const params = new URLSearchParams(window.location.search);
+    const hubMatch = window.location.pathname.match(/^\/menu-hub\/([a-z0-9-]+)\/?$/i);
+    if (hubMatch) {
+        return { slug: hubMatch[1].toLowerCase() };
+    }
+    const openMatch = window.location.pathname.match(/^\/m\/([a-z0-9-]+)\/open\/?$/i);
+    if (openMatch) {
+        return { slug: openMatch[1].toLowerCase() };
+    }
+    const queryHub = (params.get('hub') || '').trim().toLowerCase();
+    if (/^[a-z0-9-]+$/.test(queryHub)) {
+        return { slug: queryHub };
+    }
+    return null;
+}
 
 function parseTenantMenuRoute() {
     const params = new URLSearchParams(window.location.search);
@@ -1414,6 +1432,59 @@ Object.assign(km, {
     'No global username set': 'មិនទាន់កំណត់ឈ្មោះបូតសកល',
     'No shops yet.': 'មិនទាន់មានហាងនៅឡើយទេ។',
 
+    // Customer Menu Bot & Menu Hub QR
+    'CUSTOMER MENU BOT': 'បូតម៉ឺនុយអតិថិជន',
+    'Customer Menu & Telegram Bot': 'ម៉ឺនុយអតិថិជន និង Telegram Bot',
+    'Manage your own customer Telegram bot for no-login menu browsing, join alerts, and sending invoices by phone number.': 'គ្រប់គ្រងបូត Telegram ផ្ទាល់ខ្លួនរបស់ហាងសម្រាប់អតិថិជនមើលម៉ឺនុយដោយមិនបាច់ចូលគណនី ទទួលដំណឹងពេលមានអតិថិជនថ្មី និងផ្ញើវិក្កយបត្រតាមលេខទូរស័ព្ទ។',
+    'Customer Bot Token': 'Token បូតអតិថិជន',
+    'Saved (enter new token to replace)': 'បានរក្សាទុក (បញ្ចូល Token ថ្មីដើម្បីប្ដូរ)',
+    'Token stored securely and never shown again.': 'Token ត្រូវបានរក្សាទុកដោយសុវត្ថិភាព និងមិនបង្ហាញម្ដងទៀតទេ។',
+    'Separate from the Super Admin daily report bot.': 'ដាច់ដោយឡែកពីបូតរបាយការណ៍ប្រចាំថ្ងៃរបស់អ្នកគ្រប់គ្រងកំពូល។',
+    'Admin Alert Chat ID': 'Chat ID សម្រាប់ទទួលដំណឹងអតិថិជនថ្មី',
+    'Receive an alert in Telegram when a new customer joins this bot.': 'ទទួលដំណឹងតាម Telegram ពេលមានអតិថិជនថ្មីចូលរួមបូតនេះ។',
+    'Enable customer menu bot': 'បើកដំណើរការបូតម៉ឺនុយអតិថិជន',
+    'Not Ready': 'មិនទាន់រួចរាល់',
+    'Verify': 'ផ្ទៀងផ្ទាត់',
+    'Verifying...': 'កំពុងផ្ទៀងផ្ទាត់...',
+    'Set Webhook': 'ភ្ជាប់ Webhook',
+    'Connecting...': 'កំពុងភ្ជាប់...',
+    'Syncing...': 'កំពុងធ្វើសមកាលកម្ម...',
+    'Remove Token': 'លុប Token',
+    'MENU & BOT QR': 'QR ម៉ឺនុយ និងបូត',
+    'Open page': 'បើកទំព័រ',
+    'Customers scan this QR to open a landing page with two options: Online Menu and Telegram Bot.': 'អតិថិជនស្កេន QR នេះដើម្បីបើកទំព័រដែលមានជម្រើសពីរ៖ ម៉ឺនុយអនឡាញ និង Telegram Bot។',
+    'Share': 'ចែករំលែក',
+    'Joined customers': 'អតិថិជនដែលបានចូលរួម',
+    'No customers have joined this bot yet.': 'មិនទាន់មានអតិថិជនចូលរួមបូតនេះនៅឡើយទេ។',
+    'No phone yet': 'មិនទាន់មានលេខទូរស័ព្ទ',
+    'NO LOGIN REQUIRED': 'មិនបាច់ចូលគណនី',
+    'Choose how you would like to view our menu.': 'ជ្រើសរើសវិធីដែលអ្នកចង់មើលម៉ឺនុយរបស់យើង។',
+    'Open Menu Online': 'បើកម៉ឺនុយអនឡាញ',
+    'View menu in your browser': 'មើលម៉ឺនុយតាមកម្មវិធីរុករក',
+    'Open Menu on Telegram Bot': 'បើកម៉ឺនុយលើ Telegram Bot',
+    'Get invoices on Telegram': 'ទទួលវិក្កយបត្រតាម Telegram',
+    'Telegram menu bot is not set up yet.': 'បូតម៉ឺនុយ Telegram មិនទាន់បានកំណត់នៅឡើយទេ។',
+    'Scan to open our Online Menu or Telegram Bot': 'ស្កេនដើម្បីបើកម៉ឺនុយអនឡាញ ឬ Telegram Bot',
+    '1. Open Menu Online': '១. បើកម៉ឺនុយអនឡាញ',
+    '2. Open Menu on Telegram Bot': '២. បើកម៉ឺនុយលើ Telegram Bot',
+    'PRINT POSTER': 'បោះពុម្ពផ្ទាំង QR',
+    'Customer phone (Telegram invoice)': 'លេខទូរស័ព្ទអតិថិជន (ផ្ញើវិក្កយបត្រ Telegram)',
+    'Checking bot...': 'កំពុងពិនិត្យបូត...',
+    'Joined bot': 'បានចូលរួមបូត',
+    'Not in bot yet': 'មិនទាន់ចូលរួមបូតនៅឡើយ',
+    'Send invoice to Telegram bot': 'ផ្ញើវិក្កយបត្រទៅ Telegram Bot',
+    'Send invoice to customer Telegram bot': 'ផ្ញើវិក្កយបត្រទៅ Telegram Bot របស់អតិថិជន',
+    'Invoice sent to Telegram bot.': 'បានផ្ញើវិក្កយបត្រទៅ Telegram Bot រួចរាល់។',
+    'Invoice sent to Telegram bot': 'បានផ្ញើវិក្កយបត្រទៅ Telegram Bot',
+    'Sending...': 'កំពុងផ្ញើ...',
+    'Menu QR link copied.': 'បានចម្លងតំណ QR ម៉ឺនុយរួចរាល់។',
+    'Customer menu bot settings saved.': 'បានរក្សាទុកការកំណត់បូតម៉ឺនុយអតិថិជនរួចរាល់។',
+    'Bot verified': 'បានផ្ទៀងផ្ទាត់បូតរួចរាល់',
+    'Webhook connected for customer menu bot.': 'បានភ្ជាប់ Webhook សម្រាប់បូតម៉ឺនុយអតិថិជនរួចរាល់។',
+    'New customers synced': 'បានទាញយកអតិថិជនថ្មី',
+    'No new customers found yet.': 'មិនទាន់មានអតិថិជនថ្មីនៅឡើយទេ។',
+    'Customer bot token removed.': 'បានលុប Token បូតអតិថិជនរួចរាល់។',
+
     // Guest Online Ordering, Delivery Location & Phone OTP
     'View-only menu. Please show your selected items to the cashier to order.': 'ម៉ឺនុយសម្រាប់មើលប៉ុណ្ណោះ។ សូមបង្ហាញមុខទំនិញដែលអ្នកជ្រើសទៅអ្នកគិតលុយដើម្បីបញ្ជាទិញ។',
     'Order Type': 'ប្រភេទការបញ្ជាទិញ',
@@ -1591,6 +1662,7 @@ function App() {
     const [expandedAdminGroup, setExpandedAdminGroup] = useState('sales');
     const [publicOrderMode] = useState(() => new URLSearchParams(window.location.search).get('order') === 'online');
     const [digitalMenuMode] = useState(() => new URLSearchParams(window.location.search).get('menu') === 'digital');
+    const [menuHubRoute] = useState(() => parseMenuHubRoute());
     const [tenantMenuRoute] = useState(() => parseTenantMenuRoute());
     const [cart, setCart] = useState([]);
     const [notice, setNotice] = useState('');
@@ -1604,6 +1676,7 @@ function App() {
     const [category, setCategory] = useState('All');
     const [customerName, setCustomerName] = useState('');
     const [customerPhone, setCustomerPhone] = useState('');
+    const [sendCustomerBotInvoice, setSendCustomerBotInvoice] = useState(false);
     const [loyaltyCard, setLoyaltyCard] = useState(null);
     const [loyaltyRewardId, setLoyaltyRewardId] = useState(null);
     const [paymentMethod, setPaymentMethod] = useState('Cash');
@@ -1649,7 +1722,7 @@ function App() {
         saveStorage(STORAGE.onlineSound, onlineSoundEnabled);
     }, [onlineSoundEnabled]);
     useEffect(() => {
-        if (digitalMenuMode) return undefined;
+        if (digitalMenuMode || menuHubRoute) return undefined;
         const unlockOnce = () => {
             unlockAudio();
         };
@@ -1661,7 +1734,7 @@ function App() {
             window.removeEventListener('keydown', unlockOnce);
             window.removeEventListener('touchstart', unlockOnce);
         };
-    }, [digitalMenuMode]);
+    }, [digitalMenuMode, menuHubRoute]);
     useEffect(() => {
         setUpgradeRequiredHandler(info => setUpgradePrompt(info));
         return () => setUpgradeRequiredHandler(null);
@@ -1682,7 +1755,7 @@ function App() {
         mobileBarsHiddenRef.current = false;
     }, [view, mobileMenuOpen]);
     useEffect(() => {
-        if (digitalMenuMode || tenantMenuRoute || !currentUser || publicOrderMode) {
+        if (digitalMenuMode || tenantMenuRoute || menuHubRoute || !currentUser || publicOrderMode) {
             setMobileBarsHidden(false);
             mobileBarsHiddenRef.current = false;
             return undefined;
@@ -1757,11 +1830,11 @@ function App() {
             if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', onMediaChange);
             else mediaQuery.removeListener(onMediaChange);
         };
-    }, [digitalMenuMode, tenantMenuRoute, currentUser, publicOrderMode, mobileMenuOpen]);
+    }, [digitalMenuMode, tenantMenuRoute, menuHubRoute, currentUser, publicOrderMode, mobileMenuOpen]);
     useEffect(() => {
         let active = true;
         const loadServerData = async () => {
-            if (tenantMenuRoute) return;
+            if (tenantMenuRoute || menuHubRoute) return;
             try {
                 if (digitalMenuMode) {
                     const menu = await api.get('/menu');
@@ -1834,7 +1907,7 @@ function App() {
             active = false;
             if (menuRefresh) window.clearInterval(menuRefresh);
         };
-    }, [digitalMenuMode, tenantMenuRoute]);
+    }, [digitalMenuMode, tenantMenuRoute, menuHubRoute]);
     useEffect(() => {
         if (!currentUser) return undefined;
         const refreshServerData = async () => {
@@ -2222,7 +2295,8 @@ function App() {
             shopId: activeShop?.id ?? null,
             online,
             name,
-            phone: online ? customerPhone.trim() : '',
+            phone: customerPhone.trim(),
+            sendCustomerBotInvoice: !online && sendCustomerBotInvoice && Boolean(customerPhone.trim()),
             paymentMethod,
             loyaltyCardCode: !online && loyaltyCard ? loyaltyCard.code : null,
             loyaltyRewardId: !online && loyaltyCard && selectedLoyaltyReward ? selectedLoyaltyReward.id : null,
@@ -2241,11 +2315,14 @@ function App() {
             const payload = {
                 orderType: online ? 'online' : 'counter',
                 customerName: name,
-                customerPhone: online ? customerPhone.trim() : '',
+                customerPhone: customerPhone.trim(),
                 paymentMethod,
                 items: cart.map(item => ({ id: item.id, quantity: item.quantity })),
                 clientRequestId: orderRequestRef.current.id
             };
+            if (!online && sendCustomerBotInvoice && customerPhone.trim()) {
+                payload.sendCustomerBotInvoice = true;
+            }
             if (!online && loyaltyCard) {
                 payload.loyaltyCardCode = loyaltyCard.code;
                 if (selectedLoyaltyReward) payload.loyaltyRewardId = selectedLoyaltyReward.id;
@@ -2256,11 +2333,19 @@ function App() {
             setCart([]);
             setCustomerName('');
             setCustomerPhone('');
+            setSendCustomerBotInvoice(false);
             setLoyaltyCard(null);
             setLoyaltyRewardId(null);
             if (online) setOnlineConfirmation(order);
             else {
                 setReceipt(order);
+                if (order.customerBotInvoice?.sent) {
+                    notify(order.customerBotInvoice.subscriberName
+                        ? `${tUI('Invoice sent to Telegram bot')}: ${order.customerBotInvoice.subscriberName}`
+                        : tUI('Invoice sent to Telegram bot.'));
+                } else if (order.customerBotInvoice && !order.customerBotInvoice.sent) {
+                    notify(tUI(order.customerBotInvoice.error || 'Could not send invoice to Telegram bot.'));
+                }
                 if (order.earnedLoyaltyRewards?.length) {
                     notify(`${tUI('Order completed. Customer earned reward')}: ${order.earnedLoyaltyRewards.map(reward => reward.title).join(', ')}`);
                 }
@@ -2655,6 +2740,7 @@ function App() {
         language, changeLanguage, currency, changeCurrency, theme, changeTheme, tUI, translate: text => t(text, language), auth, setAuth, login, loginPending, authMessage, setAuthMessage,
         khmerWeekdays, khmerShortWeekdays, search, setSearch, categories, categoryRecords, setCategoryRecords, categoriesChanged, category, setCategory, products, categoriesLabel,
         filteredProducts, addToCart, cartCount, cart, customerName, setCustomerName, customerPhone, setCustomerPhone,
+        sendCustomerBotInvoice, setSendCustomerBotInvoice,
         changeQuantity, clearCart, removeCartItem, total, subtotal, tax, taxRate, paymentMethod, setPaymentMethod, submitOrder, orderPending, money, shiftIsOpen,
         currentUser, activeShop, permissions, isSuperAdmin,
         onEnterShop: handleEnterShop,
@@ -2678,6 +2764,10 @@ function App() {
         publicOrderMode, digitalMenuMode,
         appBranding, onAppBrandingChange: handleAppBrandingChange
     };
+
+    if (menuHubRoute) {
+        return <MenuHubPage slug={menuHubRoute.slug} app={componentApp} />;
+    }
 
     if (tenantMenuRoute) {
         return <TenantMenuPage slug={tenantMenuRoute.slug} tableCode={tenantMenuRoute.tableCode} app={componentApp} />;

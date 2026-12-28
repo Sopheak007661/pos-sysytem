@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookOpen, Copy, ExternalLink, Globe, Lock, Save, Send, ShieldCheck, Store } from 'lucide-react';
 import OnlineOrdersDashboard from './OnlineOrdersDashboard';
+import CustomerMenuBotCard from './CustomerMenuBotCard';
 
 export default function OnlinePage({ app }) {
     const { tUI, windowOrigin, windowPath, isAdmin, isSuperAdmin, activeShop, settings, updateTelegramName, setActiveView, cart, shareOrder,
@@ -66,5 +67,6 @@ export default function OnlinePage({ app }) {
                 )}
             </div>
         )}
+        {isAdmin && <CustomerMenuBotCard app={app} />}
     </div></section>;
 }
