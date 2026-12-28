@@ -1,0 +1,9 @@
+# Goodday Cafe POS
+
+> Multi-tenant Point of Sale (POS) and public digital menu platform built for cafés and small shops, supporting fast counter ordering, table QR menus, shift tracking, promotions, stock alerts, loyalty cards, and Telegram reporting.
+
+## Key Pages
+
+- [POS & Admin Portal](https://sopheak.spstech.space/): Staff sign-in and full point-of-sale workspace for orders, shifts, inventory, promotions, and sales reports.
+- [Digital Menu](https://sopheak.spstech.space/?menu=digital): Public browsing view for customers to inspect menu items and prices.
+- [Shop QR Menus](https://sopheak.spstech.space/m/goodday-cafe): Shop-specific public digital menus with optional guest online ordering (dine-in, pickup, and delivery).

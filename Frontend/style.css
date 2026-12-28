@@ -90,15 +90,15 @@ html:lang(km) .data-table th { font-size: 11px; }
 .auth-form-wrap h2 { margin: 12px 0 6px; font-size: 28px; letter-spacing: -1.2px; }
 .muted-copy { color: var(--muted); line-height: 1.7; }
 .auth-notice { margin: 24px 0; }
-.field-label { display: flex; flex-direction: column; gap: 8px; margin: 17px 0; color: #53564e; font-size: 12px; font-weight: 700; }
+.field-label { display: flex; flex-direction: column; gap: 8px; margin: 17px 0; color: #243b2e; font-size: 12px; font-weight: 700; }
 .text-field { width: 100%; min-width: 0; height: 44px; padding: 0 13px; border: 1px solid #e8e7e1; border-radius: 9px; outline: none; background: #fff; color: var(--ink); font-size: 13px; font-weight: 400; transition: border-color .2s, box-shadow .2s; }
 .text-field::placeholder { color: var(--text-secondary); opacity: 1; }
 .text-field:focus { border-color: #839984; box-shadow: 0 0 0 3px rgba(83, 114, 88, .1); }
 .button { min-height: 43px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 17px; border: 1px solid transparent; border-radius: 9px; font-weight: 700; font-size: 12px; transition: transform .18s, background .18s, border-color .18s; }
 .button:hover:not(:disabled) { transform: translateY(-1px); }
 .button:disabled { cursor: not-allowed; opacity: .68; }
-.button-primary { background: var(--green); color: #fff; }
-.button-primary:hover:not(:disabled) { background: var(--green-dark); }
+.button-primary { background: #007634; color: #fff; }
+.button-primary:hover:not(:disabled) { background: #00612a; }
 .button-dark { background: #323831; color: #fff; }
 .button-outline { border-color: #e6e5de; background: #fff; color: #555950; }
 .button-outline:hover:not(:disabled) { border-color: #b8c5b7; }
@@ -1167,8 +1167,8 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 .table-card, .metric-card, .chart-card, .popular-card, .online-card, .product-card,
 .category-management-card, .order-panel, .search-wrap, .text-field, .category-chip,
 .date-chip, .modal-card, .record-print-card, .shift-print-card, .receipt-card { border-color: var(--line); }
-.button-primary, .checkout-button, .pos-cart-trigger { background: #009944; color: #fff; }
-.button-primary:hover:not(:disabled), .checkout-button:hover:not(:disabled), .pos-cart-trigger:hover { background: #007a36; }
+.button-primary, .checkout-button, .pos-cart-trigger { background: #007634; color: #fff; }
+.button-primary:hover:not(:disabled), .checkout-button:hover:not(:disabled), .pos-cart-trigger:hover { background: #00612a; }
 .button-dark { background: #0c3b23; color: #fff; }
 .button-outline, .theme-switch { border-color: #84bfa0; background: var(--surface); color: #0c3b23; }
 .button-outline:hover:not(:disabled), .theme-switch:hover { border-color: #009944; background: #e8f7ee; color: #0c3b23; }
@@ -1255,8 +1255,11 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
 :root[data-theme="dark"] .nav-group-button:hover, :root[data-theme="dark"] .nav-group-button.contains-active,
 :root[data-theme="dark"] .icon-button:hover, :root[data-theme="dark"] .soft-tag,
 :root[data-theme="dark"] .availability-toggle.is-available, :root[data-theme="dark"] .item-count { background: var(--surface-muted); color: #d2f0dd; }
+:root[data-theme="dark"] .field-label { color: #edf9f2; }
 :root[data-theme="dark"] .button-primary, :root[data-theme="dark"] .checkout-button,
-:root[data-theme="dark"] .pos-cart-trigger { background: #009944; color: #fff; }
+:root[data-theme="dark"] .pos-cart-trigger { background: #007634; color: #fff; }
+:root[data-theme="dark"] .button-primary:hover:not(:disabled), :root[data-theme="dark"] .checkout-button:hover:not(:disabled),
+:root[data-theme="dark"] .pos-cart-trigger:hover { background: #00612a; }
 :root[data-theme="dark"] .button-outline, :root[data-theme="dark"] .theme-switch { background: var(--surface); border-color: #538568; color: #d2f0dd; }
 :root[data-theme="dark"] .text-button, :root[data-theme="dark"] .table-price,
 :root[data-theme="dark"] .product-price, :root[data-theme="dark"] .invoice-number { color: #6ee7a0 !important; }
@@ -2550,7 +2553,8 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     box-shadow: 0 0 0 2px #34d379, 0 2px 8px rgba(52, 211, 121, 0.35);
 }
 
-.language-switch.language-switch-flags button.flag-switch-btn img {
+.language-switch.language-switch-flags button.flag-switch-btn img,
+.language-switch.language-switch-flags button.flag-switch-btn svg {
     width: 100%;
     height: 100%;
     object-fit: cover;

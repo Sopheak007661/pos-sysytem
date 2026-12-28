@@ -3,11 +3,43 @@ import { ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Tag, Trash2 } from
 import { assetUrl } from '../services/api';
 
 const HEADER_ASSETS = {
-    khmerFlag: '/assets/aistudio/image_4700f4e3.png',
-    englishFlag: '/assets/aistudio/image_6a0e6896.png',
     rielCoin: '/assets/aistudio/image_424206d6.png',
     dollarCoin: '/assets/aistudio/image_33e2bb52.png'
 };
+
+function CambodiaFlagIcon() {
+    return (
+        <svg viewBox="0 0 41 23" width="41" height="23" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+            <rect width="41" height="23" fill="#032EA1" />
+            <rect y="5.75" width="41" height="11.5" fill="#E00025" />
+            <g fill="#FFFFFF">
+                <rect x="12.5" y="14.7" width="16" height="1.4" />
+                <rect x="13.5" y="13.3" width="14" height="1.4" />
+                <rect x="14.5" y="11.1" width="12" height="2.2" />
+                <path d="M19 11.1V8.4l.75-.75.75-.95.75.95.75.75v2.7Z" />
+                <path d="M15.4 11.1V9.3l.6-.6.55-.65.55.65.6.6v1.8Z" />
+                <path d="M23.3 11.1V9.3l.6-.6.55-.65.55.65.6.6v1.8Z" />
+            </g>
+            <g fill="#E00025">
+                <rect x="19.9" y="12.5" width="1.2" height="2.2" />
+                <rect x="16.2" y="12.9" width="0.9" height="1.8" />
+                <rect x="23.9" y="12.9" width="0.9" height="1.8" />
+            </g>
+        </svg>
+    );
+}
+
+function EnglishFlagIcon() {
+    return (
+        <svg viewBox="0 0 41 23" width="41" height="23" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+            <rect width="41" height="23" fill="#012169" />
+            <path d="M0 0L41 23M41 0L0 23" stroke="#FFFFFF" strokeWidth="4.6" />
+            <path d="M0 0L41 23M41 0L0 23" stroke="#C8102E" strokeWidth="2.1" />
+            <path d="M20.5 0V23M0 11.5H41" stroke="#FFFFFF" strokeWidth="7.2" />
+            <path d="M20.5 0V23M0 11.5H41" stroke="#C8102E" strokeWidth="4.2" />
+        </svg>
+    );
+}
 
 export function EditIcon() {
     return <Pencil className="ui-icon record-action-icon" size={16} strokeWidth={1.85} aria-hidden="true" />;
@@ -56,7 +88,7 @@ export function LanguageSwitch({ language, onChange, label }) {
             title="ខ្មែរ (Khmer)"
             aria-pressed={language === 'km'}
         >
-            <img src={HEADER_ASSETS.khmerFlag} alt="Khmer" />
+            <CambodiaFlagIcon />
         </button>
         <button
             type="button"
@@ -66,7 +98,7 @@ export function LanguageSwitch({ language, onChange, label }) {
             title="English"
             aria-pressed={language === 'en'}
         >
-            <img src={HEADER_ASSETS.englishFlag} alt="English" />
+            <EnglishFlagIcon />
         </button>
     </div>;
 }

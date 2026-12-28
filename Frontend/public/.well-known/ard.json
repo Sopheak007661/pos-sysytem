@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "name": "Goodday Cafe POS",
+  "description": "Goodday Cafe POS and Digital Menu system for fast café ordering, table QR menus, and shift management.",
+  "url": "https://sopheak.spstech.space",
+  "capabilities": [
+    "digital_menu",
+    "online_ordering",
+    "pos_management"
+  ]
+}
