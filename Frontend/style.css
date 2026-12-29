@@ -1035,7 +1035,7 @@ html:lang(km) .data-table th { font-size: 11px; }
     .pos-cart-count { min-width: 21px; height: 21px; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 50%; background: rgba(255,255,255,.2); font-size: 11px; }
     .pos-cart-trigger strong { margin-left: auto; font-size: 13px; }
     .pos-cart-backdrop { position: fixed; inset: 0; z-index: 55; display: flex; align-items: flex-end; justify-content: center; padding-top: 16px; background: rgba(31,35,30,.48); backdrop-filter: blur(2px); }
-    .pos-cart-sheet { width: min(100%, 520px); max-height: 88vh; max-height: 88dvh; position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 22px 18px calc(17px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; background: #fff; box-shadow: 0 -8px 32px rgba(0,0,0,.12); }
+    .pos-cart-sheet { width: min(100%, 520px); max-height: 88vh; max-height: 88dvh; position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 22px 18px calc(24px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; background: #fff; box-shadow: 0 -8px 32px rgba(0,0,0,.12); }
     .pos-cart-sheet .order-panel-head { padding-right: 42px; }
     .pos-cart-sheet .cart-items { max-height: min(28vh, 220px); }
     .pos-cart-close { width: 34px; height: 34px; position: absolute; top: 15px; right: 14px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #f3f4f0; color: #656a60; font-size: 22px; }

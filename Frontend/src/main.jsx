@@ -1770,8 +1770,13 @@ function App() {
         return () => { active = false; };
     }, []);
     useEffect(() => {
-        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+        if (import.meta.env.PROD) {
             navigator.serviceWorker.register('/sw.js').catch(() => {});
+        } else {
+            navigator.serviceWorker.getRegistrations()
+                .then(regs => Promise.all(regs.map(reg => reg.unregister())))
+                .catch(() => {});
         }
     }, []);
     const [view, setView] = useState(() => viewFromPathname(window.location.pathname) || (currentUser?.role === 'super_admin' ? 'super-admin' : currentUser?.role === 'admin' ? 'dashboard' : 'pos'));
@@ -3202,7 +3207,26 @@ function App() {
 }
 
 const rootElement = document.getElementById('root');
-if (!window.__gooddayRoot) {
-    window.__gooddayRoot = createRoot(rootElement);
+if (!window.__gooddayRootState || window.__gooddayRootState.createRoot !== createRoot || window.__gooddayRootState.container !== rootElement) {
+    if (window.__gooddayRootState?.root) {
+        try { window.__gooddayRootState.root.unmount(); } catch {}
+    }
+    if (window.__gooddayRoot) {
+        try { window.__gooddayRoot.unmount(); } catch {}
+        delete window.__gooddayRoot;
+    }
+    window.__gooddayRootState = {
+        root: createRoot(rootElement),
+        createRoot,
+        container: rootElement
+    };
 }
-window.__gooddayRoot.render(<App />);
+window.__gooddayRootState.root.render(<App />);
+if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+        if (window.__gooddayRootState?.root) {
+            try { window.__gooddayRootState.root.unmount(); } catch {}
+            window.__gooddayRootState = null;
+        }
+    });
+}

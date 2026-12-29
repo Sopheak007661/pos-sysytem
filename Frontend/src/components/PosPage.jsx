@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Coffee, QrCode, Search, ShoppingBag, X } from 'lucide-react';
 import { CategoryFilterBar, POS_PRODUCT_PAGE_SIZE, ProductCard, ProductPagination, usePaginatedItems } from './common';
 import Cart from './Cart';
@@ -146,14 +147,14 @@ export default function PosPage({ app }) {
             <span className="pos-cart-count">{cartCount}</span>
             <strong>{money(total)}</strong>
         </button>
-        {cartOpen && <div className="pos-cart-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setCartOpen(false); }}>
+        {cartOpen && createPortal(<div className="pos-cart-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setCartOpen(false); }}>
             <aside className="pos-cart-sheet order-panel" role="dialog" aria-modal="true" aria-label={tUI('Your order')}>
                 <button className="pos-cart-close" type="button" onClick={() => setCartOpen(false)} aria-label={tUI('Close cart')}><X size={18} strokeWidth={2} aria-hidden="true" /></button>
                 <Cart app={app} />
             </aside>
-        </div>}
-        {scannerOpen && <Suspense fallback={<div className="modal-backdrop qr-modal-backdrop"><section className="modal-card qr-scanner-modal">{tUI('Loading')}</section></div>}>
+        </div>, document.body)}
+        {scannerOpen && createPortal(<Suspense fallback={<div className="modal-backdrop qr-modal-backdrop"><section className="modal-card qr-scanner-modal">{tUI('Loading')}</section></div>}>
             <ProductQrScanner tUI={tUI} onScan={addScannedProduct} onClose={() => setScannerOpen(false)} onError={message => notify(message || 'Unable to stop the QR scanner.')} />
-        </Suspense>}
+        </Suspense>, document.body)}
     </section>;
 }
