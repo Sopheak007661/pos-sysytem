@@ -10,7 +10,17 @@ import AuthPage from './components/AuthPage';
 import PosPage from './components/PosPage';
 import UpgradePromptModal from './components/UpgradePromptModal';
 import SoundSettingsPopover from './components/SoundSettingsPopover';
+import BackgroundLayer from './components/BackgroundLayer';
+import BackgroundSettingsPopover from './components/BackgroundSettingsPopover';
 import UserAvatar from './components/UserAvatar';
+import {
+    applyBackgroundToDocument,
+    clearBackgroundSettings,
+    getBackgroundScopeKey,
+    readBackgroundSettings,
+    saveBackgroundSettings,
+    saveDefaultBackgroundSettings
+} from './utils/backgroundTemplates';
 import { Logo, LanguageSwitch, CurrencySwitch, ThemeSwitch } from './components/common';
 import Modals from './components/Modals';
 import { api, getActiveShopId, getToken, setActiveShopId, setToken, setUpgradeRequiredHandler } from './services/api';
@@ -681,6 +691,39 @@ const km = {
     'Sound on': 'បើកសំឡេង',
     'Sound off': 'បិទសំឡេង',
     'Sound settings': 'ការកំណត់សំឡេង',
+    'Background': 'ផ្ទៃខាងក្រោយ',
+    'Background templates': 'គំរូផ្ទៃខាងក្រោយ',
+    'Choose a live or image background for your workspace.': 'ជ្រើសរើសផ្ទៃខាងក្រោយមានចលនា ឬរូបភាពសម្រាប់ប្រព័ន្ធរបស់អ្នក។',
+    'Template categories': 'ប្រភេទគំរូ',
+    'Animated': 'មានចលនា',
+    'Heritage': 'វប្បធម៌ខ្មែរ',
+    'Cafe': 'ហាងកាហ្វេ',
+    'Live': 'ចលនា',
+    'Clean Default': 'ផ្ទៃដើមស្អាត',
+    'Tech Network': 'បណ្តាញបច្ចេកវិទ្យា',
+    'Blue Wave': 'រលកពណ៌ខៀវ',
+    'Purple Neon': 'រលកពណ៌ស្វាយ',
+    'Aurora Mesh': 'ពន្លឺអូរ៉ូរ៉ា',
+    'Cyber Dots': 'ចំណុចរលកសាយប័រ',
+    'Coral Glow': 'ពន្លឺផ្កាថ្ម',
+    'Angkor Lotus': 'អង្គរ និងផ្កាឈូក',
+    'Angkor Sunset': 'ថ្ងៃលិចអង្គរ',
+    'Angkor Ivory': 'អង្គរពណ៌សភ្លុក',
+    'Khmer Gold': 'ស្លឹកមាសខ្មែរ',
+    "Don't Stress Cafe": 'ហាងកាហ្វេស្ងប់ចិត្ត',
+    'Sunny Coffee Shop': 'ហាងកាហ្វេពន្លឺថ្ងៃ',
+    'Golden Hour Cafe': 'តុកាហ្វេពេលល្ងាច',
+    'Overlay dim': 'កម្រិតស្រអាប់',
+    'Blur': 'ភាពព្រាល',
+    'Card style': 'រចនាប័ទ្មកាត',
+    'Glass': 'កញ្ចក់ថ្លា',
+    'Solid': 'ពណ៌ពេញ',
+    'Reset': 'កំណត់ដើមវិញ',
+    'Set as default': 'កំណត់ជាលំនាំដើម',
+    'Done': 'រួចរាល់',
+    'Background updated.': 'បានផ្លាស់ប្តូរផ្ទៃខាងក្រោយ។',
+    'Default background saved for this device.': 'បានរក្សាទុកផ្ទៃខាងក្រោយលំនាំដើមសម្រាប់ឧបករណ៍នេះ។',
+    'Background reset to default.': 'បានកំណត់ផ្ទៃខាងក្រោយទៅលំនាំដើមវិញ។',
     'Online order alert': 'ការជូនដំណឹងអនឡាញ',
     'Scan sound': 'សំឡេងស្កេន',
     'Volume': 'កម្រិតសំឡេង',
@@ -1706,6 +1749,8 @@ function App() {
     const [orderRevision, setOrderRevision] = useState(0);
     const [currentUser, setCurrentUser] = useState(null);
     const [activeShop, setActiveShop] = useState(null);
+    const bgScopeKey = getBackgroundScopeKey(currentUser, activeShop?.id || currentUser?.shopId || null);
+    const [bgSettings, setBgSettings] = useState(() => readBackgroundSettings(getBackgroundScopeKey(null, null)));
     const [permissions, setPermissions] = useState([]);
     const [shopBlockedError, setShopBlockedError] = useState(null);
     const [upgradePrompt, setUpgradePrompt] = useState(null);
@@ -1785,6 +1830,12 @@ function App() {
         document.documentElement.dataset.theme = theme;
         saveStorage(STORAGE.theme, theme);
     }, [theme]);
+    useEffect(() => {
+        setBgSettings(readBackgroundSettings(bgScopeKey));
+    }, [bgScopeKey]);
+    useEffect(() => {
+        applyBackgroundToDocument(bgSettings, theme);
+    }, [bgSettings, theme]);
     useEffect(() => {
         saveStorage(STORAGE.sidebarExpanded, sidebarExpanded);
     }, [sidebarExpanded]);
@@ -2102,6 +2153,21 @@ function App() {
     const changeLanguage = next => setLanguage(next === 'en' ? 'en' : 'km');
     const changeCurrency = next => setCurrency(next === 'KHR' ? 'KHR' : 'USD');
     const changeTheme = next => setTheme(next === 'dark' ? 'dark' : 'light');
+    const changeBgSettings = next => setBgSettings(saveBackgroundSettings(bgScopeKey, next));
+    const applyBgAsDefault = next => {
+        const saved = saveDefaultBackgroundSettings(next, bgScopeKey);
+        setBgSettings(saved);
+        notify('Default background saved for this device.');
+    };
+    const resetBgSettings = () => {
+        const next = clearBackgroundSettings(bgScopeKey);
+        setBgSettings(next.id === bgSettings.id ? { id: 'default', dim: 28, blur: 0, glass: true } : next);
+        if (next.id !== 'default') {
+            saveBackgroundSettings(bgScopeKey, { id: 'default', dim: 28, blur: 0, glass: true });
+            setBgSettings({ id: 'default', dim: 28, blur: 0, glass: true });
+        }
+        notify('Background reset to default.');
+    };
     function syncMenuProducts(menuProducts) {
         setProducts(menuProducts);
         setCart(previous => previous.map(item => {
@@ -2821,7 +2887,7 @@ function App() {
     }
 
     const componentApp = {
-        language, changeLanguage, currency, changeCurrency, theme, changeTheme, tUI, translate: text => t(text, language), auth, setAuth, login, loginPending, authMessage, setAuthMessage,
+        language, changeLanguage, currency, changeCurrency, theme, changeTheme, bgSettings, changeBgSettings, applyBgAsDefault, resetBgSettings, tUI, translate: text => t(text, language), auth, setAuth, login, loginPending, authMessage, setAuthMessage,
         khmerWeekdays, khmerShortWeekdays, search, setSearch, categories, categoryRecords, setCategoryRecords, categoriesChanged, category, setCategory, products, categoriesLabel,
         filteredProducts, addToCart, cartCount, cart, customerName, setCustomerName, customerPhone, setCustomerPhone,
         sendCustomerBotInvoice, setSendCustomerBotInvoice,
@@ -3021,6 +3087,7 @@ function App() {
         navigateView(key);
     }
     return <div className={`app-shell has-mobile-footer${mobileBarsHidden && !mobileMenuOpen ? ' mobile-bars-hidden' : ''}`}>
+        <BackgroundLayer settings={bgSettings} />
         {notice && <div className="toast-message" role="status">{tUI(notice)}</div>}
         {onlineOrderAlert && <div className="modal-backdrop online-alert-modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="online-alert-modal-title">
             <section className="online-alert-modal-card">
@@ -3106,7 +3173,7 @@ function App() {
                     </button>
                 </div>
             )}
-            <header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>{activeShop?.name || 'Goodday SaaS'}</span>{activeShop?.plan && <span className={`saas-plan-badge saas-topbar-plan${activeShop.plan === 'pro' ? ' is-pro' : ''}`}>{activeShop.plan === 'pro' ? 'Pro' : 'Starter'}</span>}<span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}{(!isSuperAdmin || activeShop) && <div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div>}<SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area"><Suspense fallback={routeFallback}>{pages[view]?.()}</Suspense></div></section>
+            <header className={`topbar${view === 'pos' ? ' topbar-pos' : ''}`}><button type="button" className="icon-button mobile-menu-button" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={tUI('Open menu')}><Menu size={20} strokeWidth={1.85} aria-hidden="true" /></button>{view !== 'pos' && <div className="breadcrumb"><span>{activeShop?.name || 'Goodday SaaS'}</span>{activeShop?.plan && <span className={`saas-plan-badge saas-topbar-plan${activeShop.plan === 'pro' ? ' is-pro' : ''}`}>{activeShop.plan === 'pro' ? 'Pro' : 'Starter'}</span>}<span className="breadcrumb-slash">/</span><strong>{tUI(titles[view])}</strong></div>}<div className="topbar-right">{view !== 'pos' && <span className="today-label"><Calendar size={14} strokeWidth={1.9} aria-hidden="true" /><span>{new Date().toLocaleDateString(language === 'km' ? 'km-KH' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span></span>}{(!isSuperAdmin || activeShop) && <div className={`topbar-shift-status${shiftIsOpen ? ' is-open' : ' is-closed'}`} title={shiftIsOpen ? `${tUI('Shift is open')} · ${tUI('Started')} ${new Date(openShift.openedAt).toLocaleTimeString()}` : tUI('Shift is closed')}><span className={`status-dot${shiftIsOpen ? ' status-dot-open' : ''}`} aria-hidden="true" /><strong>{tUI(shiftIsOpen ? 'Shift is open' : 'Shift is closed')}</strong>{shiftIsOpen && <><span className="shift-status-sep" aria-hidden="true">·</span><small>{new Date(openShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></>}</div>}<BackgroundSettingsPopover settings={bgSettings} onChange={changeBgSettings} onApplyDefault={applyBgAsDefault} onReset={resetBgSettings} canSetDefault={isSuperAdmin || isAdmin} tUI={tUI} /><SoundSettingsPopover onlineSoundEnabled={onlineSoundEnabled} onToggleOnlineSound={toggleOnlineSound} tUI={tUI} /><ThemeSwitch theme={theme} onChange={changeTheme} label={tUI(theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')} /><CurrencySwitch currency={currency} onChange={changeCurrency} label={tUI('Currency')} /><LanguageSwitch language={language} onChange={changeLanguage} label={tUI('Language')} /><button type="button" className="profile-avatar-button" onClick={openRoleProfile} title={tUI('Manage profile')} aria-label={tUI('Manage profile')}><UserAvatar user={currentUser} className="top-avatar" /></button></div></header><div className="content-area"><Suspense fallback={routeFallback}>{pages[view]?.()}</Suspense></div></section>
         <nav className="mobile-bottom-nav" aria-label={tUI('Main navigation')}>
             {mobileFooterItems.map(({ key, label, Icon, badge }) => {
                 const isMenu = key === 'menu';
