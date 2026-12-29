@@ -6349,7 +6349,6 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     z-index: 1;
 }
 
-:root[data-custom-bg] .main-area,
 :root[data-custom-bg] .content-area,
 :root[data-custom-bg] .auth-story,
 :root[data-custom-bg] .auth-panel {
@@ -6357,9 +6356,26 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     z-index: 1;
 }
 
-:root[data-custom-bg] .topbar {
-    position: relative;
-    z-index: 15;
+@media (min-width: 681px) {
+    :root[data-custom-bg] .main-area {
+        position: relative;
+        z-index: 1;
+    }
+
+    :root[data-custom-bg] .topbar {
+        position: relative;
+        z-index: 15;
+    }
+}
+
+@media (max-width: 680px) {
+    :root[data-custom-bg] .app-shell.has-mobile-footer .topbar {
+        position: fixed;
+        top: 0;
+        right: 0;
+        left: 0;
+        z-index: 35;
+    }
 }
 
 :root[data-custom-bg] .auth-form-wrap {
