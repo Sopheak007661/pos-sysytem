@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Trash2, X } from 'lucide-react';
+import StaffAvatar from './StaffAvatar';
 import { validateStaffDraft } from '../utils/staffAttendanceUtils';
 
 export default function StaffMemberModal({ member, saving, tUI, onSave, onClose }) {
@@ -15,6 +16,10 @@ export default function StaffMemberModal({ member, saving, tUI, onSave, onClose 
         active: true
     });
     const [errors, setErrors] = useState({});
+    const [photoFile, setPhotoFile] = useState(null);
+    const [photoPreview, setPhotoPreview] = useState('');
+    const [removePhoto, setRemovePhoto] = useState(false);
+    const photoInputRef = useRef(null);
 
     useEffect(() => {
         if (member) {
@@ -41,7 +46,47 @@ export default function StaffMemberModal({ member, saving, tUI, onSave, onClose 
             });
         }
         setErrors({});
+        setPhotoFile(null);
+        setPhotoPreview('');
+        setRemovePhoto(false);
     }, [member]);
+
+    useEffect(() => () => {
+        if (photoPreview && photoPreview.startsWith('blob:')) {
+            URL.revokeObjectURL(photoPreview);
+        }
+    }, [photoPreview]);
+
+    function handlePhotoSelect(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(file.type)) {
+            setErrors(prev => ({ ...prev, photo: 'Use a JPG, PNG, or WebP image.' }));
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            setErrors(prev => ({ ...prev, photo: 'Photo must be 2 MB or smaller.' }));
+            return;
+        }
+        if (photoPreview && photoPreview.startsWith('blob:')) {
+            URL.revokeObjectURL(photoPreview);
+        }
+        setErrors(prev => ({ ...prev, photo: undefined }));
+        setPhotoFile(file);
+        setPhotoPreview(URL.createObjectURL(file));
+        setRemovePhoto(false);
+    }
+
+    function handleRemovePhoto() {
+        if (photoPreview && photoPreview.startsWith('blob:')) {
+            URL.revokeObjectURL(photoPreview);
+        }
+        setPhotoFile(null);
+        setPhotoPreview('');
+        setRemovePhoto(true);
+    }
 
     function handleSubmit(event) {
         event.preventDefault();
@@ -60,8 +105,10 @@ export default function StaffMemberModal({ member, saving, tUI, onSave, onClose 
             scheduleEnd: draft.scheduleEnd || '17:00',
             lateGraceMinutes: Number(draft.lateGraceMinutes ?? 10),
             active: Boolean(draft.active)
-        });
+        }, { photoFile, removePhoto });
     }
+
+    const displayedPhoto = photoPreview || (removePhoto ? '' : (member?.photoUrl || ''));
 
     return (
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -77,6 +124,42 @@ export default function StaffMemberModal({ member, saving, tUI, onSave, onClose 
                 </div>
 
                 <form className="modal-form staff-form-grid" onSubmit={handleSubmit}>
+                    <div className="staff-photo-uploader field-full">
+                        <StaffAvatar name={draft.fullName || member?.fullName || 'Staff'} photoUrl={displayedPhoto} size={74} />
+                        <div className="staff-photo-actions">
+                            <strong>{tUI('Profile Photo')}</strong>
+                            <small>{tUI('JPG, PNG, or WebP · Max 2 MB')}</small>
+                            <div className="staff-photo-buttons">
+                                <input
+                                    ref={photoInputRef}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    className="attendance-file-input"
+                                    onChange={handlePhotoSelect}
+                                />
+                                <button
+                                    type="button"
+                                    className="button button-outline button-small"
+                                    onClick={() => photoInputRef.current?.click()}
+                                >
+                                    <Camera size={14} strokeWidth={2} />
+                                    {tUI(displayedPhoto ? 'Change Photo' : 'Upload Photo')}
+                                </button>
+                                {displayedPhoto && (
+                                    <button
+                                        type="button"
+                                        className="button button-outline button-small staff-photo-remove-btn"
+                                        onClick={handleRemovePhoto}
+                                    >
+                                        <Trash2 size={14} strokeWidth={1.9} />
+                                        {tUI('Remove')}
+                                    </button>
+                                )}
+                            </div>
+                            {errors.photo && <small className="field-error">{tUI(errors.photo)}</small>}
+                        </div>
+                    </div>
+
                     <label className="field-label field-full">
                         <span>{tUI('Full Name')} *</span>
                         <input

@@ -174,6 +174,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::post('/members', [StaffManagementController::class, 'storeMember']);
         Route::put('/members/{memberId}', [StaffManagementController::class, 'updateMember'])->whereNumber('memberId');
         Route::delete('/members/{memberId}', [StaffManagementController::class, 'deleteMember'])->whereNumber('memberId');
+        Route::post('/members/{memberId}/photo', [StaffManagementController::class, 'uploadMemberPhoto'])->whereNumber('memberId');
+        Route::delete('/members/{memberId}/photo', [StaffManagementController::class, 'deleteMemberPhoto'])->whereNumber('memberId');
         Route::post('/members/{memberId}/rotate-qr', [StaffManagementController::class, 'rotateQrToken'])->whereNumber('memberId');
         Route::get('/attendance', [StaffManagementController::class, 'attendance']);
         Route::post('/attendance/manual', [StaffManagementController::class, 'storeManualAttendance']);

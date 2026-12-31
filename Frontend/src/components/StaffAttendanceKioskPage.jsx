@@ -17,6 +17,7 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { api, assetUrl } from '../services/api';
 import { playLoyaltyVerifySound, playScanErrorSound, unlockAudio } from '../utils/sound';
 import FocusedCameraScanner from './FocusedCameraScanner';
+import StaffAvatar from './StaffAvatar';
 import { LanguageSwitch, ThemeSwitch } from './common';
 import { attendanceStatusMeta, formatDistanceMeters, parseStaffQrValue } from '../utils/staffAttendanceUtils';
 
@@ -528,8 +529,15 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
                                     )}
                                     {result.record && (
                                         <>
-                                            <div className="attendance-result-name">
-                                                {result.record.staffName} <span>({result.record.employeeCode})</span>
+                                            <div className="attendance-result-person">
+                                                <StaffAvatar
+                                                    name={result.record.staffName}
+                                                    photoUrl={result.record.staffPhotoUrl || result.record.photoUrl}
+                                                    size={40}
+                                                />
+                                                <div className="attendance-result-name">
+                                                    {result.record.staffName} <span>({result.record.employeeCode})</span>
+                                                </div>
                                             </div>
                                             <div className="attendance-result-meta">
                                                 <span className={`staff-action-badge ${result.record.action === 'check_in' ? 'is-in' : 'is-out'}`}>

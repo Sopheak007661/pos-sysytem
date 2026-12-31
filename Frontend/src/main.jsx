@@ -1949,6 +1949,19 @@ Object.assign(km, {
     'Attendance CSV exported.': 'បាននាំចេញឯកសារ CSV វត្តមាន។',
     'Date range presets': 'ជម្រើសចន្លោះកាលបរិច្ឆេទ',
     'Active filters': 'តម្រងកំពុងប្រើ',
+    'CHECK IN': 'ម៉ោងចូល',
+    'CHECK OUT': 'ម៉ោងចេញ',
+    'TOTAL TIME': 'ម៉ោងធ្វើការសរុប',
+    'METHOD / DISTANCE': 'វិធីសាស្ត្រ / ចម្ងាយ',
+    'Working': 'កំពុងធ្វើការ',
+    'scans': 'ដង',
+    'All scans on': 'ការស្កេនទាំងអស់នៅថ្ងៃ',
+    'Change Photo': 'ប្ដូររូបថត',
+    'JPG, PNG, or WebP · Max 2 MB': 'JPG, PNG ឬ WebP · អតិបរមា 2 MB',
+    'Use a JPG, PNG, or WebP image.': 'សូមប្រើរូបភាព JPG, PNG ឬ WebP។',
+    'Photo must be 2 MB or smaller.': 'រូបថតត្រូវមានទំហំ 2 MB ឬតូចជាងនេះ។',
+    'Could not upload staff profile photo.': 'មិនអាចបង្ហោះរូបថតបុគ្គលិកបានទេ។',
+    'Could not remove staff profile photo.': 'មិនអាចលុបរូបថតបុគ្គលិកបានទេ។',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;

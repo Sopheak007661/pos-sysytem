@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, Printer, RefreshCw, X } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
+import StaffAvatar from './StaffAvatar';
 import { createStaffQrValue } from '../utils/staffAttendanceUtils';
 
 export default function StaffQrModal({ member, shopName = '', tUI, onRotateQr, onClose }) {
@@ -44,6 +45,7 @@ export default function StaffQrModal({ member, shopName = '', tUI, onRotateQr, o
 
                 <div className="staff-qr-badge-card">
                     <p className="staff-qr-shop">{shopName}</p>
+                    <StaffAvatar name={member.fullName} photoUrl={member.photoUrl} size={64} className="staff-qr-avatar" />
                     <h3 className="staff-qr-name">{member.fullName}</h3>
                     <p className="staff-qr-role">{member.roleTitle || tUI('Staff')} · {member.employeeCode}</p>
                     <div className="product-qr-image staff-qr-canvas-wrap">

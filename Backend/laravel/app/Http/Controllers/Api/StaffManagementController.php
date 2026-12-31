@@ -12,7 +12,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use RuntimeException;
 
 class StaffManagementController extends Controller
 {
@@ -476,6 +479,7 @@ class StaffManagementController extends Controller
                     'staffName' => (string) $member->full_name,
                     'employeeCode' => (string) $member->employee_code,
                     'roleTitle' => (string) ($member->role_title ?: 'Staff'),
+                    'staffPhotoUrl' => $member->photo_url,
                     'action' => $resolvedAction,
                     'method' => $method,
                     'distanceMeters' => $distanceMeters,
@@ -667,7 +671,9 @@ class StaffManagementController extends Controller
 
         $code = $member->employee_code;
         $name = $member->full_name;
+        $oldPhoto = $member->photo_url;
         $member->delete();
+        $this->deleteStoredPhoto($oldPhoto, $memberId);
 
         ActivityLogger::record('staff_member_deleted', $request->user(), 'staff_member', $memberId, [
             'employeeCode' => $code,
@@ -675,6 +681,62 @@ class StaffManagementController extends Controller
         ], $request, (int) $shop->id);
 
         return response()->json(['message' => 'Staff member removed.']);
+    }
+
+    private function deleteStoredPhoto(?string $path, int $memberId): void
+    {
+        if (! $path || preg_match('#^https?://#i', $path) || str_starts_with($path, '/')) {
+            return;
+        }
+        $normalized = preg_replace('#^storage/#', '', ltrim($path, '/'));
+        if ($normalized && ! Storage::disk('public')->delete($normalized)) {
+            Log::warning('Unable to delete previous staff profile photo.', ['staff_member_id' => $memberId, 'path' => $normalized]);
+        }
+    }
+
+    public function uploadMemberPhoto(Request $request, int $memberId): JsonResponse
+    {
+        $shop = $this->resolveShopOrFail($request);
+        $member = StaffMember::query()->where('shop_id', $shop->id)->findOrFail($memberId);
+
+        $request->validate([
+            'photo' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $oldPhoto = $member->photo_url;
+        $path = $request->file('photo')->store("staff-avatars/{$shop->id}", 'public');
+        if (! $path) {
+            throw new RuntimeException('Unable to save the staff profile photo.');
+        }
+
+        $member->update(['photo_url' => $path]);
+        if ($oldPhoto && $oldPhoto !== $path) {
+            $this->deleteStoredPhoto($oldPhoto, $member->id);
+        }
+
+        ActivityLogger::record('staff_photo_updated', $request->user(), 'staff_member', $member->id, [
+            'employeeCode' => $member->employee_code,
+        ], $request, (int) $shop->id);
+
+        return response()->json([
+            'message' => 'Staff profile photo updated.',
+            'member' => $member->refresh()->toApiArray(true),
+        ]);
+    }
+
+    public function deleteMemberPhoto(Request $request, int $memberId): JsonResponse
+    {
+        $shop = $this->resolveShopOrFail($request);
+        $member = StaffMember::query()->where('shop_id', $shop->id)->findOrFail($memberId);
+
+        $oldPhoto = $member->photo_url;
+        $member->update(['photo_url' => null]);
+        $this->deleteStoredPhoto($oldPhoto, $member->id);
+
+        return response()->json([
+            'message' => 'Staff profile photo removed.',
+            'member' => $member->refresh()->toApiArray(true),
+        ]);
     }
 
     public function rotateQrToken(Request $request, int $memberId): JsonResponse
@@ -713,7 +775,7 @@ class StaffManagementController extends Controller
         }
 
         $query = StaffAttendanceLog::query()
-            ->with('staffMember:id,full_name,employee_code,role_title')
+            ->with('staffMember:id,full_name,employee_code,role_title,photo_url')
             ->where('shop_id', $shop->id)
             ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate), fn ($q) => $q->whereDate('attendance_date', '>=', $fromDate))
             ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate), fn ($q) => $q->whereDate('attendance_date', '<=', $toDate))
@@ -734,6 +796,70 @@ class StaffManagementController extends Controller
             })
             ->orderByDesc('scanned_at')
             ->orderByDesc('id');
+
+        if ($request->query('view') === 'daily') {
+            $page = max(1, (int) $request->query('page', 1));
+            $allLogs = $query->get()->map(fn (StaffAttendanceLog $log): array => $log->toApiArray());
+            $grouped = $allLogs->groupBy(fn (array $row): string => "{$row['attendanceDate']}|{$row['staffMemberId']}")
+                ->map(function ($rows): array {
+                    $sortedAsc = $rows->sortBy(fn (array $r) => $r['scannedAt'] ?? $r['scannedAtLocal'] ?? '')->values();
+                    $checkIn = $sortedAsc->firstWhere('action', StaffAttendanceLog::ACTION_CHECK_IN);
+                    $checkOut = $sortedAsc->where('action', StaffAttendanceLog::ACTION_CHECK_OUT)->last();
+                    $latest = $sortedAsc->last();
+                    $distanceRow = $sortedAsc->reverse()->first(fn (array $r) => $r['distanceMeters'] !== null);
+
+                    $totalSeconds = null;
+                    if ($checkIn && $checkOut && ! empty($checkIn['scannedAt']) && ! empty($checkOut['scannedAt'])) {
+                        $diff = strtotime($checkOut['scannedAt']) - strtotime($checkIn['scannedAt']);
+                        $totalSeconds = $diff >= 0 ? $diff : null;
+                    }
+
+                    return [
+                        'id' => "{$latest['attendanceDate']}-{$latest['staffMemberId']}",
+                        'staffMemberId' => $latest['staffMemberId'],
+                        'staffName' => $latest['staffName'],
+                        'employeeCode' => $latest['employeeCode'],
+                        'roleTitle' => $latest['roleTitle'],
+                        'staffPhotoUrl' => $latest['staffPhotoUrl'] ?? null,
+                        'attendanceDate' => $latest['attendanceDate'],
+                        'checkInTime' => $checkIn['scannedAtLocal'] ?? null,
+                        'checkInAt' => $checkIn['scannedAt'] ?? null,
+                        'checkInStatus' => $checkIn['status'] ?? null,
+                        'lateMinutes' => (int) ($checkIn['lateMinutes'] ?? 0),
+                        'checkOutTime' => $checkOut['scannedAtLocal'] ?? null,
+                        'checkOutAt' => $checkOut['scannedAt'] ?? null,
+                        'checkOutStatus' => $checkOut['status'] ?? null,
+                        'totalSeconds' => $totalSeconds,
+                        'method' => $latest['method'] ?? 'camera',
+                        'distanceMeters' => $distanceRow['distanceMeters'] ?? null,
+                        'accuracyMeters' => $distanceRow['accuracyMeters'] ?? null,
+                        'scanCount' => $rows->count(),
+                        'latestAt' => $latest['scannedAt'] ?? '',
+                        'scans' => $rows->values()->all(),
+                    ];
+                })
+                ->sortByDesc(fn (array $g) => "{$g['attendanceDate']}|{$g['latestAt']}")
+                ->values();
+
+            $total = $grouped->count();
+            $lastPage = max(1, (int) ceil($total / $perPage));
+            $currentPage = min($page, $lastPage);
+            $offset = ($currentPage - 1) * $perPage;
+            $slice = $grouped->slice($offset, $perPage)->values();
+
+            return response()->json([
+                'data' => $slice,
+                'view' => 'daily',
+                'meta' => [
+                    'currentPage' => $currentPage,
+                    'lastPage' => $lastPage,
+                    'perPage' => $perPage,
+                    'total' => $total,
+                    'from' => $total > 0 ? $offset + 1 : 0,
+                    'to' => $total > 0 ? $offset + $slice->count() : 0,
+                ],
+            ]);
+        }
 
         $paginated = $query->paginate($perPage);
 

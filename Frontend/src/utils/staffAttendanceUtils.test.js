@@ -5,6 +5,7 @@ import {
     buildActiveAttendanceFilterChips,
     buildAttendanceCsv,
     buildAttendanceKioskUrl,
+    buildDailyAttendanceCsv,
     calculateDistanceMeters,
     checkGeofence,
     countSecondaryAttendanceFilters,
@@ -12,10 +13,13 @@ import {
     detectAttendanceDatePreset,
     evaluateAttendanceStatus,
     formatDistanceMeters,
+    formatWorkedDuration,
     getAttendanceDatePresetRange,
+    groupAttendanceByStaffDay,
     markRapidDuplicateScans,
     parseStaffQrValue,
     sanitizeStaffPerPage,
+    staffInitials,
     validateLocationSettings,
     validateStaffDraft
 } from './staffAttendanceUtils.js';
@@ -184,3 +188,44 @@ test('countSecondaryAttendanceFilters, buildActiveAttendanceFilterChips, and bui
     assert.ok(csv.includes('"\'=Evil, Name"'));
     assert.ok(csv.includes('Duplicate Scan'));
 });
+
+test('groupAttendanceByStaffDay consolidates multiple scans into one row per staff per day', () => {
+    const rawLogs = [
+        { id: 7, staffMemberId: 2, staffName: 'Sot Meta', employeeCode: 'STF-002', roleTitle: 'Barista', staffPhotoUrl: 'staff-avatars/1/meta.jpg', attendanceDate: '2027-01-01', scannedAtLocal: '01:53:43', action: 'check_out', status: 'early_leave', method: 'camera', distanceMeters: 7, accuracyMeters: 12 },
+        { id: 6, staffMemberId: 2, staffName: 'Sot Meta', employeeCode: 'STF-002', roleTitle: 'Barista', attendanceDate: '2027-01-01', scannedAtLocal: '01:50:53', action: 'check_in', status: 'on_time', lateMinutes: 0, method: 'camera', distanceMeters: null },
+        { id: 5, staffMemberId: 1, staffName: 'Chan Sokmeta', employeeCode: 'STF-001', roleTitle: 'Barista', attendanceDate: '2027-01-01', scannedAtLocal: '01:18:42', action: 'check_in', status: 'on_time', lateMinutes: 0, method: 'manual' },
+        { id: 4, staffMemberId: 1, staffName: 'Chan Sokmeta', employeeCode: 'STF-001', roleTitle: 'Barista', attendanceDate: '2027-01-01', scannedAtLocal: '01:18:41', action: 'check_out', status: 'early_leave', method: 'manual' },
+        { id: 3, staffMemberId: 1, staffName: 'Chan Sokmeta', employeeCode: 'STF-001', roleTitle: 'Barista', attendanceDate: '2027-01-01', scannedAtLocal: '01:18:39', action: 'check_out', status: 'early_leave', method: 'manual' },
+        { id: 1, staffMemberId: 1, staffName: 'Chan Sokmeta', employeeCode: 'STF-001', roleTitle: 'Barista', attendanceDate: '2027-01-01', scannedAtLocal: '01:15:42', action: 'check_in', status: 'on_time', lateMinutes: 0, method: 'camera' }
+    ];
+
+    const daily = groupAttendanceByStaffDay(rawLogs);
+    assert.equal(daily.length, 2);
+
+    // Most recent staff activity first (Sot Meta 01:53:43)
+    assert.equal(daily[0].staffName, 'Sot Meta');
+    assert.equal(daily[0].checkInTime, '01:50:53');
+    assert.equal(daily[0].checkOutTime, '01:53:43');
+    assert.equal(daily[0].formattedDuration, '0h 02m');
+    assert.equal(daily[0].distanceMeters, 7);
+    assert.equal(daily[0].staffPhotoUrl, 'staff-avatars/1/meta.jpg');
+    assert.equal(daily[0].scanCount, 2);
+
+    // Chan Sokmeta keeps earliest check-in (01:15:42) and latest check-out (01:18:41)
+    assert.equal(daily[1].staffName, 'Chan Sokmeta');
+    assert.equal(daily[1].checkInTime, '01:15:42');
+    assert.equal(daily[1].checkOutTime, '01:18:41');
+    assert.equal(daily[1].scanCount, 4);
+
+    assert.equal(staffInitials('Chan Sokmeta'), 'CS');
+    assert.equal(staffInitials('Meta'), 'ME');
+    assert.equal(formatWorkedDuration(null), '—');
+    assert.equal(formatWorkedDuration(42), '42s');
+    assert.equal(formatWorkedDuration(2520), '0h 42m');
+    assert.equal(formatWorkedDuration(29700), '8h 15m');
+
+    const csv = buildDailyAttendanceCsv(daily);
+    assert.ok(csv.includes('Check In,Check Out,Total Time'));
+    assert.ok(csv.includes('01:50:53,01:53:43,0h 02m'));
+});
+

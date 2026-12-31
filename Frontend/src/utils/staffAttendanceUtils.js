@@ -395,3 +395,131 @@ export function buildAttendanceCsv(logs = []) {
     }
     return `\uFEFF${lines.join('\r\n')}`;
 }
+
+export function staffInitials(name) {
+    const clean = String(name || '').trim();
+    if (!clean) return 'ST';
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+        return `${Array.from(parts[0])[0] || ''}${Array.from(parts[parts.length - 1])[0] || ''}`.toUpperCase();
+    }
+    return Array.from(clean).slice(0, 2).join('').toUpperCase();
+}
+
+export function formatWorkedDuration(totalSeconds) {
+    if (totalSeconds === null || totalSeconds === undefined) return '—';
+    const secs = Math.floor(Number(totalSeconds));
+    if (!Number.isFinite(secs) || secs < 0) return '—';
+    const hours = Math.floor(secs / 3600);
+    const minutes = Math.floor((secs % 3600) / 60);
+    if (hours === 0 && minutes === 0) {
+        return `${secs}s`;
+    }
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+}
+
+export function groupAttendanceByStaffDay(rows = []) {
+    if (!Array.isArray(rows) || !rows.length) return [];
+
+    // Already grouped by backend (?view=daily)
+    const alreadyDaily = rows.every(r => r && ('checkInTime' in r || 'checkOutTime' in r));
+    if (alreadyDaily) {
+        return rows.map(row => ({
+            ...row,
+            formattedDuration: formatWorkedDuration(row.totalSeconds)
+        }));
+    }
+
+    const groups = new Map();
+    for (const log of rows) {
+        const dateKey = String(log?.attendanceDate || '').trim();
+        const staffKey = String(log?.staffMemberId ?? log?.employeeCode ?? log?.staffName ?? '').trim();
+        if (!dateKey || !staffKey) continue;
+        const key = `${dateKey}|${staffKey}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(log);
+    }
+
+    const daily = [];
+    for (const [key, list] of groups.entries()) {
+        const sortedAsc = [...list].sort((a, b) => {
+            const ta = parseLogTimestampSeconds(a) ?? 0;
+            const tb = parseLogTimestampSeconds(b) ?? 0;
+            if (ta !== tb) return ta - tb;
+            return Number(a?.id || 0) - Number(b?.id || 0);
+        });
+
+        const checkIn = sortedAsc.find(item => item.action === 'check_in') || null;
+        const checkOuts = sortedAsc.filter(item => item.action === 'check_out');
+        const checkOut = checkOuts.length ? checkOuts[checkOuts.length - 1] : null;
+        const latest = sortedAsc[sortedAsc.length - 1];
+        const withDistance = [...sortedAsc].reverse().find(item => item.distanceMeters !== null && item.distanceMeters !== undefined) || null;
+        const withPhoto = [...sortedAsc].reverse().find(item => item.staffPhotoUrl || item.photoUrl) || null;
+
+        let totalSeconds = null;
+        if (checkIn && checkOut) {
+            const startTs = parseLogTimestampSeconds(checkIn);
+            const endTs = parseLogTimestampSeconds(checkOut);
+            if (startTs !== null && endTs !== null && endTs >= startTs) {
+                totalSeconds = endTs - startTs;
+            }
+        }
+
+        daily.push({
+            id: key,
+            staffMemberId: latest.staffMemberId ?? null,
+            staffName: latest.staffName || '',
+            employeeCode: latest.employeeCode || '',
+            roleTitle: latest.roleTitle || '',
+            staffPhotoUrl: withPhoto?.staffPhotoUrl || withPhoto?.photoUrl || null,
+            attendanceDate: latest.attendanceDate || '',
+            checkInTime: checkIn?.scannedAtLocal || null,
+            checkInAt: checkIn?.scannedAt || null,
+            checkInStatus: checkIn?.status || null,
+            lateMinutes: Number(checkIn?.lateMinutes || 0),
+            checkOutTime: checkOut?.scannedAtLocal || null,
+            checkOutAt: checkOut?.scannedAt || null,
+            checkOutStatus: checkOut?.status || null,
+            totalSeconds,
+            formattedDuration: formatWorkedDuration(totalSeconds),
+            method: latest.method || 'camera',
+            distanceMeters: withDistance ? withDistance.distanceMeters : null,
+            accuracyMeters: withDistance ? withDistance.accuracyMeters : null,
+            scanCount: list.length,
+            latestTs: parseLogTimestampSeconds(latest) ?? 0,
+            scans: [...sortedAsc].reverse()
+        });
+    }
+
+    return daily.sort((a, b) => {
+        if (a.attendanceDate !== b.attendanceDate) {
+            return b.attendanceDate.localeCompare(a.attendanceDate);
+        }
+        return b.latestTs - a.latestTs;
+    });
+}
+
+export function buildDailyAttendanceCsv(rows = []) {
+    const headers = ['Date', 'Staff Name', 'Employee Code', 'Role', 'Check In', 'Check Out', 'Total Time', 'Check-In Status', 'Check-Out Status', 'Late Minutes', 'Method', 'Distance (m)', 'Scans'];
+    const lines = [headers.map(escapeCsvCell).join(',')];
+    for (const row of rows) {
+        const line = [
+            row?.attendanceDate || '',
+            row?.staffName || '',
+            row?.employeeCode || '',
+            row?.roleTitle || '',
+            row?.checkInTime || '',
+            row?.checkOutTime || '',
+            row?.formattedDuration || formatWorkedDuration(row?.totalSeconds),
+            row?.checkInStatus ? attendanceStatusMeta(row.checkInStatus).label : '',
+            row?.checkOutStatus ? attendanceStatusMeta(row.checkOutStatus).label : '',
+            Number(row?.lateMinutes || 0),
+            row?.method === 'upload' ? 'QR Upload' : row?.method === 'manual' ? 'Manual' : 'Camera Scan',
+            row?.distanceMeters ?? '',
+            Number(row?.scanCount || 0)
+        ];
+        lines.push(line.map(escapeCsvCell).join(','));
+    }
+    return `\uFEFF${lines.join('\r\n')}`;
+}
+

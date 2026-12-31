@@ -26,6 +26,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import { api } from '../services/api';
 import { cafeDate } from '../utils/cafeDate';
 import Pagination from './Pagination';
+import StaffAvatar from './StaffAvatar';
 import StaffLocationCard from './StaffLocationCard';
 import StaffMemberModal from './StaffMemberModal';
 import StaffQrModal from './StaffQrModal';
@@ -34,13 +35,13 @@ import {
     STAFF_PAGE_SIZES,
     attendanceStatusMeta,
     buildActiveAttendanceFilterChips,
-    buildAttendanceCsv,
     buildAttendanceKioskUrl,
+    buildDailyAttendanceCsv,
     countSecondaryAttendanceFilters,
     detectAttendanceDatePreset,
     formatDistanceMeters,
     getAttendanceDatePresetRange,
-    markRapidDuplicateScans,
+    groupAttendanceByStaffDay,
     sanitizeStaffPerPage
 } from '../utils/staffAttendanceUtils';
 
@@ -131,7 +132,8 @@ export default function StaffManagementPage({ app }) {
         try {
             const params = new URLSearchParams({
                 page: String(page),
-                per_page: String(sanitizeStaffPerPage(perPage))
+                per_page: String(sanitizeStaffPerPage(perPage)),
+                view: 'daily'
             });
             if (fromDate) params.set('from_date', fromDate);
             if (toDate) params.set('to_date', toDate);
@@ -185,20 +187,47 @@ export default function StaffManagementPage({ app }) {
         }
     }, [tab, loadLocationSettings]);
 
-    async function handleSaveMember(payload) {
+    async function handleSaveMember(payload, photoOptions = {}) {
         setSaving(true);
         try {
+            let savedMember = null;
             if (editingMember?.id) {
-                await api.put(`/staff/members/${editingMember.id}`, payload);
+                const res = await api.put(`/staff/members/${editingMember.id}`, payload);
+                savedMember = res?.member || editingMember;
                 notify?.(tUI('Staff member updated.'));
             } else {
                 const res = await api.post('/staff/members', payload);
+                savedMember = res?.member || null;
                 notify?.(tUI('Staff member created.'));
-                if (res?.member) setQrMember(res.member);
+            }
+
+            if (savedMember?.id) {
+                if (photoOptions?.photoFile) {
+                    const formData = new FormData();
+                    formData.append('photo', photoOptions.photoFile);
+                    try {
+                        const photoRes = await api.post(`/staff/members/${savedMember.id}/photo`, formData);
+                        if (photoRes?.member) savedMember = photoRes.member;
+                    } catch (photoErr) {
+                        notify?.(photoErr?.message || tUI('Could not upload staff profile photo.'));
+                    }
+                } else if (photoOptions?.removePhoto && editingMember?.photoUrl) {
+                    try {
+                        const delRes = await api.delete(`/staff/members/${savedMember.id}/photo`);
+                        if (delRes?.member) savedMember = delRes.member;
+                    } catch (photoErr) {
+                        notify?.(photoErr?.message || tUI('Could not remove staff profile photo.'));
+                    }
+                }
+            }
+
+            if (!editingMember?.id && savedMember) {
+                setQrMember(savedMember);
             }
             setModalOpen(false);
             setEditingMember(null);
             await loadMembers();
+            if (tab === 'logs') await loadAttendance();
         } catch (err) {
             notify?.(err?.message || tUI('Could not save staff member.'));
         } finally {
@@ -316,7 +345,30 @@ export default function StaffManagementPage({ app }) {
         [fromDate, toDate, today, logStaffId, selectedStaffLabel, logAction, logStatus, logMethod, perPage]
     );
 
-    const processedLogs = useMemo(() => markRapidDuplicateScans(logs, 120), [logs]);
+    const memberPhotoMap = useMemo(() => {
+        const byId = new Map();
+        const byCode = new Map();
+        for (const m of members) {
+            if (m?.photoUrl) {
+                if (m.id !== undefined && m.id !== null) byId.set(String(m.id), m.photoUrl);
+                if (m.employeeCode) byCode.set(String(m.employeeCode).toUpperCase(), m.photoUrl);
+            }
+        }
+        return { byId, byCode };
+    }, [members]);
+
+    const dailyRows = useMemo(() => {
+        const grouped = groupAttendanceByStaffDay(logs);
+        return grouped.map(row => {
+            if (row.staffPhotoUrl) return row;
+            const fallbackPhoto = (row.staffMemberId !== null && memberPhotoMap.byId.get(String(row.staffMemberId)))
+                || (row.employeeCode && memberPhotoMap.byCode.get(String(row.employeeCode).toUpperCase()))
+                || null;
+            return fallbackPhoto ? { ...row, staffPhotoUrl: fallbackPhoto } : row;
+        });
+    }, [logs, memberPhotoMap]);
+
+    const [expandedRowId, setExpandedRowId] = useState(null);
 
     const hasAnyAttendanceFilter = Boolean(logSearch.trim()) || activeFilterChips.length > 0 || customDateOpen;
 
@@ -374,11 +426,11 @@ export default function StaffManagementPage({ app }) {
     }
 
     function handleExportAttendanceCsv() {
-        if (!processedLogs.length) {
+        if (!dailyRows.length) {
             notify?.(tUI('No attendance records to export.'));
             return;
         }
-        const csv = buildAttendanceCsv(processedLogs);
+        const csv = buildDailyAttendanceCsv(dailyRows);
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -571,9 +623,12 @@ export default function StaffManagementPage({ app }) {
                                         return (
                                             <tr key={member.id}>
                                                 <td>
-                                                    <div className="saas-shop-cell">
-                                                        <strong>{member.fullName}</strong>
-                                                        <small>{member.roleTitle}{member.phone ? ` · ${member.phone}` : ''}</small>
+                                                    <div className="staff-identity-cell">
+                                                        <StaffAvatar name={member.fullName} photoUrl={member.photoUrl} size={38} />
+                                                        <div className="saas-shop-cell">
+                                                            <strong>{member.fullName}</strong>
+                                                            <small>{member.roleTitle}{member.phone ? ` · ${member.phone}` : ''}</small>
+                                                        </div>
                                                     </div>
                                                 </td>
                                                 <td><span className="staff-code-tag">{member.employeeCode}</span></td>
@@ -834,69 +889,129 @@ export default function StaffManagementPage({ app }) {
 
                     <div className="table-card att-table-card">
                         <div className="table-scroll">
-                            <table className="data-table att-data-table">
+                            <table className="data-table att-data-table att-daily-table">
                                 <thead>
                                     <tr>
                                         <th>{tUI('DATE')}</th>
-                                        <th className="att-col-num">{tUI('TIME')}</th>
                                         <th>{tUI('STAFF')}</th>
-                                        <th>{tUI('ACTION')}</th>
+                                        <th className="att-col-num">{tUI('CHECK IN')}</th>
+                                        <th className="att-col-num">{tUI('CHECK OUT')}</th>
+                                        <th className="att-col-num">{tUI('TOTAL TIME')}</th>
                                         <th>{tUI('STATUS')}</th>
-                                        <th className="att-col-num">{tUI('DISTANCE')}</th>
-                                        <th>{tUI('METHOD')}</th>
+                                        <th className="att-col-right">{tUI('METHOD / DISTANCE')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {processedLogs.map(log => {
-                                        const meta = attendanceStatusMeta(log.status);
+                                    {dailyRows.map(row => {
+                                        const inMeta = row.checkInStatus ? attendanceStatusMeta(row.checkInStatus) : null;
+                                        const outMeta = row.checkOutStatus ? attendanceStatusMeta(row.checkOutStatus) : null;
+                                        const isExpanded = expandedRowId === row.id;
+                                        const hasAuditList = Array.isArray(row.scans) && row.scans.length > 2;
                                         return (
-                                            <tr key={log.id} className={log.isDuplicate ? 'is-duplicate-scan' : undefined}>
-                                                <td className="att-cell-date">{log.attendanceDate}</td>
-                                                <td className="att-col-num att-cell-time">
-                                                    <strong>{log.scannedAtLocal || '—'}</strong>
-                                                </td>
-                                                <td>
-                                                    <div className={`saas-shop-cell${log.isDuplicate ? ' att-dup-staff' : ''}`}>
-                                                        <strong>{log.staffName || '—'}</strong>
-                                                        <small>
-                                                            {log.employeeCode}{log.roleTitle ? ` · ${log.roleTitle}` : ''}
-                                                            {log.isDuplicate && (
-                                                                <span className="att-dup-note">
-                                                                    {' · '}{tUI('Repeat scan')}
-                                                                    {log.duplicateGapSeconds !== null ? ` (${log.duplicateGapSeconds}s)` : ''}
+                                            <React.Fragment key={row.id}>
+                                                <tr className={`att-daily-row${isExpanded ? ' is-expanded' : ''}`}>
+                                                    <td className="att-cell-date">{row.attendanceDate}</td>
+                                                    <td>
+                                                        <div className="staff-identity-cell">
+                                                            <StaffAvatar name={row.staffName} photoUrl={row.staffPhotoUrl} size={40} />
+                                                            <div className="saas-shop-cell">
+                                                                <strong>{row.staffName || '—'}</strong>
+                                                                <small>
+                                                                    {row.employeeCode}{row.roleTitle ? ` · ${row.roleTitle}` : ''}
+                                                                    {hasAuditList && (
+                                                                        <>
+                                                                            {' · '}
+                                                                            <button
+                                                                                type="button"
+                                                                                className="att-scans-toggle"
+                                                                                onClick={() => setExpandedRowId(prev => (prev === row.id ? null : row.id))}
+                                                                            >
+                                                                                {row.scanCount} {tUI('scans')}
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+                                                                </small>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="att-col-num">
+                                                        {row.checkInTime ? (
+                                                            <div className="att-time-stack">
+                                                                <strong>{row.checkInTime}</strong>
+                                                                <span className="att-dir-pill is-in">{tUI('In')}</span>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="muted-copy">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="att-col-num">
+                                                        {row.checkOutTime ? (
+                                                            <div className="att-time-stack">
+                                                                <strong>{row.checkOutTime}</strong>
+                                                                <span className="att-dir-pill is-out">{tUI('Out')}</span>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="muted-copy">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="att-col-num att-cell-duration">
+                                                        <strong>{row.formattedDuration || '—'}</strong>
+                                                    </td>
+                                                    <td>
+                                                        <div className="att-status-pair">
+                                                            {inMeta && (
+                                                                <span className={`staff-status-badge ${inMeta.tone}`}>
+                                                                    {tUI(inMeta.label)}
+                                                                    {row.lateMinutes > 0 ? ` (+${row.lateMinutes}m)` : ''}
                                                                 </span>
                                                             )}
-                                                        </small>
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <span className={`att-action-text ${log.action === 'check_in' ? 'is-in' : 'is-out'}`}>
-                                                        {log.action === 'check_in'
-                                                            ? <LogIn size={14} strokeWidth={2} aria-hidden="true" />
-                                                            : <LogOut size={14} strokeWidth={2} aria-hidden="true" />}
-                                                        {tUI(log.action === 'check_in' ? 'Check In' : 'Check Out')}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <span className={`staff-status-badge ${meta.tone}`}>
-                                                        {tUI(meta.label)}
-                                                        {log.lateMinutes > 0 ? ` (+${log.lateMinutes}m)` : ''}
-                                                    </span>
-                                                </td>
-                                                <td className="att-col-num">
-                                                    {log.distanceMeters !== null && log.distanceMeters !== undefined ? (
-                                                        <div className="att-dist-cell">
-                                                            <strong>{formatDistanceMeters(log.distanceMeters)}</strong>
-                                                            {log.accuracyMeters > 0 && <small>±{Math.round(log.accuracyMeters)} m</small>}
+                                                            {inMeta && outMeta && <span className="att-status-dot" aria-hidden="true">·</span>}
+                                                            {outMeta ? (
+                                                                <span className={`staff-status-badge ${outMeta.tone}`}>
+                                                                    {tUI(outMeta.label)}
+                                                                </span>
+                                                            ) : (
+                                                                inMeta && (
+                                                                    <span className="staff-status-badge is-neutral">
+                                                                        {tUI('Working')}
+                                                                    </span>
+                                                                )
+                                                            )}
                                                         </div>
-                                                    ) : (
-                                                        <span className="muted-copy">—</span>
-                                                    )}
-                                                </td>
-                                                <td className="att-cell-method">
-                                                    {tUI(log.method === 'upload' ? 'QR Upload' : log.method === 'manual' ? 'Manual' : 'Camera Scan')}
-                                                </td>
-                                            </tr>
+                                                    </td>
+                                                    <td className="att-col-right">
+                                                        <div className="att-method-dist">
+                                                            <strong>{tUI(row.method === 'upload' ? 'QR Upload' : row.method === 'manual' ? 'Manual' : 'Camera Scan')}</strong>
+                                                            <small>
+                                                                {row.distanceMeters !== null && row.distanceMeters !== undefined
+                                                                    ? `${formatDistanceMeters(row.distanceMeters)}${row.accuracyMeters > 0 ? ` (±${Math.round(row.accuracyMeters)}m)` : ''}`
+                                                                    : '—'}
+                                                            </small>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                {isExpanded && hasAuditList && (
+                                                    <tr className="att-audit-expand-row">
+                                                        <td colSpan="7">
+                                                            <div className="att-audit-list">
+                                                                <span className="att-audit-title">{tUI('All scans on')} {row.attendanceDate}:</span>
+                                                                {row.scans.map(scan => (
+                                                                    <span key={scan.id} className="att-audit-item">
+                                                                        <span className={`att-dir-pill ${scan.action === 'check_in' ? 'is-in' : 'is-out'}`}>
+                                                                            {tUI(scan.action === 'check_in' ? 'In' : 'Out')}
+                                                                        </span>
+                                                                        <strong>{scan.scannedAtLocal}</strong>
+                                                                        <small>
+                                                                            {tUI(scan.method === 'upload' ? 'QR Upload' : scan.method === 'manual' ? 'Manual' : 'Camera Scan')}
+                                                                            {scan.distanceMeters !== null && scan.distanceMeters !== undefined ? ` · ${formatDistanceMeters(scan.distanceMeters)}` : ''}
+                                                                        </small>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </React.Fragment>
                                         );
                                     })}
                                     {logsLoading && (
@@ -905,7 +1020,7 @@ export default function StaffManagementPage({ app }) {
                                 </tbody>
                             </table>
                         </div>
-                        {!logsLoading && !processedLogs.length && (
+                        {!logsLoading && !dailyRows.length && (
                             <div className="empty-table">{tUI('No attendance records found for the selected filters.')}</div>
                         )}
                     </div>
@@ -913,9 +1028,9 @@ export default function StaffManagementPage({ app }) {
                     <Pagination
                         page={logsMeta.currentPage}
                         lastPage={logsMeta.lastPage}
-                        total={logsMeta.total}
-                        from={logsMeta.from}
-                        to={logsMeta.to}
+                        total={logsMeta.total === logs.length ? dailyRows.length : logsMeta.total}
+                        from={dailyRows.length ? logsMeta.from || 1 : 0}
+                        to={logsMeta.total === logs.length ? dailyRows.length : logsMeta.to}
                         onPageChange={setPage}
                         tUI={tUI}
                     />

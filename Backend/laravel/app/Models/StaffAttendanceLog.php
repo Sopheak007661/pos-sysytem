@@ -85,6 +85,7 @@ class StaffAttendanceLog extends Model
             'staffName' => $member?->full_name,
             'employeeCode' => $member?->employee_code,
             'roleTitle' => $member?->role_title,
+            'staffPhotoUrl' => $member?->photo_url,
             'attendanceDate' => $this->attendance_date?->format('Y-m-d') ?? (string) $this->getRawOriginal('attendance_date'),
             'action' => (string) $this->action,
             'scannedAt' => $this->scanned_at?->toISOString(),
