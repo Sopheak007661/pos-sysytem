@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CustomerMenuBotController;
+use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\KhqrWebhookController;
 use App\Http\Controllers\Api\LoyaltyCampaignController;
 use App\Http\Controllers\Api\LoyaltyCardController;
@@ -86,6 +87,7 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::get('/shops', [SuperAdminController::class, 'indexShops']);
         Route::post('/shops', [SuperAdminController::class, 'storeShop']);
         Route::put('/shops/{shop}', [SuperAdminController::class, 'updateShop']);
+        Route::patch('/shops/{shop}/finance-module', [SuperAdminController::class, 'toggleFinanceModule']);
         Route::post('/shops/{shop}/logo', [SuperAdminController::class, 'uploadShopLogo']);
         Route::delete('/shops/{shop}/logo', [SuperAdminController::class, 'deleteShopLogo']);
         Route::delete('/shops/{shop}', [SuperAdminController::class, 'deleteShop']);
@@ -148,6 +150,15 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::post('/stock-items/{itemId}/restock', [StockItemController::class, 'restock']);
         Route::put('/stock-items/{itemId}', [StockItemController::class, 'update']);
         Route::delete('/stock-items/{itemId}', [StockItemController::class, 'destroy']);
+    });
+
+    // Super Admin Feature-Gated Income & Spending (Financial Tracking & Profit Analysis)
+    Route::middleware(['role:admin,super_admin', 'finance.enabled'])->prefix('finance')->group(function () {
+        Route::get('/transactions', [FinancialTransactionController::class, 'index']);
+        Route::post('/transactions', [FinancialTransactionController::class, 'store']);
+        Route::get('/transactions/{transactionId}', [FinancialTransactionController::class, 'show'])->whereNumber('transactionId');
+        Route::put('/transactions/{transactionId}', [FinancialTransactionController::class, 'update'])->whereNumber('transactionId');
+        Route::delete('/transactions/{transactionId}', [FinancialTransactionController::class, 'destroy'])->whereNumber('transactionId');
     });
 
     Route::get('/bootstrap', [PosController::class, 'bootstrap']);

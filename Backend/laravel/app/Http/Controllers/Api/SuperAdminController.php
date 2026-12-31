@@ -143,6 +143,7 @@ class SuperAdminController extends Controller
             'telegramBotEnabled' => ['sometimes', 'boolean'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
+            'allowFinanceModule' => ['sometimes', 'boolean'],
             'requirePhoneOtp' => ['sometimes', 'boolean'],
             'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -193,6 +194,7 @@ class SuperAdminController extends Controller
                 'telegram_bot_enabled' => $isProPlan && (bool) ($data['telegramBotEnabled'] ?? false),
                 'telegram_daily_enabled' => $isProPlan && (bool) ($data['telegramDailyEnabled'] ?? false),
                 'allow_online_order' => $isProPlan && (bool) ($data['allowOnlineOrder'] ?? false),
+                'allow_finance_module' => (bool) ($data['allowFinanceModule'] ?? false),
                 'require_phone_otp' => $isProPlan && (bool) ($data['requirePhoneOtp'] ?? false),
                 'otp_channel' => $isProPlan ? ($data['otpChannel'] ?? Shop::OTP_NONE) : Shop::OTP_NONE,
                 'tax_rate' => $data['taxRate'] ?? 10.0,
@@ -257,6 +259,7 @@ class SuperAdminController extends Controller
             'telegramBotEnabled' => ['sometimes', 'boolean'],
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
+            'allowFinanceModule' => ['sometimes', 'boolean'],
             'requirePhoneOtp' => ['sometimes', 'boolean'],
             'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -333,6 +336,7 @@ class SuperAdminController extends Controller
             'telegramBotEnabled' => 'telegram_bot_enabled',
             'telegramDailyEnabled' => 'telegram_daily_enabled',
             'allowOnlineOrder' => 'allow_online_order',
+            'allowFinanceModule' => 'allow_finance_module',
             'requirePhoneOtp' => 'require_phone_otp',
             'otpChannel' => 'otp_channel',
             'taxRate' => 'tax_rate',
@@ -455,6 +459,25 @@ class SuperAdminController extends Controller
                 'email' => $savedAdmin->email,
                 'active' => (bool) $savedAdmin->active,
             ] : null,
+        ]);
+    }
+
+    public function toggleFinanceModule(Request $request, Shop $shop): JsonResponse
+    {
+        $data = $request->validate([
+            'allowFinanceModule' => ['required', 'boolean'],
+        ]);
+
+        $enabled = (bool) $data['allowFinanceModule'];
+        $shop->update(['allow_finance_module' => $enabled]);
+
+        ActivityLogger::record('super_admin_toggled_finance_module', $request->user(), 'shop', $shop->id, [
+            'allowFinanceModule' => $enabled,
+        ], $request, (int) $shop->id);
+
+        return response()->json([
+            'shop' => $shop->refresh()->toApiArray(true),
+            'allowFinanceModule' => $enabled,
         ]);
     }
 

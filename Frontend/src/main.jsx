@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
     AlertTriangle, BarChart3, BellRing, Building2, Calculator, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Crown, Globe, History,
     Image, LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, Phone, ReceiptText,
-    ShieldCheck, ShoppingBag, Star, Store, Tags, Unlock, User, Users, Volume2, VolumeX, X
+    ShieldCheck, ShoppingBag, Star, Store, Tags, Unlock, User, Users, Volume2, VolumeX, Wallet, X
 } from 'lucide-react';
 import { playAlertTestSound, playOnlineOrderAlertSound, stopOnlineOrderAlertSound, unlockAudio } from './utils/sound';
 import AuthPage from './components/AuthPage';
@@ -45,6 +45,7 @@ const AdminProfilePage = lazy(() => import('./components/AdminProfilePage'));
 const CashierProfilePage = lazy(() => import('./components/CashierProfilePage'));
 const SlidesPage = lazy(() => import('./components/SlidesPage'));
 const StockAlertsPage = lazy(() => import('./components/StockAlertsPage'));
+const FinancePage = lazy(() => import('./components/FinancePage'));
 const ReportsPage = lazy(() => import('./components/ReportsPage'));
 const SavePointsPage = lazy(() => import('./components/SavePointsPage'));
 const TaxPage = lazy(() => import('./components/TaxPage'));
@@ -94,6 +95,7 @@ function viewFromPathname(pathname) {
     if (path === '/super-admin/profile') return 'super-admin-profile';
     if (path === '/admin/profile') return 'admin-profile';
     if (path === '/admin/users') return 'users';
+    if (path === '/finance') return 'finance';
     if (path === '/cashier/profile') return 'cashier-profile';
     return null;
 }
@@ -103,6 +105,7 @@ function pathnameForView(view) {
     if (view === 'super-admin-profile') return '/super-admin/profile';
     if (view === 'admin-profile') return '/admin/profile';
     if (view === 'users') return '/admin/users';
+    if (view === 'finance') return '/finance';
     if (view === 'cashier-profile') return '/cashier/profile';
     return null;
 }
@@ -1662,6 +1665,111 @@ Object.assign(km, {
     'No customer bot assigned yet.': 'មិនទាន់មានបូតអតិថិជនត្រូវបានកំណត់ទេ។',
     'Uses the customer menu & receipt bot (by phone number), not the admin report bot.': 'ប្រើបូតម៉ឺនុយ និងវិក្កយបត្រអតិថិជន (តាមលេខទូរស័ព្ទ) មិនមែនបូតរបាយការណ៍អ្នកគ្រប់គ្រងទេ។',
     'Webhook active — customers sync automatically via the customer bot.': 'Webhook កំពុងដំណើរការ — អតិថិជនត្រូវបានធ្វើសមកាលកម្មដោយស្វ័យប្រវត្តិតាមបូតអតិថិជន។',
+    // Income & Spending (Financial Tracking & Profit Analysis)
+    'Income & Spending': 'ចំណូល និងចំណាយ',
+    'PRO FINANCIAL TRACKING': 'ការតាមដានហិរញ្ញវត្ថុ PRO',
+    'Track business revenue, expenses, dual-currency totals, and profit trends in real time.': 'តាមដានចំណូលអាជីវកម្ម ចំណាយ សរុបរូបិយប័ណ្ណពីរ និងនិន្នាការប្រាក់ចំណេញភ្លាមៗ។',
+    'Pro Feature – Contact Super Admin to Enable': 'មុខងារ Pro – សូមទាក់ទងអ្នកគ្រប់គ្រងកំពូលដើម្បីបើកដំណើរការ',
+    'Pro Feature – Contact Super Admin to Enable.': 'មុខងារ Pro – សូមទាក់ទងអ្នកគ្រប់គ្រងកំពូលដើម្បីបើកដំណើរការ។',
+    'The Income & Spending module tracks business revenue, expenses, dual-currency totals, profit trends, and printable financial reports. Ask your Super Admin to enable it for this shop.': 'ម៉ូឌុលចំណូល និងចំណាយ ជួយតាមដានចំណូលអាជីវកម្ម ចំណាយ សរុបរូបិយប័ណ្ណពីរ និន្នាការប្រាក់ចំណេញ និងរបាយការណ៍បោះពុម្ព។ សូមទាក់ទងអ្នកគ្រប់គ្រងកំពូលដើម្បីបើកសម្រាប់ហាងនេះ។',
+    'View Pro Features': 'មើលមុខងារ Pro',
+    'Income': 'ចំណូល',
+    'Spending': 'ចំណាយ',
+    'TOTAL INCOME': 'ចំណូលសរុប',
+    'TOTAL SPENDING': 'ចំណាយសរុប',
+    'NET PROFIT': 'ប្រាក់ចំណេញសុទ្ធ',
+    'Total Income': 'ចំណូលសរុប',
+    'Total Spending': 'ចំណាយសរុប',
+    'Net Profit': 'ប្រាក់ចំណេញសុទ្ធ',
+    'POS': 'POS',
+    'Manual': 'បញ្ចូលដោយដៃ',
+    'Entries': 'កំណត់ត្រា',
+    'Positive Margin': 'ចំណេញវិជ្ជមាន',
+    'Net Deficit': 'ខាតសុទ្ធ',
+    'Income vs. Spending Trend': 'និន្នាការចំណូល និងចំណាយ',
+    'Filtered date range': 'ចន្លោះកាលបរិច្ឆេទដែលបានជ្រើស',
+    'No financial activity found for the selected filters.': 'មិនមានទិន្នន័យហិរញ្ញវត្ថុសម្រាប់តម្រងដែលបានជ្រើសទេ។',
+    'Add Transaction': 'បន្ថែមប្រតិបត្តិការ',
+    'Edit Transaction': 'កែប្រែប្រតិបត្តិការ',
+    'Delete Transaction?': 'លុបប្រតិបត្តិការនេះ?',
+    'Edit transaction': 'កែប្រែប្រតិបត្តិការ',
+    'Delete transaction': 'លុបប្រតិបត្តិការ',
+    'FINANCIAL ENTRY': 'កំណត់ត្រាហិរញ្ញវត្ថុ',
+    'Title / Description': 'ចំណងជើង / បរិយាយ',
+    'TITLE / DESCRIPTION': 'ចំណងជើង / បរិយាយ',
+    'Transaction Date': 'កាលបរិច្ឆេទប្រតិបត្តិការ',
+    'Currency': 'រូបិយប័ណ្ណ',
+    'Exchange Rate': 'អត្រាប្តូរប្រាក់',
+    'Equivalent': 'សមមូល',
+    'USD Equiv.': 'សមមូល USD',
+    'USD EQUIV.': 'សមមូល USD',
+    'Search title, category, or notes...': 'ស្វែងរកតាមចំណងជើង ប្រភេទ ឬកំណត់ចំណាំ...',
+    'All Categories': 'គ្រប់ប្រភេទទាំងអស់',
+    'Include POS sales': 'បញ្ចូលការលក់ POS',
+    'Rows': 'ជួរ',
+    'Print Report': 'បោះពុម្ពរបាយការណ៍',
+    'Share': 'ចែករំលែក',
+    'Copied': 'បានចម្លង',
+    'Summary report copied to clipboard.': 'បានចម្លងសង្ខេបរបាយការណ៍រួចរាល់។',
+    'Could not copy report summary.': 'មិនអាចចម្លងសង្ខេបរបាយការណ៍បានទេ។',
+    'Financial Summary Report': 'របាយការណ៍សង្ខេបហិរញ្ញវត្ថុ',
+    'INCOME & SPENDING REPORT': 'របាយការណ៍ចំណូល និងចំណាយ',
+    'POS Sales': 'ការលក់ POS',
+    'Manual Income': 'ចំណូលបញ្ចូលដោយដៃ',
+    'Transactions': 'ប្រតិបត្តិការ',
+    'No financial transactions match your filters yet.': 'មិនទាន់មានប្រតិបត្តិការហិរញ្ញវត្ថុត្រូវនឹងតម្រងរបស់អ្នកទេ។',
+    'Transaction added.': 'បានបន្ថែមប្រតិបត្តិការរួចរាល់។',
+    'Transaction updated.': 'បានធ្វើបច្ចុប្បន្នភាពប្រតិបត្តិការរួចរាល់។',
+    'Transaction deleted.': 'បានលុបប្រតិបត្តិការរួចរាល់។',
+    'Could not save transaction.': 'មិនអាចរក្សាទុកប្រតិបត្តិការបានទេ។',
+    'Could not delete transaction.': 'មិនអាចលុបប្រតិបត្តិការបានទេ។',
+    'Unable to load financial transactions.': 'មិនអាចទាញយកទិន្នន័យចំណូលចំណាយបានទេ។',
+    'Select or type category': 'ជ្រើស ឬវាយបញ្ចូលប្រភេទ',
+    'Optional': 'មិនបង្ខំ',
+    'Daily Sales': 'ការលក់ប្រចាំថ្ងៃ',
+    'Online Orders': 'ការបញ្ជាទិញអនឡាញ',
+    'Catering': 'សេវាកម្មម្ហូបអាហារ',
+    'Delivery Settlement': 'ទូទាត់ដឹកជញ្ជូន',
+    'Other Income': 'ចំណូលផ្សេងៗ',
+    'Rent': 'ថ្លៃជួល',
+    'Utilities': 'ទឹកភ្លើង និងអ៊ីនធឺណិត',
+    'Ingredients & Supplies': 'គ្រឿងផ្សំ និងសម្ភារៈ',
+    'Staff Salaries': 'ប្រាក់ខែបុគ្គលិក',
+    'Equipment & Maintenance': 'ឧបករណ៍ និងការថែទាំ',
+    'Marketing': 'ទីផ្សារ',
+    'Packaging': 'ការវេចខ្ចប់',
+    'Transport': 'ការដឹកជញ្ជូន',
+    'Other Expense': 'ចំណាយផ្សេងៗ',
+    'FINANCE': 'ហិរញ្ញវត្ថុ',
+    'Finance Module (Pro)': 'ម៉ូឌុលហិរញ្ញវត្ថុ (Pro)',
+    'Enable Income & Spending module (Financial Tracking & Profit Analysis)': 'បើកដំណើរការម៉ូឌុលចំណូល និងចំណាយ (តាមដានហិរញ្ញវត្ថុ និងវិភាគប្រាក់ចំណេញ)',
+    'Finance module enabled for': 'បានបើកម៉ូឌុលហិរញ្ញវត្ថុសម្រាប់',
+    'Finance module disabled for': 'បានបិទម៉ូឌុលហិរញ្ញវត្ថុសម្រាប់',
+    'Could not update finance module setting.': 'មិនអាចធ្វើបច្ចុប្បន្នភាពការកំណត់ហិរញ្ញវត្ថុបានទេ។',
+    'Finance': 'ហិរញ្ញវត្ថុ',
+    'Retry': 'ព្យាយាមម្ដងទៀត',
+    'Deleting...': 'កំពុងលុប...',
+    'Remove': 'លុប',
+    'All Dates': 'គ្រប់កាលបរិច្ឆេទ',
+    'Generated': 'បង្កើតនៅ',
+    'Date Range': 'ចន្លោះកាលបរិច្ឆេទ',
+    'Filter': 'តម្រង',
+    'Period': 'រយៈពេល',
+    'Shop': 'ហាង',
+    'CSV': 'CSV',
+    'CATEGORY': 'ប្រភេទ',
+    'TYPE': 'ប្រភេទ',
+    'AMOUNT': 'ចំនួនទឹកប្រាក់',
+    'NOTES': 'កំណត់ចំណាំ',
+    'DATE': 'កាលបរិច្ឆេទ',
+    'Date': 'កាលបរិច្ឆេទ',
+    'Type': 'ប្រភេទ',
+    'Amount': 'ចំនួនទឹកប្រាក់',
+    'All': 'ទាំងអស់',
+    'No transactions found.': 'រកមិនឃើញប្រតិបត្តិការទេ។',
+    'e.g. Weekend catering payment': 'ឧ. ប្រាក់ចំណូលសេវាកម្មចុងសប្ដាហ៍',
+    'e.g. Shop rent or coffee beans': 'ឧ. ថ្លៃជួលហាង ឬគ្រាប់កាហ្វេ',
+    'Supplier, invoice number, payment method, or details': 'អ្នកផ្គត់ផ្គង់ លេខវិក្កយបត្រ វិធីទូទាត់ ឬព័ត៌មានលម្អិត',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;
@@ -2972,12 +3080,13 @@ function App() {
         ['users', 'Cashier accounts', Users, true],
         ['tax', 'Manage tax', Calculator, true],
         ['reports', 'Reports', BarChart3, true],
+        ['finance', 'Income & Spending', Wallet, true],
         ['online', 'Online orders', Globe, false],
         ['admin-profile', 'Shop & Profile', ShieldCheck, true],
         ['cashier-profile', 'My Profile', User, false]
     ];
     const adminNavGroups = [
-        { key: 'sales', label: 'Sales & history', Icon: ReceiptText, items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'online'] },
+        { key: 'sales', label: 'Sales & history', Icon: ReceiptText, items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'finance', 'online'] },
         { key: 'menu', label: 'Menu management', Icon: Package, items: ['products', 'categories', 'promotions', 'slides', 'stock-alerts'] },
         { key: 'team', label: 'Team & settings', Icon: Users, items: ['users', 'tax', 'admin-profile'] }
     ];
@@ -2999,6 +3108,7 @@ function App() {
         users: 'Cashier accounts',
         tax: 'Manage tax',
         reports: 'Reports',
+        finance: 'Income & Spending',
         online: 'Online orders'
     };
     const pages = {
@@ -3017,6 +3127,7 @@ function App() {
         users: () => <UsersPage app={componentApp} />,
         tax: () => <TaxPage app={componentApp} />,
         reports: () => <ReportsPage app={componentApp} />,
+        finance: () => <FinancePage app={componentApp} />,
         orders: () => <OrdersPage app={componentApp} />,
         'shift-history': () => <ShiftHistoryPage app={componentApp} />,
         online: () => <OnlinePage app={componentApp} />

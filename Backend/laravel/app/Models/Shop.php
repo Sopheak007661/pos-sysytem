@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'telegram_bot_enabled',
     'telegram_daily_enabled',
     'allow_online_order',
+    'allow_finance_module',
     'require_phone_otp',
     'otp_channel',
     'khqr_config',
@@ -64,6 +65,7 @@ class Shop extends Model
             'telegram_bot_enabled' => 'boolean',
             'telegram_daily_enabled' => 'boolean',
             'allow_online_order' => 'boolean',
+            'allow_finance_module' => 'boolean',
             'require_phone_otp' => 'boolean',
             'khqr_config' => 'array',
             'tax_rate' => 'float',
@@ -188,13 +190,22 @@ class Shop extends Model
         ];
 
         if ($this->isPro()) {
-            return [
+            $permissions = [
                 ...$starter,
                 'table_qr_ordering',
                 'khqr_auto_verify',
                 'telegram_daily_report',
                 'stock_alerts',
             ];
+            if ((bool) ($this->allow_finance_module ?? false)) {
+                $permissions[] = 'finance_module';
+            }
+
+            return $permissions;
+        }
+
+        if ((bool) ($this->allow_finance_module ?? false)) {
+            $starter[] = 'finance_module';
         }
 
         return $starter;
@@ -213,6 +224,7 @@ class Shop extends Model
             'taxRate' => (float) ($this->tax_rate ?? 10.0),
             'exchangeRate' => (float) ($this->exchange_rate ?? 4000.0),
             'allowOnlineOrder' => $this->isPro() && (bool) $this->allow_online_order,
+            'allowFinanceModule' => (bool) ($this->allow_finance_module ?? false),
             'requirePhoneOtp' => $this->isPro() && (bool) $this->require_phone_otp,
             'otpChannel' => $this->isPro() ? ($this->otp_channel ?: self::OTP_NONE) : self::OTP_NONE,
             'telegramBotEnabled' => $this->isPro() && (bool) $this->telegram_bot_enabled,
@@ -234,6 +246,7 @@ class Shop extends Model
             'telegramDailyEnabled' => ($includeSecrets || $this->isPro()) && (bool) $this->telegram_daily_enabled,
             'telegram_daily_enabled' => ($includeSecrets || $this->isPro()) && (bool) $this->telegram_daily_enabled,
             'allow_online_order' => $this->isPro() && (bool) $this->allow_online_order,
+            'allow_finance_module' => (bool) ($this->allow_finance_module ?? false),
             'require_phone_otp' => $this->isPro() && (bool) $this->require_phone_otp,
             'otp_channel' => $this->isPro() ? ($this->otp_channel ?: self::OTP_NONE) : self::OTP_NONE,
             'hasTelegramChatId' => filled($this->telegram_chat_id),
