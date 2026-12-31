@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'telegram_daily_enabled',
     'allow_online_order',
     'allow_finance_module',
+    'allow_staff_management',
     'require_phone_otp',
     'otp_channel',
     'khqr_config',
@@ -66,6 +67,7 @@ class Shop extends Model
             'telegram_daily_enabled' => 'boolean',
             'allow_online_order' => 'boolean',
             'allow_finance_module' => 'boolean',
+            'allow_staff_management' => 'boolean',
             'require_phone_otp' => 'boolean',
             'khqr_config' => 'array',
             'tax_rate' => 'float',
@@ -200,6 +202,9 @@ class Shop extends Model
             if ((bool) ($this->allow_finance_module ?? false)) {
                 $permissions[] = 'finance_module';
             }
+            if ((bool) ($this->allow_staff_management ?? false)) {
+                $permissions[] = 'staff_attendance_qr';
+            }
 
             return $permissions;
         }
@@ -225,6 +230,7 @@ class Shop extends Model
             'exchangeRate' => (float) ($this->exchange_rate ?? 4000.0),
             'allowOnlineOrder' => $this->isPro() && (bool) $this->allow_online_order,
             'allowFinanceModule' => (bool) ($this->allow_finance_module ?? false),
+            'allowStaffManagement' => $this->isPro() && (bool) ($this->allow_staff_management ?? false),
             'requirePhoneOtp' => $this->isPro() && (bool) $this->require_phone_otp,
             'otpChannel' => $this->isPro() ? ($this->otp_channel ?: self::OTP_NONE) : self::OTP_NONE,
             'telegramBotEnabled' => $this->isPro() && (bool) $this->telegram_bot_enabled,
@@ -247,6 +253,7 @@ class Shop extends Model
             'telegram_daily_enabled' => ($includeSecrets || $this->isPro()) && (bool) $this->telegram_daily_enabled,
             'allow_online_order' => $this->isPro() && (bool) $this->allow_online_order,
             'allow_finance_module' => (bool) ($this->allow_finance_module ?? false),
+            'allow_staff_management' => $this->isPro() && (bool) ($this->allow_staff_management ?? false),
             'require_phone_otp' => $this->isPro() && (bool) $this->require_phone_otp,
             'otp_channel' => $this->isPro() ? ($this->otp_channel ?: self::OTP_NONE) : self::OTP_NONE,
             'hasTelegramChatId' => filled($this->telegram_chat_id),
@@ -310,5 +317,10 @@ class Shop extends Model
     public function telegramReportLogs(): HasMany
     {
         return $this->hasMany(TelegramReportLog::class, 'shop_id');
+    }
+
+    public function staffMembers(): HasMany
+    {
+        return $this->hasMany(StaffMember::class, 'shop_id');
     }
 }

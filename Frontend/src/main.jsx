@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
     AlertTriangle, BarChart3, BellRing, Building2, Calculator, Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Crown, Globe, History,
     Image, LayoutDashboard, Lock, LogOut, Menu, Package, Pencil, Percent, Phone, ReceiptText,
-    ShieldCheck, ShoppingBag, Star, Store, Tags, Unlock, User, Users, Volume2, VolumeX, Wallet, X
+    ShieldCheck, ShoppingBag, Star, Store, Tags, Unlock, User, UserCheck, Users, Volume2, VolumeX, Wallet, X
 } from 'lucide-react';
 import { playAlertTestSound, playOnlineOrderAlertSound, stopOnlineOrderAlertSound, unlockAudio } from './utils/sound';
 import AuthPage from './components/AuthPage';
@@ -46,6 +46,8 @@ const CashierProfilePage = lazy(() => import('./components/CashierProfilePage'))
 const SlidesPage = lazy(() => import('./components/SlidesPage'));
 const StockAlertsPage = lazy(() => import('./components/StockAlertsPage'));
 const FinancePage = lazy(() => import('./components/FinancePage'));
+const StaffManagementPage = lazy(() => import('./components/StaffManagementPage'));
+const StaffAttendanceKioskPage = lazy(() => import('./components/StaffAttendanceKioskPage'));
 const ReportsPage = lazy(() => import('./components/ReportsPage'));
 const SavePointsPage = lazy(() => import('./components/SavePointsPage'));
 const TaxPage = lazy(() => import('./components/TaxPage'));
@@ -89,12 +91,21 @@ function parseTenantMenuRoute() {
     return null;
 }
 
+function parseAttendanceKioskRoute() {
+    const match = window.location.pathname.match(/^\/attendance\/([a-z0-9-]+)\/?$/i);
+    if (match) {
+        return { slug: match[1].toLowerCase() };
+    }
+    return null;
+}
+
 function viewFromPathname(pathname) {
     const path = String(pathname || '/').replace(/\/+$/, '') || '/';
     if (path === '/super-admin') return 'super-admin';
     if (path === '/super-admin/profile') return 'super-admin-profile';
     if (path === '/admin/profile') return 'admin-profile';
     if (path === '/admin/users') return 'users';
+    if (path === '/staff') return 'staff';
     if (path === '/finance') return 'finance';
     if (path === '/cashier/profile') return 'cashier-profile';
     return null;
@@ -105,6 +116,7 @@ function pathnameForView(view) {
     if (view === 'super-admin-profile') return '/super-admin/profile';
     if (view === 'admin-profile') return '/admin/profile';
     if (view === 'users') return '/admin/users';
+    if (view === 'staff') return '/staff';
     if (view === 'finance') return '/finance';
     if (view === 'cashier-profile') return '/cashier/profile';
     return null;
@@ -1781,6 +1793,92 @@ Object.assign(km, {
     'entries': 'កំណត់ត្រា',
     'Chart legend': 'សញ្ញាសម្គាល់ក្រាហ្វ',
     'Sales': 'ការលក់',
+    'STAFF': 'បុគ្គលិក',
+    'Staff & Attendance': 'បុគ្គលិក និងវត្តមាន',
+    'STAFF & ATTENDANCE': 'បុគ្គលិក និងវត្តមាន',
+    'TEAM & ATTENDANCE': 'ក្រុមការងារ និងវត្តមាន',
+    'STAFF MANAGEMENT': 'គ្រប់គ្រងបុគ្គលិក',
+    'STAFF ATTENDANCE': 'វត្តមានបុគ្គលិក',
+    'STAFF ATTENDANCE QR': 'QR វត្តមានបុគ្គលិក',
+    'Staff Management & QR Attendance (Pro)': 'គ្រប់គ្រងបុគ្គលិក និង QR វត្តមាន (Pro)',
+    'Enable Staff Management & QR Attendance page (Pro only)': 'បើកការគ្រប់គ្រងបុគ្គលិក និងទំព័រស្កេន QR វត្តមាន (សម្រាប់ Pro ប៉ុណ្ណោះ)',
+    'Enable Staff Management & no-login QR Attendance page (/attendance/{slug})': 'បើកការគ្រប់គ្រងបុគ្គលិក និងទំព័រស្កេន QR វត្តមានមិនបាច់ចូលគណនី (/attendance/{slug})',
+    'Available on Pro plan only. Switch this shop to Pro to enable staff management and attendance QR scanning.': 'មានសម្រាប់តែគម្រោង Pro ប៉ុណ្ណោះ។ សូមប្ដូរហាងនេះទៅ Pro ដើម្បីបើកការគ្រប់គ្រងបុគ្គលិក និងការស្កេន QR វត្តមាន។',
+    'Staff management enabled for': 'បានបើកការគ្រប់គ្រងបុគ្គលិកសម្រាប់',
+    'Staff management disabled for': 'បានបិទការគ្រប់គ្រងបុគ្គលិកសម្រាប់',
+    'Staff management and QR attendance are available for Pro shops only.': 'ការគ្រប់គ្រងបុគ្គលិក និង QR វត្តមាន មានសម្រាប់តែហាង Pro ប៉ុណ្ណោះ។',
+    'Could not update staff management setting.': 'មិនអាចធ្វើបច្ចុប្បន្នភាពការកំណត់បុគ្គលិកបានទេ។',
+    'Manage staff shifts, personal QR cards, and live check-in/out records.': 'គ្រប់គ្រងវេនការងារ កាត QR ផ្ទាល់ខ្លួន និងកំណត់ត្រាចូល-ចេញប្រចាំថ្ងៃ។',
+    'Add Staff': 'បន្ថែមបុគ្គលិក',
+    'Add Staff Member': 'បន្ថែមបុគ្គលិកថ្មី',
+    'Edit Staff Member': 'កែប្រែព័ត៌មានបុគ្គលិក',
+    'Remove Staff Member': 'លុបបុគ្គលិក',
+    'Create Staff': 'បង្កើតបុគ្គលិក',
+    'ACTIVE STAFF': 'បុគ្គលិកសកម្ម',
+    'CHECKED IN TODAY': 'បានចូលធ្វើការថ្ងៃនេះ',
+    'LATE TODAY': 'យឺតថ្ងៃនេះ',
+    'CHECKED OUT TODAY': 'បានចេញថ្ងៃនេះ',
+    'Public Attendance Scan Page (No Login)': 'ទំព័រស្កេនវត្តមានសាធារណៈ (មិនបាច់ចូលគណនី)',
+    'Copy Link': 'ចម្លងតំណ',
+    'Copied': 'បានចម្លង',
+    'Kiosk QR': 'QR ទំព័រស្កេន',
+    'Open Scan Page': 'បើកទំព័រស្កេន',
+    'Staff Directory': 'បញ្ជីបុគ្គលិក',
+    'Attendance Logs': 'កំណត់ត្រាវត្តមាន',
+    'CODE': 'លេខកូដ',
+    'SHIFT': 'វេនការងារ',
+    'TODAY': 'ថ្ងៃនេះ',
+    'TIME': 'ម៉ោង',
+    'ACTION': 'សកម្មភាព',
+    'METHOD': 'វិធីសាស្ត្រ',
+    'Shift': 'វេនការងារ',
+    'Shift Start': 'ម៉ោងចូល',
+    'Shift End': 'ម៉ោងចេញ',
+    'Late Grace (minutes)': 'រយៈពេលអនុគ្រោះយឺត (នាទី)',
+    'Grace': 'អនុគ្រោះ',
+    'Staff Code': 'លេខកូដបុគ្គលិក',
+    'Position / Role': 'តួនាទី / មុខតំណែង',
+    'Phone Number': 'លេខទូរស័ព្ទ',
+    'Active staff member': 'បុគ្គលិកកំពុងធ្វើការ',
+    'On Time': 'ទាន់ពេល',
+    'Late': 'យឺត',
+    'Early Leave': 'ចេញមុនម៉ោង',
+    'Completed': 'បានបញ្ចប់',
+    'Checked In': 'បានចូល',
+    'Checked Out': 'បានចេញ',
+    'Not In Yet': 'មិនទាន់ចូល',
+    'Check In': 'ចូលធ្វើការ',
+    'Check Out': 'ចេញពីធ្វើការ',
+    'In': 'ចូល',
+    'Out': 'ចេញ',
+    'Auto': 'ស្វ័យប្រវត្តិ',
+    'Manual Check In': 'កត់ត្រាចូលដោយដៃ',
+    'Manual Check Out': 'កត់ត្រាចេញដោយដៃ',
+    'Reset QR': 'បង្កើត QR ថ្មី',
+    'Download PNG': 'ទាញយក PNG',
+    'Scan QR Camera': 'ស្កេន QR តាមកាមេរ៉ា',
+    'Upload QR Image': 'បញ្ចូលរូបភាព QR',
+    'Upload your personal QR image': 'បញ្ចូលរូបភាព QR ផ្ទាល់ខ្លួនរបស់អ្នក',
+    'Choose a saved screenshot or photo of your staff attendance QR code from your phone.': 'ជ្រើសរើសរូបភាព ឬ Screenshot នៃកូដ QR វត្តមានផ្ទាល់ខ្លួនពីទូរស័ព្ទរបស់អ្នក។',
+    'Choose QR Image': 'ជ្រើសរើសរូបភាព QR',
+    'Reading QR...': 'កំពុងអាន QR...',
+    'Recording...': 'កំពុងកត់ត្រា...',
+    'Camera Scan': 'ស្កេនកាមេរ៉ា',
+    'QR Upload': 'បញ្ចូលរូបភាព QR',
+    'Manual': 'ដោយដៃ',
+    'Hold your personal staff QR card in front of the camera to check in or out automatically.': 'ដាក់កាត QR បុគ្គលិករបស់អ្នកនៅមុខកាមេរ៉ា ដើម្បីកត់ត្រាចូល ឬចេញដោយស្វ័យប្រវត្តិ។',
+    'Your QR image is read directly on this device and never uploaded to the server.': 'រូបភាព QR ត្រូវបានអានផ្ទាល់នៅលើឧបករណ៍នេះ និងមិនត្រូវបានបង្ហោះទៅម៉ាស៊ីនមេទេ។',
+    'Recent check-ins on this device': 'ការកត់ត្រាថ្មីៗនៅលើឧបករណ៍នេះ',
+    'All Staff': 'បុគ្គលិកទាំងអស់',
+    'All Actions': 'គ្រប់សកម្មភាព',
+    'Attendance Unavailable': 'ទំព័រវត្តមានមិនអាចប្រើបាន',
+    'Loading attendance scanner...': 'កំពុងផ្ទុកម៉ាស៊ីនស្កេនវត្តមាន...',
+    'Check-in recorded successfully.': 'បានកត់ត្រាចូលធ្វើការដោយជោគជ័យ។',
+    'Check-out recorded successfully.': 'បានកត់ត្រាចេញពីធ្វើការដោយជោគជ័យ។',
+    'No staff members yet. Add your first staff member to generate a personal attendance QR code.': 'មិនទាន់មានបុគ្គលិកទេ។ សូមបន្ថែមបុគ្គលិកដំបូង ដើម្បីបង្កើតកូដ QR វត្តមានផ្ទាល់ខ្លួន។',
+    'No attendance records found for the selected filters.': 'រកមិនឃើញកំណត់ត្រាវត្តមានសម្រាប់តម្រងដែលបានជ្រើសទេ។',
+    'Save or print this personal QR code to scan or upload at the shop attendance page.': 'រក្សាទុក ឬបោះពុម្ពកូដ QR ផ្ទាល់ខ្លួននេះ ដើម្បីស្កេន ឬបញ្ចូលរូបភាពនៅទំព័រវត្តមានហាង។',
+    'Scan to open staff attendance page': 'ស្កេនដើម្បីបើកទំព័រវត្តមានបុគ្គលិក',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;
@@ -1904,6 +2002,7 @@ function App() {
     const [digitalMenuMode] = useState(() => new URLSearchParams(window.location.search).get('menu') === 'digital');
     const [menuHubRoute] = useState(() => parseMenuHubRoute());
     const [tenantMenuRoute] = useState(() => parseTenantMenuRoute());
+    const [attendanceRoute] = useState(() => parseAttendanceKioskRoute());
     const [cart, setCart] = useState([]);
     const [notice, setNotice] = useState('');
     const [auth, setAuth] = useState({ email: '', password: '' });
@@ -3045,6 +3144,10 @@ function App() {
         </div>
     );
 
+    if (attendanceRoute) {
+        return <Suspense fallback={routeFallback}><StaffAttendanceKioskPage slug={attendanceRoute.slug} app={componentApp} /></Suspense>;
+    }
+
     if (menuHubRoute) {
         return <Suspense fallback={routeFallback}><MenuHubPage slug={menuHubRoute.slug} app={componentApp} /></Suspense>;
     }
@@ -3089,6 +3192,7 @@ function App() {
         ['slides', 'Promo Slides', Image, true],
         ['stock-alerts', 'Stock Alerts', Crown, true],
         ['users', 'Cashier accounts', Users, true],
+        ['staff', 'Staff & Attendance', UserCheck, true],
         ['tax', 'Manage tax', Calculator, true],
         ['reports', 'Reports', BarChart3, true],
         ['finance', 'Income & Spending', Wallet, true],
@@ -3099,7 +3203,7 @@ function App() {
     const adminNavGroups = [
         { key: 'sales', label: 'Sales & history', Icon: ReceiptText, items: ['dashboard', 'loyalty', 'orders', 'shift-history', 'reports', 'finance', 'online'] },
         { key: 'menu', label: 'Menu management', Icon: Package, items: ['products', 'categories', 'promotions', 'slides', 'stock-alerts'] },
-        { key: 'team', label: 'Team & settings', Icon: Users, items: ['users', 'tax', 'admin-profile'] }
+        { key: 'team', label: 'Team & settings', Icon: Users, items: ['users', 'staff', 'tax', 'admin-profile'] }
     ];
     const titles = {
         'super-admin': 'Super Admin Console',
@@ -3117,6 +3221,7 @@ function App() {
         slides: 'Promo Slides',
         'stock-alerts': 'Stock Alerts',
         users: 'Cashier accounts',
+        staff: 'Staff & Attendance',
         tax: 'Manage tax',
         reports: 'Reports',
         finance: 'Income & Spending',
@@ -3136,6 +3241,7 @@ function App() {
         slides: () => <SlidesPage app={componentApp} />,
         'stock-alerts': () => <StockAlertsPage app={componentApp} />,
         users: () => <UsersPage app={componentApp} />,
+        staff: () => <StaffManagementPage app={componentApp} />,
         tax: () => <TaxPage app={componentApp} />,
         reports: () => <ReportsPage app={componentApp} />,
         finance: () => <FinancePage app={componentApp} />,

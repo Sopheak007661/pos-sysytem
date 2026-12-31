@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PromotionController;
 use App\Http\Controllers\Api\RecordExportController;
 use App\Http\Controllers\Api\SlideController;
+use App\Http\Controllers\Api\StaffManagementController;
 use App\Http\Controllers\Api\StockItemController;
 use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\SystemHealthController;
@@ -70,6 +71,10 @@ Route::post('/webhooks/khqr/{slug}', [KhqrWebhookController::class, 'verify'])->
 Route::get('/menu-hub/{slug}', [CustomerMenuBotController::class, 'publicHub'])->middleware('throttle:120,1');
 Route::post('/customer-bot/webhook/{slug}', [CustomerMenuBotController::class, 'webhook'])->middleware('throttle:120,1');
 
+// Public no-login Staff Attendance QR Kiosk (/attendance/{slug})
+Route::get('/attendance/{slug}', [StaffManagementController::class, 'publicInfo'])->middleware('throttle:60,1');
+Route::post('/attendance/{slug}/scan', [StaffManagementController::class, 'publicScan'])->middleware('throttle:30,1');
+
 // Loyalty Telegram bot webhook & Mini App verified binding
 Route::post('/loyalty/telegram/webhook/{slug}', [LoyaltyTelegramController::class, 'webhook'])->middleware('throttle:120,1');
 Route::post('/loyalty/telegram/mini-app/bind', [LoyaltyTelegramController::class, 'miniAppBind'])->middleware('throttle:30,1');
@@ -88,6 +93,7 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::post('/shops', [SuperAdminController::class, 'storeShop']);
         Route::put('/shops/{shop}', [SuperAdminController::class, 'updateShop']);
         Route::patch('/shops/{shop}/finance-module', [SuperAdminController::class, 'toggleFinanceModule']);
+        Route::patch('/shops/{shop}/staff-management', [SuperAdminController::class, 'toggleStaffManagement']);
         Route::post('/shops/{shop}/logo', [SuperAdminController::class, 'uploadShopLogo']);
         Route::delete('/shops/{shop}/logo', [SuperAdminController::class, 'deleteShopLogo']);
         Route::delete('/shops/{shop}', [SuperAdminController::class, 'deleteShop']);
@@ -159,6 +165,17 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::get('/transactions/{transactionId}', [FinancialTransactionController::class, 'show'])->whereNumber('transactionId');
         Route::put('/transactions/{transactionId}', [FinancialTransactionController::class, 'update'])->whereNumber('transactionId');
         Route::delete('/transactions/{transactionId}', [FinancialTransactionController::class, 'destroy'])->whereNumber('transactionId');
+    });
+
+    // Super Admin Pro-Gated Staff Management & QR Attendance
+    Route::middleware(['role:admin,super_admin', 'staff.enabled'])->prefix('staff')->group(function () {
+        Route::get('/members', [StaffManagementController::class, 'members']);
+        Route::post('/members', [StaffManagementController::class, 'storeMember']);
+        Route::put('/members/{memberId}', [StaffManagementController::class, 'updateMember'])->whereNumber('memberId');
+        Route::delete('/members/{memberId}', [StaffManagementController::class, 'deleteMember'])->whereNumber('memberId');
+        Route::post('/members/{memberId}/rotate-qr', [StaffManagementController::class, 'rotateQrToken'])->whereNumber('memberId');
+        Route::get('/attendance', [StaffManagementController::class, 'attendance']);
+        Route::post('/attendance/manual', [StaffManagementController::class, 'storeManualAttendance']);
     });
 
     Route::get('/bootstrap', [PosController::class, 'bootstrap']);

@@ -254,6 +254,7 @@ export default function SuperAdminConsole({ app }) {
             clearTelegramBotToken: false,
             allowOnlineOrder: false,
             allowFinanceModule: false,
+            allowStaffManagement: false,
             requirePhoneOtp: false,
             otpChannel: 'none',
             taxRate: 10,
@@ -287,6 +288,7 @@ export default function SuperAdminConsole({ app }) {
             clearTelegramBotToken: false,
             allowOnlineOrder: Boolean(shop.allowOnlineOrder),
             allowFinanceModule: Boolean(shop.allowFinanceModule),
+            allowStaffManagement: shop.plan === 'pro' && Boolean(shop.allowStaffManagement),
             requirePhoneOtp: Boolean(shop.requirePhoneOtp),
             otpChannel: shop.otpChannel || 'none',
             taxRate: shop.taxRate ?? 10,
@@ -378,6 +380,7 @@ export default function SuperAdminConsole({ app }) {
                 telegramBotEnabled: Boolean(draft.telegramBotEnabled),
                 allowOnlineOrder: draft.plan === 'pro' && Boolean(draft.allowOnlineOrder),
                 allowFinanceModule: Boolean(draft.allowFinanceModule),
+                allowStaffManagement: draft.plan === 'pro' && Boolean(draft.allowStaffManagement),
                 requirePhoneOtp: draft.plan === 'pro' && Boolean(draft.requirePhoneOtp),
                 otpChannel: draft.plan === 'pro' ? (draft.otpChannel || 'none') : 'none',
                 taxRate: Number(draft.taxRate || 0),
@@ -508,6 +511,23 @@ export default function SuperAdminConsole({ app }) {
             await loadData();
         } catch (error) {
             notify(error.message || tUI('Could not update finance module setting.'));
+        }
+    }
+
+    async function handleToggleStaffManagement(shop) {
+        if (String(shop.plan || '').toLowerCase() !== 'pro') {
+            notify(tUI('Staff management and QR attendance are available for Pro shops only.'));
+            return;
+        }
+        const nextEnabled = !Boolean(shop.allowStaffManagement);
+        try {
+            await api.patch(`/super-admin/shops/${shop.id}/staff-management`, {
+                allowStaffManagement: nextEnabled
+            });
+            notify(`${tUI(nextEnabled ? 'Staff management enabled for' : 'Staff management disabled for')} ${shop.name}.`);
+            await loadData();
+        } catch (error) {
+            notify(error.message || tUI('Could not update staff management setting.'));
         }
     }
 
@@ -796,6 +816,7 @@ export default function SuperAdminConsole({ app }) {
                                         <th>{tUI('ADMIN')}</th>
                                         <th>{tUI('ORDERS')}</th>
                                         <th>{tUI('FINANCE')}</th>
+                                        <th>{tUI('STAFF')}</th>
                                         <th>{tUI('TELEGRAM')}</th>
                                         <th>{tUI('ACTIONS')}</th>
                                     </tr>
@@ -840,6 +861,21 @@ export default function SuperAdminConsole({ app }) {
                                                 >
                                                     {shop.allowFinanceModule ? tUI('On') : tUI('Off')}
                                                 </button>
+                                            </td>
+                                            <td>
+                                                {String(shop.plan || '').toLowerCase() === 'pro' ? (
+                                                    <button
+                                                        type="button"
+                                                        className={`finance-sa-toggle${shop.allowStaffManagement ? ' is-on' : ''}`}
+                                                        onClick={() => handleToggleStaffManagement(shop)}
+                                                        title={tUI('Enable Staff Management & QR Attendance page (Pro only)')}
+                                                        aria-pressed={Boolean(shop.allowStaffManagement)}
+                                                    >
+                                                        {shop.allowStaffManagement ? tUI('On') : tUI('Off')}
+                                                    </button>
+                                                ) : (
+                                                    <span className="saas-plan-muted" title={tUI('Pro plan only')}>Pro</span>
+                                                )}
                                             </td>
                                             <td>
                                                 <span className={`saas-tg-pill${shop.telegramBotEnabled || (shop.telegramDailyEnabled && shop.hasTelegramChatId) ? ' is-on' : ''}`}>
@@ -1477,6 +1513,24 @@ export default function SuperAdminConsole({ app }) {
                                     />
                                     {tUI('Enable Income & Spending module (Financial Tracking & Profit Analysis)')}
                                 </label>
+
+                                <div className="field-full saas-divider-heading">
+                                    {tUI('Staff Management & QR Attendance (Pro)')}
+                                </div>
+                                {draft.plan === 'pro' ? (
+                                    <label className="checkbox-label field-full">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(draft.allowStaffManagement)}
+                                            onChange={e => setDraft({ ...draft, allowStaffManagement: e.target.checked })}
+                                        />
+                                        {tUI('Enable Staff Management & no-login QR Attendance page (/attendance/{slug})')}
+                                    </label>
+                                ) : (
+                                    <p className="field-full muted-copy">
+                                        {tUI('Available on Pro plan only. Switch this shop to Pro to enable staff management and attendance QR scanning.')}
+                                    </p>
+                                )}
 
                                 <div className="field-full saas-divider-heading">
                                     {draft.mode === 'create' ? tUI('Initial Shop Admin Account') : tUI('Shop Admin Account')}

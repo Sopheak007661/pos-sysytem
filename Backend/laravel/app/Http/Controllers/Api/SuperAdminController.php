@@ -144,6 +144,7 @@ class SuperAdminController extends Controller
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
             'allowFinanceModule' => ['sometimes', 'boolean'],
+            'allowStaffManagement' => ['sometimes', 'boolean'],
             'requirePhoneOtp' => ['sometimes', 'boolean'],
             'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -195,6 +196,7 @@ class SuperAdminController extends Controller
                 'telegram_daily_enabled' => $isProPlan && (bool) ($data['telegramDailyEnabled'] ?? false),
                 'allow_online_order' => $isProPlan && (bool) ($data['allowOnlineOrder'] ?? false),
                 'allow_finance_module' => (bool) ($data['allowFinanceModule'] ?? false),
+                'allow_staff_management' => $isProPlan && (bool) ($data['allowStaffManagement'] ?? false),
                 'require_phone_otp' => $isProPlan && (bool) ($data['requirePhoneOtp'] ?? false),
                 'otp_channel' => $isProPlan ? ($data['otpChannel'] ?? Shop::OTP_NONE) : Shop::OTP_NONE,
                 'tax_rate' => $data['taxRate'] ?? 10.0,
@@ -260,6 +262,7 @@ class SuperAdminController extends Controller
             'telegramDailyEnabled' => ['sometimes', 'boolean'],
             'allowOnlineOrder' => ['sometimes', 'boolean'],
             'allowFinanceModule' => ['sometimes', 'boolean'],
+            'allowStaffManagement' => ['sometimes', 'boolean'],
             'requirePhoneOtp' => ['sometimes', 'boolean'],
             'otpChannel' => ['sometimes', Rule::in([Shop::OTP_NONE, Shop::OTP_SMS, Shop::OTP_TELEGRAM])],
             'taxRate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -337,6 +340,7 @@ class SuperAdminController extends Controller
             'telegramDailyEnabled' => 'telegram_daily_enabled',
             'allowOnlineOrder' => 'allow_online_order',
             'allowFinanceModule' => 'allow_finance_module',
+            'allowStaffManagement' => 'allow_staff_management',
             'requirePhoneOtp' => 'require_phone_otp',
             'otpChannel' => 'otp_channel',
             'taxRate' => 'tax_rate',
@@ -351,6 +355,7 @@ class SuperAdminController extends Controller
         }
         if (! $isProPlan) {
             $updates['allow_online_order'] = false;
+            $updates['allow_staff_management'] = false;
             $updates['require_phone_otp'] = false;
             $updates['otp_channel'] = Shop::OTP_NONE;
             $updates['telegram_bot_enabled'] = false;
@@ -478,6 +483,32 @@ class SuperAdminController extends Controller
         return response()->json([
             'shop' => $shop->refresh()->toApiArray(true),
             'allowFinanceModule' => $enabled,
+        ]);
+    }
+
+    public function toggleStaffManagement(Request $request, Shop $shop): JsonResponse
+    {
+        $data = $request->validate([
+            'allowStaffManagement' => ['required', 'boolean'],
+        ]);
+
+        $enabled = (bool) $data['allowStaffManagement'];
+        if ($enabled && ! $shop->isPro()) {
+            return response()->json([
+                'message' => 'Staff management and QR attendance are available for Pro shops only.',
+                'code' => 'STAFF_PRO_REQUIRED',
+            ], 422);
+        }
+
+        $shop->update(['allow_staff_management' => $shop->isPro() && $enabled]);
+
+        ActivityLogger::record('super_admin_toggled_staff_management', $request->user(), 'shop', $shop->id, [
+            'allowStaffManagement' => $shop->isPro() && $enabled,
+        ], $request, (int) $shop->id);
+
+        return response()->json([
+            'shop' => $shop->refresh()->toApiArray(true),
+            'allowStaffManagement' => $shop->isPro() && $enabled,
         ]);
     }
 

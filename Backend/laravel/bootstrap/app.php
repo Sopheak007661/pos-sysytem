@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'shop.active' => \App\Http\Middleware\EnsureShopActive::class,
             'plan' => \App\Http\Middleware\EnsurePlan::class,
             'finance.enabled' => \App\Http\Middleware\EnsureFinanceModuleEnabled::class,
+            'staff.enabled' => \App\Http\Middleware\EnsureStaffManagementEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
