@@ -237,3 +237,57 @@ export function buildFinanceCsv(rows = []) {
     }
     return `\uFEFF${lines.join('\r\n')}`;
 }
+
+export function computeProfitMarginPct(incomeUsd, spendingUsd) {
+    const income = Number(incomeUsd || 0);
+    const spending = Number(spendingUsd || 0);
+    if (!Number.isFinite(income) || income <= 0) {
+        return spending > 0 ? -100 : 0;
+    }
+    return Math.round((((income - spending) / income) * 100) * 10) / 10;
+}
+
+export function mergeSevenDaySalesAndSpending(lastSevenDays = [], financeSeries = [], todayDate = '') {
+    const spendingByDate = new Map();
+    const incomeByDate = new Map();
+    for (const point of Array.isArray(financeSeries) ? financeSeries : []) {
+        const key = String(point?.date || '');
+        if (!key) continue;
+        spendingByDate.set(key, Math.max(0, round2(point?.spendingUsd || 0)));
+        incomeByDate.set(key, Math.max(0, round2(point?.incomeUsd || 0)));
+    }
+
+    const merged = (Array.isArray(lastSevenDays) ? lastSevenDays : []).map(day => {
+        const dateKey = String(day?.date || '');
+        const posSales = Math.max(0, round2(day?.sales || 0));
+        const spending = spendingByDate.get(dateKey) ?? 0;
+        // Prefer the higher of POS sales vs combined finance income (which already includes POS + manual income)
+        const combinedIncome = Math.max(posSales, incomeByDate.get(dateKey) ?? 0);
+        return {
+            date: dateKey,
+            sales: posSales,
+            income: combinedIncome,
+            spending,
+            netProfit: round2(combinedIncome - spending)
+        };
+    });
+
+    const sevenDaySales = round2(merged.reduce((sum, d) => sum + d.sales, 0));
+    const sevenDayIncome = round2(merged.reduce((sum, d) => sum + d.income, 0));
+    const sevenDaySpending = round2(merged.reduce((sum, d) => sum + d.spending, 0));
+    const sevenDayProfit = round2(sevenDayIncome - sevenDaySpending);
+    const todaySpending = todayDate
+        ? (spendingByDate.get(todayDate) ?? 0)
+        : (merged.length ? merged[merged.length - 1].spending : 0);
+
+    return {
+        days: merged,
+        todaySpending,
+        sevenDaySales,
+        sevenDayIncome,
+        sevenDaySpending,
+        sevenDayProfit,
+        profitMarginPct: computeProfitMarginPct(sevenDayIncome, sevenDaySpending)
+    };
+}
+

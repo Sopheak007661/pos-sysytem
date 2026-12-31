@@ -5,9 +5,11 @@ import {
     buildFinanceChartModel,
     buildFinanceCsv,
     buildFinanceShareText,
+    computeProfitMarginPct,
     convertToKhr,
     convertToUsd,
     formatEntryAmount,
+    mergeSevenDaySalesAndSpending,
     sanitizePerPage,
     validateTransactionDraft
 } from './financeUtils.js';
@@ -123,4 +125,33 @@ test('buildFinanceCsv escapes commas, quotes, and formula injection', () => {
     assert.ok(csv.startsWith('\uFEFFDate,Type,'));
     assert.match(csv, /'=SUM\(A1:A2\)/);
     assert.match(csv, /"Milk, ""organic"""/);
+});
+
+test('computeProfitMarginPct and mergeSevenDaySalesAndSpending align 7-day data accurately', () => {
+    assert.equal(computeProfitMarginPct(200, 50), 75);
+    assert.equal(computeProfitMarginPct(100, 150), -50);
+    assert.equal(computeProfitMarginPct(0, 40), -100);
+    assert.equal(computeProfitMarginPct(0, 0), 0);
+
+    const merged = mergeSevenDaySalesAndSpending(
+        [
+            { date: '2026-12-29', sales: 100 },
+            { date: '2026-12-30', sales: 50 },
+            { date: '2026-12-31', sales: 25 }
+        ],
+        [
+            { date: '2026-12-29', incomeUsd: 120, spendingUsd: 40 },
+            { date: '2026-12-31', incomeUsd: 25, spendingUsd: 10 }
+        ],
+        '2026-12-31'
+    );
+    assert.equal(merged.todaySpending, 10);
+    assert.equal(merged.sevenDaySales, 175);
+    assert.equal(merged.sevenDayIncome, 195);
+    assert.equal(merged.sevenDaySpending, 50);
+    assert.equal(merged.sevenDayProfit, 145);
+    assert.equal(merged.profitMarginPct, 74.4);
+    assert.equal(merged.days[0].netProfit, 80);
+    assert.equal(merged.days[1].spending, 0);
+    assert.equal(merged.days[2].netProfit, 15);
 });

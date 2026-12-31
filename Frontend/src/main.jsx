@@ -1770,6 +1770,17 @@ Object.assign(km, {
     'e.g. Weekend catering payment': 'ឧ. ប្រាក់ចំណូលសេវាកម្មចុងសប្ដាហ៍',
     'e.g. Shop rent or coffee beans': 'ឧ. ថ្លៃជួលហាង ឬគ្រាប់កាហ្វេ',
     'Supplier, invoice number, payment method, or details': 'អ្នកផ្គត់ផ្គង់ លេខវិក្កយបត្រ វិធីទូទាត់ ឬព័ត៌មានលម្អិត',
+    "TODAY'S SPENDING": 'ចំណាយថ្ងៃនេះ',
+    '7-DAY SPENDING': 'ចំណាយ 7 ថ្ងៃ',
+    '7-DAY NET PROFIT': 'ប្រាក់ចំណេញសុទ្ធ 7 ថ្ងៃ',
+    'Sales vs. Spending (7 days)': 'ការលក់ និងចំណាយ (7 ថ្ងៃ)',
+    'Spending by category': 'ចំណាយតាមប្រភេទ',
+    'No spending recorded in the last 7 days.': 'មិនមានកំណត់ត្រាចំណាយក្នុងរយៈពេល 7 ថ្ងៃចុងក្រោយទេ។',
+    'Click to view details': 'ចុចដើម្បីមើលព័ត៌មានលម្អិត',
+    'Margin': 'អត្រាចំណេញ',
+    'entries': 'កំណត់ត្រា',
+    'Chart legend': 'សញ្ញាសម្គាល់ក្រាហ្វ',
+    'Sales': 'ការលក់',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;

@@ -94,6 +94,10 @@ class FinancialTransactionController extends Controller
         $spendingUsdRaw = 0.0;
         $spendingKhrRaw = 0.0;
         $dailyMap = [];
+        $spendingCategoryMap = [];
+        $timezone = config('app.cafe_timezone', 'Asia/Bangkok');
+        $todayKey = now($timezone)->toDateString();
+        $todaySpendingUsd = 0.0;
 
         foreach ($allFiltered as $row) {
             $rowDate = $row->transaction_date?->format('Y-m-d') ?? (string) $row->getRawOriginal('transaction_date');
@@ -124,6 +128,15 @@ class FinancialTransactionController extends Controller
             } else {
                 $totalSpendingUsd += $usd;
                 $dailyMap[$rowDate]['spendingUsd'] += $usd;
+                if ($rowDate === $todayKey) {
+                    $todaySpendingUsd += $usd;
+                }
+                $catKey = trim((string) $row->category) ?: 'Other Expense';
+                if (! isset($spendingCategoryMap[$catKey])) {
+                    $spendingCategoryMap[$catKey] = ['category' => $catKey, 'amountUsd' => 0.0, 'count' => 0];
+                }
+                $spendingCategoryMap[$catKey]['amountUsd'] += $usd;
+                $spendingCategoryMap[$catKey]['count']++;
                 if ($isUsd) {
                     $spendingUsdRaw += $rawAmount;
                 } else {
@@ -131,6 +144,13 @@ class FinancialTransactionController extends Controller
                 }
             }
         }
+
+        usort($spendingCategoryMap, fn (array $a, array $b): int => $b['amountUsd'] <=> $a['amountUsd']);
+        $spendingByCategory = array_map(fn (array $item): array => [
+            'category' => $item['category'],
+            'amountUsd' => round((float) $item['amountUsd'], 2),
+            'count' => (int) $item['count'],
+        ], array_values($spendingCategoryMap));
 
         // Optional read-only summary from completed POS sales (does not alter POS tables).
         $posSalesUsd = 0.0;
@@ -232,6 +252,7 @@ class FinancialTransactionController extends Controller
             'summary' => [
                 'totalIncomeUsd' => $totalIncomeUsd,
                 'totalSpendingUsd' => $totalSpendingUsd,
+                'todaySpendingUsd' => round($todaySpendingUsd, 2),
                 'netProfitUsd' => $netProfitUsd,
                 'totalIncomeKhr' => (int) round($totalIncomeUsd * $exchangeRate),
                 'totalSpendingKhr' => (int) round($totalSpendingUsd * $exchangeRate),
@@ -251,6 +272,7 @@ class FinancialTransactionController extends Controller
                 ],
             ],
             'chartSeries' => $chartSeries,
+            'spendingByCategory' => $spendingByCategory,
             'categories' => $categories,
             'filters' => [
                 'search' => $search,

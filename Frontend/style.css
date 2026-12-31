@@ -7617,4 +7617,199 @@ body, .auth-panel, .main-area, .customer-order-shell, .customer-order-content { 
     }
 }
 
+/* =========================================================================
+   Dashboard Spending & Profit Analysis Overlay
+   ========================================================================= */
+
+.dashboard-finance-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 14px;
+}
+
+.dashboard-finance-kpi {
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.dashboard-finance-kpi:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow);
+    border-color: var(--green);
+}
+
+.dashboard-icon-spend {
+    background: rgba(234, 88, 12, 0.14);
+    color: #c2410c;
+}
+
+.dashboard-icon-spend-soft {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+}
+
+:root[data-theme="dark"] .dashboard-icon-spend {
+    background: rgba(249, 115, 22, 0.22);
+    color: #fdba74;
+}
+
+:root[data-theme="dark"] .dashboard-icon-spend-soft {
+    background: rgba(248, 113, 113, 0.2);
+    color: #fca5a5;
+}
+
+.metric-card strong.dashboard-spend-value {
+    color: #c2410c;
+}
+
+.metric-card strong.dashboard-profit-value {
+    color: #00823a;
+}
+
+:root[data-theme="dark"] .metric-card strong.dashboard-spend-value {
+    color: #fb923c;
+}
+
+:root[data-theme="dark"] .metric-card strong.dashboard-profit-value {
+    color: #4ade80;
+}
+
+.dashboard-chart-head-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.dashboard-chart-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.dashboard-chart-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dashboard-chart-legend .legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+}
+
+.dashboard-chart-legend .legend-dot.is-sales {
+    background: #009944;
+}
+
+.dashboard-chart-legend .legend-dot.is-spending {
+    background: #ea580c;
+}
+
+.dashboard-chart-tooltip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dashboard-chart-tooltip .is-sales { color: #15803d; }
+.dashboard-chart-tooltip .is-spending { color: #c2410c; }
+
+:root[data-theme="dark"] .dashboard-chart-tooltip .is-sales { color: #4ade80; }
+:root[data-theme="dark"] .dashboard-chart-tooltip .is-spending { color: #fb923c; }
+
+.dashboard-compare-col {
+    border: 0;
+    background: transparent;
+    padding: 6px 4px 2px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.dashboard-compare-col:hover,
+.dashboard-compare-col:focus-visible,
+.dashboard-compare-col.is-hovered {
+    background: var(--surface-muted);
+    outline: none;
+}
+
+.dashboard-compare-values {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    min-height: 28px;
+    justify-content: flex-end;
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-compare-values .is-sales { color: #15803d; }
+.dashboard-compare-values .is-spending { color: #c2410c; }
+
+:root[data-theme="dark"] .dashboard-compare-values .is-sales { color: #4ade80; }
+:root[data-theme="dark"] .dashboard-compare-values .is-spending { color: #fb923c; }
+
+.dashboard-compare-tracks {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    flex: 1;
+}
+
+.dashboard-compare-track {
+    width: 18px !important;
+    max-width: 42%;
+}
+
+.dashboard-compare-track.is-spending {
+    background: rgba(234, 88, 12, 0.14) !important;
+}
+
+:root[data-theme="dark"] .dashboard-compare-track.is-spending {
+    background: rgba(249, 115, 22, 0.18) !important;
+}
+
+.dashboard-spending-bar {
+    background: linear-gradient(180deg, #fb923c, #dc2626) !important;
+}
+
+.dashboard-spending-category-card {
+    margin-top: 16px;
+}
+
+.dashboard-spending-track {
+    background: rgba(234, 88, 12, 0.14) !important;
+}
+
+.dashboard-spending-fill {
+    background: linear-gradient(90deg, #f97316, #dc2626) !important;
+}
+
+@media (max-width: 900px) {
+    .dashboard-finance-metrics {
+        grid-template-columns: 1fr;
+    }
+}
+
+
 
