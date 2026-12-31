@@ -7,6 +7,7 @@ import {
     ExternalLink,
     LogIn,
     LogOut,
+    MapPin,
     Pencil,
     Plus,
     QrCode,
@@ -22,6 +23,7 @@ import { api } from '../services/api';
 import { cafeDate } from '../utils/cafeDate';
 import DateRangeFilter from './DateRangeFilter';
 import Pagination from './Pagination';
+import StaffLocationCard from './StaffLocationCard';
 import StaffMemberModal from './StaffMemberModal';
 import StaffQrModal from './StaffQrModal';
 import {
@@ -29,6 +31,7 @@ import {
     STAFF_PAGE_SIZES,
     attendanceStatusMeta,
     buildAttendanceKioskUrl,
+    formatDistanceMeters,
     sanitizeStaffPerPage
 } from '../utils/staffAttendanceUtils';
 
@@ -84,6 +87,7 @@ export default function StaffManagementPage({ app }) {
     const [copied, setCopied] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+    const [locationSettings, setLocationSettings] = useState(null);
     const kioskCanvasRef = useRef(null);
 
     const loadMembers = useCallback(async () => {
@@ -97,6 +101,7 @@ export default function StaffManagementPage({ app }) {
             setForbidden(false);
             setMembers(Array.isArray(res?.data) ? res.data : []);
             if (res?.summary) setSummary(res.summary);
+            if (res?.locationSettings) setLocationSettings(res.locationSettings);
         } catch (err) {
             if (err?.status === 403 && (err?.code === 'STAFF_PRO_REQUIRED' || !isSuperAdmin)) {
                 setForbidden(true);
@@ -150,6 +155,22 @@ export default function StaffManagementPage({ app }) {
         }
         return undefined;
     }, [tab, loadAttendance]);
+
+    const loadLocationSettings = useCallback(async () => {
+        if (!hasAccessFlag) return;
+        try {
+            const res = await api.get('/staff/location');
+            if (res?.location) setLocationSettings(res.location);
+        } catch {
+            // Location settings are also loaded via /staff/members
+        }
+    }, [hasAccessFlag]);
+
+    useEffect(() => {
+        if (tab === 'location') {
+            loadLocationSettings();
+        }
+    }, [tab, loadLocationSettings]);
 
     async function handleSaveMember(payload) {
         setSaving(true);
@@ -320,7 +341,17 @@ export default function StaffManagementPage({ app }) {
                     <div className="staff-kiosk-banner-copy">
                         <span className="staff-kiosk-icon" aria-hidden="true"><QrCode size={22} strokeWidth={1.9} /></span>
                         <div>
-                            <strong>{tUI('Public Attendance Scan Page (No Login)')}</strong>
+                            <div className="staff-kiosk-banner-title-row">
+                                <strong>{tUI('Public Attendance Scan Page (No Login)')}</strong>
+                                {locationSettings?.required && (
+                                    <span className={`staff-status-badge ${locationSettings.configured ? 'is-success' : 'is-warning'}`}>
+                                        <MapPin size={12} strokeWidth={2.2} aria-hidden="true" />
+                                        {locationSettings.configured
+                                            ? `${tUI('GPS Required')} · ${formatDistanceMeters(locationSettings.radiusMeters)}`
+                                            : tUI('GPS Not Set')}
+                                    </span>
+                                )}
+                            </div>
                             <small>{kioskUrl}</small>
                         </div>
                     </div>
@@ -359,6 +390,15 @@ export default function StaffManagementPage({ app }) {
                     onClick={() => setTab('logs')}
                 >
                     <Clock size={15} /> {tUI('Attendance Logs')}
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'location'}
+                    className={`saas-tab${tab === 'location' ? ' active' : ''}`}
+                    onClick={() => setTab('location')}
+                >
+                    <MapPin size={15} /> {tUI('Location Settings')}
                 </button>
             </div>
 
@@ -557,6 +597,7 @@ export default function StaffManagementPage({ app }) {
                                         <th>{tUI('STAFF')}</th>
                                         <th>{tUI('ACTION')}</th>
                                         <th>{tUI('STATUS')}</th>
+                                        <th>{tUI('DISTANCE')}</th>
                                         <th>{tUI('METHOD')}</th>
                                     </tr>
                                 </thead>
@@ -584,12 +625,22 @@ export default function StaffManagementPage({ app }) {
                                                         {log.lateMinutes > 0 ? ` (+${log.lateMinutes}m)` : ''}
                                                     </span>
                                                 </td>
+                                                <td>
+                                                    {log.distanceMeters !== null && log.distanceMeters !== undefined ? (
+                                                        <div className="saas-shop-cell">
+                                                            <strong>{formatDistanceMeters(log.distanceMeters)}</strong>
+                                                            {log.accuracyMeters > 0 && <small>±{Math.round(log.accuracyMeters)} m</small>}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="muted-copy">—</span>
+                                                    )}
+                                                </td>
                                                 <td>{tUI(log.method === 'upload' ? 'QR Upload' : log.method === 'manual' ? 'Manual' : 'Camera Scan')}</td>
                                             </tr>
                                         );
                                     })}
                                     {logsLoading && (
-                                        <tr><td colSpan="6">{tUI('Loading')}...</td></tr>
+                                        <tr><td colSpan="7">{tUI('Loading')}...</td></tr>
                                     )}
                                 </tbody>
                             </table>
@@ -609,6 +660,15 @@ export default function StaffManagementPage({ app }) {
                         tUI={tUI}
                     />
                 </>
+            )}
+
+            {tab === 'location' && (
+                <StaffLocationCard
+                    locationSettings={locationSettings}
+                    onSaved={next => setLocationSettings(next)}
+                    tUI={tUI}
+                    notify={notify}
+                />
             )}
 
             {modalOpen && (

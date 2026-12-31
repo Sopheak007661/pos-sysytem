@@ -73,6 +73,7 @@ Route::post('/customer-bot/webhook/{slug}', [CustomerMenuBotController::class, '
 
 // Public no-login Staff Attendance QR Kiosk (/attendance/{slug})
 Route::get('/attendance/{slug}', [StaffManagementController::class, 'publicInfo'])->middleware('throttle:60,1');
+Route::post('/attendance/{slug}/check-location', [StaffManagementController::class, 'publicCheckLocation'])->middleware('throttle:60,1');
 Route::post('/attendance/{slug}/scan', [StaffManagementController::class, 'publicScan'])->middleware('throttle:30,1');
 
 // Loyalty Telegram bot webhook & Mini App verified binding
@@ -176,6 +177,8 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
         Route::post('/members/{memberId}/rotate-qr', [StaffManagementController::class, 'rotateQrToken'])->whereNumber('memberId');
         Route::get('/attendance', [StaffManagementController::class, 'attendance']);
         Route::post('/attendance/manual', [StaffManagementController::class, 'storeManualAttendance']);
+        Route::get('/location', [StaffManagementController::class, 'getLocationSettings']);
+        Route::put('/location', [StaffManagementController::class, 'updateLocationSettings']);
     });
 
     Route::get('/bootstrap', [PosController::class, 'bootstrap']);

@@ -123,8 +123,47 @@ class StaffManagementController extends Controller
         ];
     }
 
+    private function haversineDistanceMeters(float $lat1, float $lng1, float $lat2, float $lng2): int
+    {
+        $earthRadius = 6371000.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+        $a = sin($dLat / 2) * sin($dLat / 2)
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+            * sin($dLng / 2) * sin($dLng / 2);
+        $c = 2 * atan2(sqrt($a), sqrt(max(0.0, 1.0 - $a)));
+
+        return (int) round($earthRadius * $c);
+    }
+
+    private function hasConfiguredLocation(Shop $shop): bool
+    {
+        return $shop->attendance_lat !== null && $shop->attendance_lng !== null;
+    }
+
+    /** @return array<string, mixed> */
+    private function locationConfigArray(Shop $shop, bool $includeCoords = false): array
+    {
+        $configured = $this->hasConfiguredLocation($shop);
+        $radius = max(10, (int) ($shop->attendance_radius_meters ?? 100));
+
+        $payload = [
+            'required' => (bool) ($shop->attendance_location_required ?? false),
+            'configured' => $configured,
+            'radiusMeters' => $radius,
+            'label' => $shop->attendance_location_label ?: null,
+        ];
+
+        if ($includeCoords) {
+            $payload['latitude'] = $configured ? (float) $shop->attendance_lat : null;
+            $payload['longitude'] = $configured ? (float) $shop->attendance_lng : null;
+        }
+
+        return $payload;
+    }
+
     /**
-     * Public kiosk metadata for /attendance/{slug} (no login required, never leaks staff list or tokens).
+     * Public kiosk metadata for /attendance/{slug} (no login required, never leaks staff list, tokens, or exact shop coordinates).
      */
     public function publicInfo(string $slug): JsonResponse
     {
@@ -170,6 +209,72 @@ class StaffManagementController extends Controller
             'timezone' => $tz,
             'cafeDate' => $nowLocal->format('Y-m-d'),
             'serverTime' => $nowLocal->toISOString(),
+            'location' => $this->locationConfigArray($shop, false),
+        ]);
+    }
+
+    /**
+     * Public geofence pre-check so the kiosk can display live distance without exposing exact shop coordinates.
+     */
+    public function publicCheckLocation(Request $request, string $slug): JsonResponse
+    {
+        $shop = Shop::query()->where('slug', strtolower(trim($slug)))->first();
+        if (! $shop) {
+            return response()->json(['message' => 'Shop not found.', 'code' => 'SHOP_NOT_FOUND'], 404);
+        }
+
+        if (! $shop->isAccessible() || ! $shop->isPro() || ! (bool) ($shop->allow_staff_management ?? false)) {
+            return response()->json([
+                'message' => 'Staff attendance QR kiosk is not enabled for this shop.',
+                'code' => 'STAFF_PRO_REQUIRED',
+            ], 403);
+        }
+
+        $data = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracyMeters' => ['nullable', 'numeric', 'min:0', 'max:50000'],
+        ]);
+
+        $required = (bool) ($shop->attendance_location_required ?? false);
+        $configured = $this->hasConfiguredLocation($shop);
+        $radius = max(10, (int) ($shop->attendance_radius_meters ?? 100));
+
+        if (! $configured) {
+            return response()->json([
+                'required' => $required,
+                'configured' => false,
+                'allowed' => ! $required,
+                'distanceMeters' => null,
+                'radiusMeters' => $radius,
+                'label' => $shop->attendance_location_label ?: null,
+                'code' => $required ? 'LOCATION_NOT_CONFIGURED' : 'OK',
+                'message' => $required
+                    ? 'Shop attendance location has not been set by admin yet.'
+                    : 'Location verification is optional for this shop.',
+            ]);
+        }
+
+        $distance = $this->haversineDistanceMeters(
+            (float) $data['latitude'],
+            (float) $data['longitude'],
+            (float) $shop->attendance_lat,
+            (float) $shop->attendance_lng
+        );
+
+        $allowed = ! $required || $distance <= $radius;
+
+        return response()->json([
+            'required' => $required,
+            'configured' => true,
+            'allowed' => $allowed,
+            'distanceMeters' => $distance,
+            'radiusMeters' => $radius,
+            'label' => $shop->attendance_location_label ?: null,
+            'code' => $allowed ? 'IN_RANGE' : 'LOCATION_TOO_FAR',
+            'message' => $allowed
+                ? "Within allowed range ({$distance}m / {$radius}m)."
+                : "Location is too far from the shop ({$distance}m away, allowed {$radius}m).",
         ]);
     }
 
@@ -205,6 +310,9 @@ class StaffManagementController extends Controller
             'qrToken' => ['required', 'string', 'max:256'],
             'method' => ['sometimes', Rule::in([StaffAttendanceLog::METHOD_CAMERA, StaffAttendanceLog::METHOD_UPLOAD])],
             'action' => ['sometimes', Rule::in(['auto', StaffAttendanceLog::ACTION_CHECK_IN, StaffAttendanceLog::ACTION_CHECK_OUT])],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'accuracyMeters' => ['nullable', 'numeric', 'min:0', 'max:50000'],
         ]);
 
         $token = $this->parseQrToken((string) $data['qrToken']);
@@ -215,10 +323,58 @@ class StaffManagementController extends Controller
             ], 422);
         }
 
+        $scanLat = isset($data['latitude']) && $data['latitude'] !== null ? (float) $data['latitude'] : null;
+        $scanLng = isset($data['longitude']) && $data['longitude'] !== null ? (float) $data['longitude'] : null;
+        $accuracyMeters = isset($data['accuracyMeters']) && $data['accuracyMeters'] !== null ? (int) round((float) $data['accuracyMeters']) : null;
+        $distanceMeters = null;
+
+        $locationRequired = (bool) ($shop->attendance_location_required ?? false);
+        $locationConfigured = $this->hasConfiguredLocation($shop);
+        $radiusMeters = max(10, (int) ($shop->attendance_radius_meters ?? 100));
+
+        if ($locationRequired) {
+            if (! $locationConfigured) {
+                return response()->json([
+                    'message' => 'Shop attendance location has not been configured by admin yet.',
+                    'code' => 'LOCATION_NOT_CONFIGURED',
+                ], 403);
+            }
+
+            if ($scanLat === null || $scanLng === null) {
+                return response()->json([
+                    'message' => 'Please turn on your current location (GPS) to scan attendance.',
+                    'code' => 'LOCATION_REQUIRED',
+                ], 422);
+            }
+
+            $distanceMeters = $this->haversineDistanceMeters(
+                $scanLat,
+                $scanLng,
+                (float) $shop->attendance_lat,
+                (float) $shop->attendance_lng
+            );
+
+            if ($distanceMeters > $radiusMeters) {
+                return response()->json([
+                    'message' => "Location is too far from the shop ({$distanceMeters}m away, allowed {$radiusMeters}m).",
+                    'code' => 'LOCATION_TOO_FAR',
+                    'distanceMeters' => $distanceMeters,
+                    'radiusMeters' => $radiusMeters,
+                ], 403);
+            }
+        } elseif ($locationConfigured && $scanLat !== null && $scanLng !== null) {
+            $distanceMeters = $this->haversineDistanceMeters(
+                $scanLat,
+                $scanLng,
+                (float) $shop->attendance_lat,
+                (float) $shop->attendance_lng
+            );
+        }
+
         $method = (string) ($data['method'] ?? StaffAttendanceLog::METHOD_CAMERA);
         $requestedAction = (string) ($data['action'] ?? 'auto');
 
-        return app(ShopContext::class)->runWithoutScope(function () use ($request, $shop, $token, $method, $requestedAction): JsonResponse {
+        return app(ShopContext::class)->runWithoutScope(function () use ($request, $shop, $token, $method, $requestedAction, $scanLat, $scanLng, $distanceMeters, $accuracyMeters): JsonResponse {
             $member = StaffMember::query()
                 ->where('shop_id', $shop->id)
                 ->where('qr_token', $token)
@@ -301,6 +457,10 @@ class StaffManagementController extends Controller
                 'action' => $resolvedAction,
                 'scanned_at' => $nowLocal->utc(),
                 'method' => $method,
+                'scan_lat' => $scanLat,
+                'scan_lng' => $scanLng,
+                'distance_meters' => $distanceMeters,
+                'accuracy_meters' => $accuracyMeters,
                 'status' => $evaluation['status'],
                 'late_minutes' => $evaluation['lateMinutes'],
                 'ip_address' => substr((string) $request->ip(), 0, 45),
@@ -318,6 +478,8 @@ class StaffManagementController extends Controller
                     'roleTitle' => (string) ($member->role_title ?: 'Staff'),
                     'action' => $resolvedAction,
                     'method' => $method,
+                    'distanceMeters' => $distanceMeters,
+                    'accuracyMeters' => $accuracyMeters,
                     'status' => $evaluation['status'],
                     'lateMinutes' => $evaluation['lateMinutes'],
                     'attendanceDate' => $today,
@@ -403,6 +565,7 @@ class StaffManagementController extends Controller
                 'checkedOutToday' => count($checkedOutIds),
             ],
             'kioskPath' => '/attendance/'.rawurlencode($shop->slug),
+            'locationSettings' => $this->locationConfigArray($shop, true),
         ]);
     }
 
@@ -618,5 +781,61 @@ class StaffManagementController extends Controller
         $log->load('staffMember:id,full_name,employee_code,role_title');
 
         return response()->json(['record' => $log->toApiArray()], 201);
+    }
+
+    public function getLocationSettings(Request $request): JsonResponse
+    {
+        $shop = $this->resolveShopOrFail($request);
+
+        return response()->json([
+            'location' => $this->locationConfigArray($shop, true),
+        ]);
+    }
+
+    public function updateLocationSettings(Request $request): JsonResponse
+    {
+        $shop = $this->resolveShopOrFail($request);
+        $data = $request->validate([
+            'required' => ['required', 'boolean'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'radiusMeters' => ['required', 'integer', 'min:10', 'max:5000'],
+            'label' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $required = (bool) $data['required'];
+        $hasLat = array_key_exists('latitude', $data) && $data['latitude'] !== null && $data['latitude'] !== '';
+        $hasLng = array_key_exists('longitude', $data) && $data['longitude'] !== null && $data['longitude'] !== '';
+
+        if ($hasLat !== $hasLng) {
+            return response()->json([
+                'message' => 'Enter both latitude and longitude for the shop location.',
+            ], 422);
+        }
+
+        if ($required && (! $hasLat || ! $hasLng)) {
+            return response()->json([
+                'message' => 'Set the shop latitude and longitude before requiring GPS attendance.',
+            ], 422);
+        }
+
+        $shop->update([
+            'attendance_location_required' => $required,
+            'attendance_lat' => $hasLat ? round((float) $data['latitude'], 7) : null,
+            'attendance_lng' => $hasLng ? round((float) $data['longitude'], 7) : null,
+            'attendance_radius_meters' => (int) $data['radiusMeters'],
+            'attendance_location_label' => filled($data['label'] ?? null) ? trim((string) $data['label']) : null,
+        ]);
+
+        ActivityLogger::record('staff_location_updated', $request->user(), 'shop', $shop->id, [
+            'required' => $required,
+            'radiusMeters' => (int) $data['radiusMeters'],
+            'configured' => $hasLat && $hasLng,
+        ], $request, (int) $shop->id);
+
+        return response()->json([
+            'message' => 'Attendance location settings saved.',
+            'location' => $this->locationConfigArray($shop->refresh(), true),
+        ]);
     }
 }

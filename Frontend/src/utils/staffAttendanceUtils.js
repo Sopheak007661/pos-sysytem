@@ -117,3 +117,83 @@ export function buildAttendanceKioskUrl(origin, slug) {
     const cleanSlug = encodeURIComponent(String(slug || '').trim().toLowerCase());
     return `${cleanOrigin}/attendance/${cleanSlug}`;
 }
+
+export function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+    const a1 = Number(lat1);
+    const o1 = Number(lng1);
+    const a2 = Number(lat2);
+    const o2 = Number(lng2);
+    if (![a1, o1, a2, o2].every(Number.isFinite)) return null;
+
+    const toRad = deg => (deg * Math.PI) / 180;
+    const earthRadius = 6371000;
+    const dLat = toRad(a2 - a1);
+    const dLng = toRad(o2 - o1);
+    const sinLat = Math.sin(dLat / 2);
+    const sinLng = Math.sin(dLng / 2);
+    const h = sinLat * sinLat + Math.cos(toRad(a1)) * Math.cos(toRad(a2)) * sinLng * sinLng;
+    return Math.round(2 * earthRadius * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h))));
+}
+
+export function formatDistanceMeters(meters) {
+    const val = Number(meters);
+    if (!Number.isFinite(val) || val < 0) return '—';
+    if (val >= 1000) {
+        return `${(val / 1000).toFixed(2)} km`;
+    }
+    return `${Math.round(val)} m`;
+}
+
+export function checkGeofence(userLat, userLng, shopLat, shopLng, radiusMeters = 100) {
+    const distance = calculateDistanceMeters(userLat, userLng, shopLat, shopLng);
+    const radius = Math.max(10, Number(radiusMeters) || 100);
+    if (distance === null) {
+        return { allowed: false, distanceMeters: null, radiusMeters: radius, code: 'LOCATION_REQUIRED' };
+    }
+    const allowed = distance <= radius;
+    return {
+        allowed,
+        distanceMeters: distance,
+        radiusMeters: radius,
+        code: allowed ? 'IN_RANGE' : 'LOCATION_TOO_FAR'
+    };
+}
+
+export function validateLocationSettings(draft = {}) {
+    const errors = {};
+    const required = Boolean(draft.required);
+    const rawLat = String(draft.latitude ?? '').trim();
+    const rawLng = String(draft.longitude ?? '').trim();
+    const hasLat = rawLat !== '';
+    const hasLng = rawLng !== '';
+
+    if (hasLat !== hasLng) {
+        errors.latitude = 'Enter both latitude and longitude.';
+    }
+    if (required && (!hasLat || !hasLng)) {
+        errors.latitude = 'Set the shop location before requiring GPS attendance.';
+    }
+    if (hasLat) {
+        const lat = Number(rawLat);
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+            errors.latitude = 'Latitude must be between -90 and 90.';
+        }
+    }
+    if (hasLng) {
+        const lng = Number(rawLng);
+        if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+            errors.longitude = 'Longitude must be between -180 and 180.';
+        }
+    }
+
+    const radius = Number(draft.radiusMeters);
+    if (!Number.isInteger(radius) || radius < 10 || radius > 5000) {
+        errors.radiusMeters = 'Allowed distance must be between 10 and 5000 meters.';
+    }
+
+    return {
+        valid: Object.keys(errors).length === 0,
+        errors
+    };
+}
+

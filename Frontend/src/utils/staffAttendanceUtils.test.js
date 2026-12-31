@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {
     DEFAULT_STAFF_PAGE_SIZE,
     buildAttendanceKioskUrl,
+    calculateDistanceMeters,
+    checkGeofence,
     createStaffQrValue,
     evaluateAttendanceStatus,
+    formatDistanceMeters,
     parseStaffQrValue,
     sanitizeStaffPerPage,
+    validateLocationSettings,
     validateStaffDraft
 } from './staffAttendanceUtils.js';
 
@@ -72,3 +76,47 @@ test('sanitizeStaffPerPage and buildAttendanceKioskUrl return expected defaults'
         'https://pos.example.com/attendance/goodday-cafe'
     );
 });
+
+test('calculateDistanceMeters and checkGeofence enforce shop radius accurately', () => {
+    // Same point -> 0 m
+    assert.equal(calculateDistanceMeters(11.5564, 104.9282, 11.5564, 104.9282), 0);
+
+    // ~55 m north in Phnom Penh
+    const near = checkGeofence(11.5569, 104.9282, 11.5564, 104.9282, 100);
+    assert.equal(near.allowed, true);
+    assert.equal(near.code, 'IN_RANGE');
+    assert.ok(near.distanceMeters > 45 && near.distanceMeters < 65);
+
+    // ~556 m north -> rejected when radius is 100 m
+    const far = checkGeofence(11.5614, 104.9282, 11.5564, 104.9282, 100);
+    assert.equal(far.allowed, false);
+    assert.equal(far.code, 'LOCATION_TOO_FAR');
+    assert.ok(far.distanceMeters > 500 && far.distanceMeters < 620);
+
+    assert.equal(formatDistanceMeters(48), '48 m');
+    assert.equal(formatDistanceMeters(1250), '1.25 km');
+});
+
+test('validateLocationSettings validates required coordinates and radius range', () => {
+    assert.equal(validateLocationSettings({
+        required: true,
+        latitude: '11.5564',
+        longitude: '104.9282',
+        radiusMeters: 100
+    }).valid, true);
+
+    assert.equal(validateLocationSettings({
+        required: true,
+        latitude: '',
+        longitude: '',
+        radiusMeters: 100
+    }).valid, false);
+
+    assert.equal(validateLocationSettings({
+        required: false,
+        latitude: '11.5564',
+        longitude: '104.9282',
+        radiusMeters: 5
+    }).valid, false);
+});
+

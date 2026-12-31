@@ -4,8 +4,10 @@ import {
     Camera,
     CheckCircle2,
     Clock,
+    LocateFixed,
     LogIn,
     LogOut,
+    MapPin,
     QrCode,
     RefreshCw,
     Upload,
@@ -16,7 +18,7 @@ import { api, assetUrl } from '../services/api';
 import { playLoyaltyVerifySound, playScanErrorSound, unlockAudio } from '../utils/sound';
 import FocusedCameraScanner from './FocusedCameraScanner';
 import { LanguageSwitch, ThemeSwitch } from './common';
-import { attendanceStatusMeta, parseStaffQrValue } from '../utils/staffAttendanceUtils';
+import { attendanceStatusMeta, formatDistanceMeters, parseStaffQrValue } from '../utils/staffAttendanceUtils';
 
 const KIOSK_SCANNER_ID = 'goodday-staff-attendance-scanner';
 const UPLOAD_DECODER_ID = 'goodday-staff-qr-upload-decoder';
@@ -36,10 +38,15 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
     const [recentScans, setRecentScans] = useState([]);
     const [cameraError, setCameraError] = useState('');
 
+    const [coords, setCoords] = useState(null); // { latitude, longitude, accuracyMeters }
+    const [locationState, setLocationState] = useState('idle'); // idle | checking | in_range | too_far | denied | unavailable | unconfigured
+    const [locationCheck, setLocationCheck] = useState(null); // { distanceMeters, radiusMeters, label, code, message, allowed }
+
     const fileInputRef = useRef(null);
     const uploadDecoderRef = useRef(null);
     const lastScanRef = useRef({ token: '', at: 0 });
     const submittingRef = useRef(false);
+    const locationReqRef = useRef(0);
 
     useEffect(() => {
         const timer = window.setInterval(() => setNowTime(new Date()), 1000);
@@ -79,6 +86,98 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
         return () => { active = false; };
     }, [slug]);
 
+    const locationConfig = shopInfo?.location || { required: false, configured: false, radiusMeters: 100, label: null };
+    const locationRequired = Boolean(locationConfig.required);
+    const locationTrackingEnabled = Boolean(locationConfig.required || locationConfig.configured);
+
+    const refreshLocation = useCallback(() => {
+        if (!shopInfo) return;
+        const cfg = shopInfo.location || {};
+        if (cfg.required && !cfg.configured) {
+            setCoords(null);
+            setLocationState('unconfigured');
+            setLocationCheck({
+                allowed: false,
+                distanceMeters: null,
+                radiusMeters: cfg.radiusMeters || 100,
+                label: cfg.label || null,
+                code: 'LOCATION_NOT_CONFIGURED'
+            });
+            return;
+        }
+        if (!cfg.required && !cfg.configured) {
+            setLocationState('idle');
+            setLocationCheck(null);
+            return;
+        }
+        if (!navigator?.geolocation) {
+            setCoords(null);
+            setLocationState('unavailable');
+            setLocationCheck({
+                allowed: false,
+                distanceMeters: null,
+                radiusMeters: cfg.radiusMeters || 100,
+                label: cfg.label || null,
+                code: 'LOCATION_UNAVAILABLE'
+            });
+            return;
+        }
+
+        const reqId = locationReqRef.current + 1;
+        locationReqRef.current = reqId;
+        setLocationState('checking');
+
+        navigator.geolocation.getCurrentPosition(
+            async position => {
+                if (locationReqRef.current !== reqId) return;
+                const nextCoords = {
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                    accuracyMeters: Number.isFinite(position.coords.accuracy) ? Math.round(position.coords.accuracy) : null
+                };
+                setCoords(nextCoords);
+                try {
+                    const check = await api.post(`/attendance/${encodeURIComponent(slug)}/check-location`, nextCoords);
+                    if (locationReqRef.current !== reqId) return;
+                    setLocationCheck(check);
+                    if (check?.code === 'LOCATION_NOT_CONFIGURED') {
+                        setLocationState('unconfigured');
+                    } else if (check?.allowed === false || check?.code === 'LOCATION_TOO_FAR') {
+                        setLocationState('too_far');
+                    } else {
+                        setLocationState('in_range');
+                    }
+                } catch {
+                    if (locationReqRef.current !== reqId) return;
+                    setLocationState('unavailable');
+                }
+            },
+            err => {
+                if (locationReqRef.current !== reqId) return;
+                setCoords(null);
+                setLocationCheck({
+                    allowed: false,
+                    distanceMeters: null,
+                    radiusMeters: cfg.radiusMeters || 100,
+                    label: cfg.label || null,
+                    code: err?.code === 1 ? 'LOCATION_DENIED' : 'LOCATION_UNAVAILABLE'
+                });
+                setLocationState(err?.code === 1 ? 'denied' : 'unavailable');
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+        );
+    }, [shopInfo, slug]);
+
+    useEffect(() => {
+        if (!shopInfo) return;
+        const cfg = shopInfo.location || {};
+        if (cfg.required || cfg.configured) {
+            refreshLocation();
+        }
+    }, [shopInfo, refreshLocation]);
+
+    const scanBlockedByLocation = locationRequired && locationState !== 'in_range';
+
     const submitAttendanceToken = useCallback(async (rawText, method) => {
         const token = parseStaffQrValue(rawText);
         if (!token) {
@@ -87,6 +186,18 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
                 ok: false,
                 code: 'INVALID_QR',
                 message: 'Invalid staff QR code. Please scan or upload your personal staff QR card.'
+            });
+            return;
+        }
+
+        if (scanBlockedByLocation) {
+            playScanErrorSound(true);
+            setResult({
+                ok: false,
+                code: locationState === 'too_far' ? 'LOCATION_TOO_FAR' : 'LOCATION_REQUIRED',
+                message: locationState === 'too_far'
+                    ? 'Location is too far'
+                    : 'Please turn on your current location (GPS) to scan attendance.'
             });
             return;
         }
@@ -103,11 +214,19 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
         unlockAudio();
 
         try {
-            const res = await api.post(`/attendance/${encodeURIComponent(slug)}/scan`, {
+            const payload = {
                 qrToken: token,
                 method,
                 action: actionMode
-            });
+            };
+            if (coords) {
+                payload.latitude = coords.latitude;
+                payload.longitude = coords.longitude;
+                if (coords.accuracyMeters !== null && coords.accuracyMeters !== undefined) {
+                    payload.accuracyMeters = coords.accuracyMeters;
+                }
+            }
+            const res = await api.post(`/attendance/${encodeURIComponent(slug)}/scan`, payload);
             playLoyaltyVerifySound(true);
             const record = res?.record || null;
             setResult({
@@ -120,16 +239,35 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
             }
         } catch (err) {
             playScanErrorSound(true);
+            const errCode = err?.code || null;
+            if (errCode === 'LOCATION_TOO_FAR') {
+                setLocationState('too_far');
+                setLocationCheck(prev => ({
+                    ...prev,
+                    allowed: false,
+                    code: 'LOCATION_TOO_FAR',
+                    distanceMeters: err?.data?.distanceMeters ?? prev?.distanceMeters ?? null,
+                    radiusMeters: err?.data?.radiusMeters ?? prev?.radiusMeters ?? locationConfig.radiusMeters
+                }));
+            } else if (errCode === 'LOCATION_REQUIRED') {
+                setLocationState('denied');
+            } else if (errCode === 'LOCATION_NOT_CONFIGURED') {
+                setLocationState('unconfigured');
+            }
             setResult({
                 ok: false,
-                code: err?.code || null,
-                message: err?.message || 'Could not verify this QR code.'
+                code: errCode,
+                distanceMeters: err?.data?.distanceMeters ?? null,
+                radiusMeters: err?.data?.radiusMeters ?? null,
+                message: errCode === 'LOCATION_TOO_FAR'
+                    ? 'Location is too far'
+                    : (err?.message || 'Could not verify this QR code.')
             });
         } finally {
             submittingRef.current = false;
             setSubmitting(false);
         }
-    }, [slug, actionMode]);
+    }, [slug, actionMode, coords, scanBlockedByLocation, locationState, locationConfig.radiusMeters]);
 
     const handleCameraDecode = useCallback(decodedText => {
         submitAttendanceToken(decodedText, 'camera');
@@ -233,6 +371,90 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
                             </div>
                         </header>
 
+                        {locationTrackingEnabled && (
+                            <div
+                                className={`attendance-location-bar is-${
+                                    locationState === 'in_range'
+                                        ? 'ok'
+                                        : locationState === 'too_far'
+                                            ? 'far'
+                                            : locationState === 'checking'
+                                                ? 'checking'
+                                                : 'warn'
+                                }`}
+                                role={locationState === 'too_far' || locationState === 'denied' ? 'alert' : 'status'}
+                            >
+                                <span className="attendance-location-icon" aria-hidden="true">
+                                    {locationState === 'checking' ? (
+                                        <RefreshCw size={19} strokeWidth={2} className="spin-icon" />
+                                    ) : locationState === 'in_range' ? (
+                                        <CheckCircle2 size={19} strokeWidth={2.1} />
+                                    ) : locationState === 'too_far' ? (
+                                        <MapPin size={19} strokeWidth={2.1} />
+                                    ) : (
+                                        <AlertTriangle size={19} strokeWidth={2.1} />
+                                    )}
+                                </span>
+                                <div className="attendance-location-copy">
+                                    {locationState === 'checking' && (
+                                        <>
+                                            <strong>{tUI('Checking your current location...')}</strong>
+                                            <small>{tUI('Please allow GPS access when your browser asks.')}</small>
+                                        </>
+                                    )}
+                                    {locationState === 'in_range' && (
+                                        <>
+                                            <strong>{tUI('Location verified')}</strong>
+                                            <small>
+                                                {locationCheck?.distanceMeters !== null && locationCheck?.distanceMeters !== undefined
+                                                    ? `${formatDistanceMeters(locationCheck.distanceMeters)} / ${formatDistanceMeters(locationCheck.radiusMeters || locationConfig.radiusMeters)}`
+                                                    : tUI('Within allowed range')}
+                                                {locationConfig.label ? ` · ${locationConfig.label}` : ''}
+                                            </small>
+                                        </>
+                                    )}
+                                    {locationState === 'too_far' && (
+                                        <>
+                                            <strong>{tUI('Location is too far')}</strong>
+                                            <small>
+                                                {locationCheck?.distanceMeters !== null && locationCheck?.distanceMeters !== undefined
+                                                    ? `${tUI('Distance')}: ${formatDistanceMeters(locationCheck.distanceMeters)} · ${tUI('Allowed')}: ${formatDistanceMeters(locationCheck.radiusMeters || locationConfig.radiusMeters)}`
+                                                    : tUI('Move closer to the shop and try again.')}
+                                            </small>
+                                        </>
+                                    )}
+                                    {(locationState === 'denied' || locationState === 'unavailable') && (
+                                        <>
+                                            <strong>{tUI('Current location required')}</strong>
+                                            <small>{tUI('Please turn on your current location (GPS) to scan attendance.')}</small>
+                                        </>
+                                    )}
+                                    {locationState === 'unconfigured' && (
+                                        <>
+                                            <strong>{tUI('GPS Not Set')}</strong>
+                                            <small>{tUI('Shop attendance location has not been set by admin yet.')}</small>
+                                        </>
+                                    )}
+                                    {locationState === 'idle' && (
+                                        <>
+                                            <strong>{tUI('Checking your current location...')}</strong>
+                                        </>
+                                    )}
+                                </div>
+                                {locationState !== 'unconfigured' && (
+                                    <button
+                                        type="button"
+                                        className="button button-outline button-small attendance-location-retry"
+                                        onClick={refreshLocation}
+                                        disabled={locationState === 'checking'}
+                                    >
+                                        <LocateFixed size={14} strokeWidth={2} aria-hidden="true" />
+                                        {tUI(locationState === 'in_range' ? 'Refresh' : 'Retry')}
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
                         <div className="attendance-action-toggle" role="tablist" aria-label={tUI('Attendance mode')}>
                             <button
                                 type="button"
@@ -299,6 +521,11 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
                                 </span>
                                 <div className="attendance-result-copy">
                                     <strong>{tUI(result.message)}</strong>
+                                    {!result.ok && result.code === 'LOCATION_TOO_FAR' && result.distanceMeters !== null && result.distanceMeters !== undefined && (
+                                        <small className="attendance-result-distance-err">
+                                            {tUI('Distance')}: {formatDistanceMeters(result.distanceMeters)} · {tUI('Allowed')}: {formatDistanceMeters(result.radiusMeters || locationConfig.radiusMeters)}
+                                        </small>
+                                    )}
                                     {result.record && (
                                         <>
                                             <div className="attendance-result-name">
@@ -313,6 +540,12 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
                                                     {result.record.lateMinutes > 0 ? ` (+${result.record.lateMinutes}m)` : ''}
                                                 </span>
                                                 <span>{result.record.scannedAtLocal}</span>
+                                                {result.record.distanceMeters !== null && result.record.distanceMeters !== undefined && (
+                                                    <span className="attendance-result-dist">
+                                                        <MapPin size={12} strokeWidth={2.1} aria-hidden="true" />
+                                                        {formatDistanceMeters(result.record.distanceMeters)}
+                                                    </span>
+                                                )}
                                             </div>
                                         </>
                                     )}
@@ -320,7 +553,50 @@ export default function StaffAttendanceKioskPage({ slug, app }) {
                             </div>
                         )}
 
-                        {inputMode === 'camera' ? (
+                        {scanBlockedByLocation ? (
+                            <div className={`attendance-blocked-box is-${locationState === 'too_far' ? 'far' : 'warn'}`}>
+                                <span className="attendance-blocked-icon" aria-hidden="true">
+                                    {locationState === 'checking' ? (
+                                        <RefreshCw size={32} strokeWidth={1.9} className="spin-icon" />
+                                    ) : locationState === 'too_far' ? (
+                                        <MapPin size={34} strokeWidth={1.85} />
+                                    ) : (
+                                        <AlertTriangle size={34} strokeWidth={1.85} />
+                                    )}
+                                </span>
+                                <h2>
+                                    {locationState === 'checking'
+                                        ? tUI('Checking your current location...')
+                                        : locationState === 'too_far'
+                                            ? tUI('Location is too far')
+                                            : locationState === 'unconfigured'
+                                                ? tUI('GPS Not Set')
+                                                : tUI('Please turn on your current location (GPS) to scan attendance.')}
+                                </h2>
+                                <p>
+                                    {locationState === 'too_far'
+                                        ? (locationCheck?.distanceMeters !== null && locationCheck?.distanceMeters !== undefined
+                                            ? `${tUI('You are')} ${formatDistanceMeters(locationCheck.distanceMeters)} ${tUI('from the shop')}. ${tUI('Allowed distance is')} ${formatDistanceMeters(locationCheck.radiusMeters || locationConfig.radiusMeters)}.`
+                                            : tUI('Move closer to the shop and try again.'))
+                                        : locationState === 'unconfigured'
+                                            ? tUI('Ask your shop admin to configure the shop location and allowed distance in Staff Management.')
+                                            : locationState === 'checking'
+                                                ? tUI('Verifying that you are within the allowed shop distance before unlocking the scanner.')
+                                                : tUI('Scanning and QR upload are unlocked only when your device is at the shop with GPS enabled.')}
+                                </p>
+                                {locationState !== 'unconfigured' && (
+                                    <button
+                                        type="button"
+                                        className="button button-primary"
+                                        onClick={refreshLocation}
+                                        disabled={locationState === 'checking'}
+                                    >
+                                        <LocateFixed size={16} strokeWidth={2} />
+                                        {tUI(locationState === 'checking' ? 'Checking...' : 'Enable / Retry Location')}
+                                    </button>
+                                )}
+                            </div>
+                        ) : inputMode === 'camera' ? (
                             <div className="attendance-scanner-wrap">
                                 {cameraError && (
                                     <p className="qr-scanner-error" role="alert">{tUI(cameraError)}</p>
