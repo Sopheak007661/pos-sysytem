@@ -197,3 +197,201 @@ export function validateLocationSettings(draft = {}) {
     };
 }
 
+function parseYmdToUtcDate(ymd) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim());
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    return new Date(Date.UTC(year, month - 1, day));
+}
+
+function formatUtcDateYmd(date) {
+    const y = date.getUTCFullYear();
+    const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(date.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+export function getAttendanceDatePresetRange(preset, todayStr) {
+    const today = parseYmdToUtcDate(todayStr) || new Date();
+    const safeToday = formatUtcDateYmd(today);
+    switch (preset) {
+        case 'today':
+            return { fromDate: safeToday, toDate: safeToday };
+        case 'week': {
+            const dow = today.getUTCDay(); // 0=Sun..6=Sat
+            const diffFromMonday = (dow + 6) % 7;
+            const monday = new Date(today.getTime());
+            monday.setUTCDate(today.getUTCDate() - diffFromMonday);
+            return { fromDate: formatUtcDateYmd(monday), toDate: safeToday };
+        }
+        case 'month':
+            return { fromDate: `${safeToday.slice(0, 7)}-01`, toDate: safeToday };
+        default:
+            return { fromDate: '', toDate: '' };
+    }
+}
+
+export function detectAttendanceDatePreset(fromDate, toDate, todayStr) {
+    const f = String(fromDate || '').trim();
+    const t = String(toDate || '').trim();
+    if (!f && !t) return '';
+    for (const preset of ['today', 'week', 'month']) {
+        const range = getAttendanceDatePresetRange(preset, todayStr);
+        if (f === range.fromDate && t === range.toDate) {
+            return preset;
+        }
+    }
+    return 'custom';
+}
+
+function parseLogTimestampSeconds(log) {
+    const datePart = String(log?.attendanceDate || '').trim();
+    const timePart = String(log?.scannedAtLocal || '').trim();
+    const dMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+    const tMatch = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timePart);
+    if (dMatch && tMatch) {
+        const ms = Date.UTC(
+            Number(dMatch[1]),
+            Number(dMatch[2]) - 1,
+            Number(dMatch[3]),
+            Number(tMatch[1]),
+            Number(tMatch[2]),
+            Number(tMatch[3] || 0)
+        );
+        return Math.floor(ms / 1000);
+    }
+    if (log?.scannedAt) {
+        const parsed = Date.parse(log.scannedAt);
+        if (Number.isFinite(parsed)) return Math.floor(parsed / 1000);
+    }
+    return null;
+}
+
+export function markRapidDuplicateScans(logs = [], windowSeconds = 120) {
+    if (!Array.isArray(logs) || !logs.length) return [];
+    const safeWindow = Math.max(1, Number(windowSeconds) || 120);
+    const lastSeenByKey = new Map();
+
+    return logs.map((log, index) => {
+        const staffKey = String(log?.staffMemberId ?? log?.employeeCode ?? log?.staffName ?? '').trim();
+        const actionKey = String(log?.action || '').trim();
+        const groupKey = staffKey && actionKey ? `${staffKey}|${actionKey}` : '';
+        const ts = parseLogTimestampSeconds(log);
+
+        let isDuplicate = false;
+        let duplicateGapSeconds = null;
+
+        if (groupKey && ts !== null) {
+            const prev = lastSeenByKey.get(groupKey);
+            if (prev && Math.abs(prev.ts - ts) <= safeWindow) {
+                isDuplicate = true;
+                duplicateGapSeconds = Math.abs(prev.ts - ts);
+            }
+            lastSeenByKey.set(groupKey, { ts, index });
+        }
+
+        return {
+            ...log,
+            isDuplicate,
+            duplicateGapSeconds
+        };
+    });
+}
+
+export function countSecondaryAttendanceFilters({ staffId = '', action = '', status = '', method = '', perPage = DEFAULT_STAFF_PAGE_SIZE } = {}) {
+    let count = 0;
+    if (String(staffId || '').trim()) count += 1;
+    if (String(action || '').trim()) count += 1;
+    if (String(status || '').trim()) count += 1;
+    if (String(method || '').trim()) count += 1;
+    if (sanitizeStaffPerPage(perPage) !== DEFAULT_STAFF_PAGE_SIZE) count += 1;
+    return count;
+}
+
+export function buildActiveAttendanceFilterChips({
+    fromDate = '',
+    toDate = '',
+    todayStr = '',
+    staffId = '',
+    staffLabel = '',
+    action = '',
+    status = '',
+    method = '',
+    perPage = DEFAULT_STAFF_PAGE_SIZE
+} = {}) {
+    const chips = [];
+    const preset = detectAttendanceDatePreset(fromDate, toDate, todayStr);
+    if (preset === 'today') {
+        chips.push({ key: 'date', label: 'Date', value: 'Today', translateValue: true });
+    } else if (preset === 'week') {
+        chips.push({ key: 'date', label: 'Date', value: 'This Week', translateValue: true });
+    } else if (preset === 'month') {
+        chips.push({ key: 'date', label: 'Date', value: 'This Month', translateValue: true });
+    } else if (preset === 'custom') {
+        const rangeText = fromDate && toDate
+            ? `${fromDate} – ${toDate}`
+            : fromDate
+                ? `>= ${fromDate}`
+                : `<= ${toDate}`;
+        chips.push({ key: 'date', label: 'Date', value: rangeText, translateValue: false });
+    }
+
+    if (String(staffId || '').trim()) {
+        chips.push({ key: 'staff', label: 'Staff', value: staffLabel || String(staffId), translateValue: false });
+    }
+
+    if (action === 'check_in' || action === 'check_out') {
+        chips.push({ key: 'action', label: 'Action', value: action === 'check_in' ? 'Check In' : 'Check Out', translateValue: true });
+    }
+
+    if (status) {
+        const meta = attendanceStatusMeta(status);
+        chips.push({ key: 'status', label: 'Status', value: meta.label, translateValue: true });
+    }
+
+    if (method) {
+        const methodLabel = method === 'upload' ? 'QR Upload' : method === 'manual' ? 'Manual' : 'Camera Scan';
+        chips.push({ key: 'method', label: 'Method', value: methodLabel, translateValue: true });
+    }
+
+    const safeRows = sanitizeStaffPerPage(perPage);
+    if (safeRows !== DEFAULT_STAFF_PAGE_SIZE) {
+        chips.push({ key: 'perPage', label: 'Rows', value: String(safeRows), translateValue: false });
+    }
+
+    return chips;
+}
+
+function escapeCsvCell(value) {
+    const str = String(value ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    if (/[",\n\r]/.test(neutralized)) {
+        return `"${neutralized.replace(/"/g, '""')}"`;
+    }
+    return neutralized;
+}
+
+export function buildAttendanceCsv(logs = []) {
+    const headers = ['Date', 'Time', 'Staff Name', 'Employee Code', 'Role', 'Action', 'Status', 'Late Minutes', 'Distance (m)', 'Accuracy (m)', 'Method', 'Duplicate Scan'];
+    const lines = [headers.map(escapeCsvCell).join(',')];
+    for (const log of logs) {
+        const row = [
+            log?.attendanceDate || '',
+            log?.scannedAtLocal || '',
+            log?.staffName || '',
+            log?.employeeCode || '',
+            log?.roleTitle || '',
+            log?.action === 'check_in' ? 'Check In' : 'Check Out',
+            attendanceStatusMeta(log?.status).label,
+            Number(log?.lateMinutes || 0),
+            log?.distanceMeters ?? '',
+            log?.accuracyMeters ?? '',
+            log?.method === 'upload' ? 'QR Upload' : log?.method === 'manual' ? 'Manual' : 'Camera Scan',
+            log?.isDuplicate ? 'Yes' : 'No'
+        ];
+        lines.push(row.map(escapeCsvCell).join(','));
+    }
+    return `\uFEFF${lines.join('\r\n')}`;
+}

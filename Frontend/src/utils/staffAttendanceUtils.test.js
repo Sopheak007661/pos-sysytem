@@ -2,12 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     DEFAULT_STAFF_PAGE_SIZE,
+    buildActiveAttendanceFilterChips,
+    buildAttendanceCsv,
     buildAttendanceKioskUrl,
     calculateDistanceMeters,
     checkGeofence,
+    countSecondaryAttendanceFilters,
     createStaffQrValue,
+    detectAttendanceDatePreset,
     evaluateAttendanceStatus,
     formatDistanceMeters,
+    getAttendanceDatePresetRange,
+    markRapidDuplicateScans,
     parseStaffQrValue,
     sanitizeStaffPerPage,
     validateLocationSettings,
@@ -120,3 +126,61 @@ test('validateLocationSettings validates required coordinates and radius range',
     }).valid, false);
 });
 
+test('getAttendanceDatePresetRange and detectAttendanceDatePreset compute Today, This Week, This Month, and Custom', () => {
+    // 2026-12-31 is Thursday -> Monday is 2026-12-28
+    assert.deepEqual(getAttendanceDatePresetRange('today', '2026-12-31'), { fromDate: '2026-12-31', toDate: '2026-12-31' });
+    assert.deepEqual(getAttendanceDatePresetRange('week', '2026-12-31'), { fromDate: '2026-12-28', toDate: '2026-12-31' });
+    assert.deepEqual(getAttendanceDatePresetRange('month', '2026-12-31'), { fromDate: '2026-12-01', toDate: '2026-12-31' });
+    assert.equal(detectAttendanceDatePreset('2026-12-31', '2026-12-31', '2026-12-31'), 'today');
+    assert.equal(detectAttendanceDatePreset('2026-12-28', '2026-12-31', '2026-12-31'), 'week');
+    assert.equal(detectAttendanceDatePreset('2026-12-01', '2026-12-31', '2026-12-31'), 'month');
+    assert.equal(detectAttendanceDatePreset('2026-12-10', '2026-12-15', '2026-12-31'), 'custom');
+    assert.equal(detectAttendanceDatePreset('', '', '2026-12-31'), '');
+});
+
+test('markRapidDuplicateScans flags rapid repeat scans for same staff and action without dropping rows', () => {
+    const logs = [
+        { id: 1, staffMemberId: 10, employeeCode: 'STF-001', action: 'check_in', attendanceDate: '2027-01-01', scannedAtLocal: '01:18:42' },
+        { id: 2, staffMemberId: 10, employeeCode: 'STF-001', action: 'check_out', attendanceDate: '2027-01-01', scannedAtLocal: '01:18:41' },
+        { id: 3, staffMemberId: 10, employeeCode: 'STF-001', action: 'check_out', attendanceDate: '2027-01-01', scannedAtLocal: '01:18:39' },
+        { id: 4, staffMemberId: 10, employeeCode: 'STF-001', action: 'check_out', attendanceDate: '2027-01-01', scannedAtLocal: '01:16:43' },
+        { id: 5, staffMemberId: 10, employeeCode: 'STF-001', action: 'check_in', attendanceDate: '2027-01-01', scannedAtLocal: '01:15:42' }
+    ];
+    const marked = markRapidDuplicateScans(logs, 120);
+    assert.equal(marked.length, 5);
+    assert.equal(marked[0].isDuplicate, false);
+    assert.equal(marked[1].isDuplicate, false);
+    assert.equal(marked[2].isDuplicate, true);
+    assert.equal(marked[2].duplicateGapSeconds, 2);
+    assert.equal(marked[3].isDuplicate, true); // 116s after 01:18:39
+    assert.equal(marked[4].isDuplicate, false); // 180s after 01:18:42
+});
+
+test('countSecondaryAttendanceFilters, buildActiveAttendanceFilterChips, and buildAttendanceCsv work cleanly', () => {
+    assert.equal(countSecondaryAttendanceFilters({ staffId: '', action: '', status: '', method: '', perPage: 20 }), 0);
+    assert.equal(countSecondaryAttendanceFilters({ staffId: '1', action: 'check_out', status: 'late', method: 'manual', perPage: 50 }), 5);
+
+    const chips = buildActiveAttendanceFilterChips({
+        fromDate: '2026-12-31',
+        toDate: '2026-12-31',
+        todayStr: '2026-12-31',
+        staffId: '1',
+        staffLabel: 'Chan Sokmeta',
+        action: '',
+        status: 'on_time',
+        method: 'camera',
+        perPage: 20
+    });
+    assert.deepEqual(chips.map(c => `${c.label}: ${c.value}`), [
+        'Date: Today',
+        'Staff: Chan Sokmeta',
+        'Status: On Time',
+        'Method: Camera Scan'
+    ]);
+
+    const csv = buildAttendanceCsv([
+        { attendanceDate: '2026-12-31', scannedAtLocal: '08:00:00', staffName: '=Evil, Name', employeeCode: 'STF-001', roleTitle: 'Barista', action: 'check_in', status: 'on_time', lateMinutes: 0, distanceMeters: 24, accuracyMeters: 10, method: 'camera', isDuplicate: false }
+    ]);
+    assert.ok(csv.includes('"\'=Evil, Name"'));
+    assert.ok(csv.includes('Duplicate Scan'));
+});

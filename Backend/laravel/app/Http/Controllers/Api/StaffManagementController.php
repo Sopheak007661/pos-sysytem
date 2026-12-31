@@ -705,6 +705,7 @@ class StaffManagementController extends Controller
         $staffId = $request->query('staff_id');
         $action = trim((string) $request->query('action', ''));
         $status = trim((string) $request->query('status', ''));
+        $method = trim((string) $request->query('method', ''));
         $search = trim((string) $request->query('search', ''));
         $perPage = (int) $request->query('per_page', 20);
         if (! in_array($perPage, [20, 50, 100], true)) {
@@ -718,6 +719,7 @@ class StaffManagementController extends Controller
             ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate), fn ($q) => $q->whereDate('attendance_date', '<=', $toDate))
             ->when(is_numeric($staffId) && (int) $staffId > 0, fn ($q) => $q->where('staff_member_id', (int) $staffId))
             ->when(in_array($action, [StaffAttendanceLog::ACTION_CHECK_IN, StaffAttendanceLog::ACTION_CHECK_OUT], true), fn ($q) => $q->where('action', $action))
+            ->when(in_array($method, [StaffAttendanceLog::METHOD_CAMERA, StaffAttendanceLog::METHOD_UPLOAD, StaffAttendanceLog::METHOD_MANUAL], true), fn ($q) => $q->where('method', $method))
             ->when(in_array($status, [
                 StaffAttendanceLog::STATUS_ON_TIME,
                 StaffAttendanceLog::STATUS_LATE,

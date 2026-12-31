@@ -1932,6 +1932,23 @@ Object.assign(km, {
     'Enable / Retry Location': 'បើក / សាកល្បងទីតាំងម្ដងទៀត',
     'Checking...': 'កំពុងពិនិត្យ...',
     'Retry': 'សាកល្បងម្ដងទៀត',
+    'Search staff name or ID...': 'ស្វែងរកឈ្មោះបុគ្គលិក ឬអត្តលេខ...',
+    'This Week': 'សប្ដាហ៍នេះ',
+    'Custom': 'ផ្ទាល់ខ្លួន',
+    'Filters': 'តម្រង',
+    'Staff': 'បុគ្គលិក',
+    'Action': 'សកម្មភាព',
+    'Method': 'វិធីសាស្ត្រ',
+    'From': 'ចាប់ពីថ្ងៃ',
+    'To': 'ដល់ថ្ងៃ',
+    'Settings': 'ការកំណត់',
+    'Back to Attendance': 'ត្រឡប់ទៅវត្តមាន',
+    'Repeat scan': 'ស្កេនស្ទួន',
+    'Export Attendance CSV': 'នាំចេញវត្តមានជា CSV',
+    'No attendance records to export.': 'មិនមានកំណត់ត្រាវត្តមានសម្រាប់នាំចេញទេ។',
+    'Attendance CSV exported.': 'បាននាំចេញឯកសារ CSV វត្តមាន។',
+    'Date range presets': 'ជម្រើសចន្លោះកាលបរិច្ឆេទ',
+    'Active filters': 'តម្រងកំពុងប្រើ',
 });
 
 const t = (text, language) => language === 'km' ? km[text] || text : text;

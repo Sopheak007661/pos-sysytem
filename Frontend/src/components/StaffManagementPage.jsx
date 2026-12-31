@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+    ArrowLeft,
     Check,
     Clock,
     Copy,
     Crown,
+    Download,
     ExternalLink,
     LogIn,
     LogOut,
@@ -12,7 +14,9 @@ import {
     Plus,
     QrCode,
     RefreshCw,
+    RotateCcw,
     Search,
+    SlidersHorizontal,
     Trash2,
     UserCheck,
     Users,
@@ -21,7 +25,6 @@ import {
 import { QRCodeCanvas } from 'qrcode.react';
 import { api } from '../services/api';
 import { cafeDate } from '../utils/cafeDate';
-import DateRangeFilter from './DateRangeFilter';
 import Pagination from './Pagination';
 import StaffLocationCard from './StaffLocationCard';
 import StaffMemberModal from './StaffMemberModal';
@@ -30,8 +33,14 @@ import {
     DEFAULT_STAFF_PAGE_SIZE,
     STAFF_PAGE_SIZES,
     attendanceStatusMeta,
+    buildActiveAttendanceFilterChips,
+    buildAttendanceCsv,
     buildAttendanceKioskUrl,
+    countSecondaryAttendanceFilters,
+    detectAttendanceDatePreset,
     formatDistanceMeters,
+    getAttendanceDatePresetRange,
+    markRapidDuplicateScans,
     sanitizeStaffPerPage
 } from '../utils/staffAttendanceUtils';
 
@@ -72,6 +81,9 @@ export default function StaffManagementPage({ app }) {
     const [logStaffId, setLogStaffId] = useState('');
     const [logStatus, setLogStatus] = useState('');
     const [logAction, setLogAction] = useState('');
+    const [logMethod, setLogMethod] = useState('');
+    const [customDateOpen, setCustomDateOpen] = useState(false);
+    const [filtersExpanded, setFiltersExpanded] = useState(false);
     const [perPage, setPerPage] = useState(DEFAULT_STAFF_PAGE_SIZE);
     const [page, setPage] = useState(1);
     const [logs, setLogs] = useState([]);
@@ -126,6 +138,7 @@ export default function StaffManagementPage({ app }) {
             if (logStaffId) params.set('staff_id', logStaffId);
             if (logStatus) params.set('status', logStatus);
             if (logAction) params.set('action', logAction);
+            if (logMethod) params.set('method', logMethod);
             if (logSearch.trim()) params.set('search', logSearch.trim());
 
             const res = await api.get(`/staff/attendance?${params.toString()}`);
@@ -141,7 +154,7 @@ export default function StaffManagementPage({ app }) {
         } finally {
             setLogsLoading(false);
         }
-    }, [hasAccessFlag, page, perPage, fromDate, toDate, logStaffId, logStatus, logAction, logSearch, isSuperAdmin, notify, tUI]);
+    }, [hasAccessFlag, page, perPage, fromDate, toDate, logStaffId, logStatus, logAction, logMethod, logSearch, isSuperAdmin, notify, tUI]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => loadMembers(), 200);
@@ -266,6 +279,116 @@ export default function StaffManagementPage({ app }) {
         link.click();
     }
 
+    const activeDatePreset = useMemo(
+        () => (customDateOpen ? 'custom' : detectAttendanceDatePreset(fromDate, toDate, today)),
+        [customDateOpen, fromDate, toDate, today]
+    );
+
+    const secondaryFilterCount = useMemo(
+        () => countSecondaryAttendanceFilters({
+            staffId: logStaffId,
+            action: logAction,
+            status: logStatus,
+            method: logMethod,
+            perPage
+        }),
+        [logStaffId, logAction, logStatus, logMethod, perPage]
+    );
+
+    const selectedStaffLabel = useMemo(() => {
+        if (!logStaffId) return '';
+        const match = members.find(m => String(m.id) === String(logStaffId));
+        return match ? match.fullName : String(logStaffId);
+    }, [members, logStaffId]);
+
+    const activeFilterChips = useMemo(
+        () => buildActiveAttendanceFilterChips({
+            fromDate,
+            toDate,
+            todayStr: today,
+            staffId: logStaffId,
+            staffLabel: selectedStaffLabel,
+            action: logAction,
+            status: logStatus,
+            method: logMethod,
+            perPage
+        }),
+        [fromDate, toDate, today, logStaffId, selectedStaffLabel, logAction, logStatus, logMethod, perPage]
+    );
+
+    const processedLogs = useMemo(() => markRapidDuplicateScans(logs, 120), [logs]);
+
+    const hasAnyAttendanceFilter = Boolean(logSearch.trim()) || activeFilterChips.length > 0 || customDateOpen;
+
+    function applyDatePreset(preset) {
+        if (preset === 'custom') {
+            setCustomDateOpen(true);
+            return;
+        }
+        const range = getAttendanceDatePresetRange(preset, today);
+        setCustomDateOpen(false);
+        setFromDate(range.fromDate);
+        setToDate(range.toDate);
+        setPage(1);
+    }
+
+    function resetAllAttendanceFilters() {
+        setLogSearch('');
+        setFromDate('');
+        setToDate('');
+        setCustomDateOpen(false);
+        setLogStaffId('');
+        setLogAction('');
+        setLogStatus('');
+        setLogMethod('');
+        setPerPage(DEFAULT_STAFF_PAGE_SIZE);
+        setPage(1);
+    }
+
+    function removeFilterChip(key) {
+        setPage(1);
+        switch (key) {
+            case 'date':
+                setFromDate('');
+                setToDate('');
+                setCustomDateOpen(false);
+                break;
+            case 'staff':
+                setLogStaffId('');
+                break;
+            case 'action':
+                setLogAction('');
+                break;
+            case 'status':
+                setLogStatus('');
+                break;
+            case 'method':
+                setLogMethod('');
+                break;
+            case 'perPage':
+                setPerPage(DEFAULT_STAFF_PAGE_SIZE);
+                break;
+            default:
+                break;
+        }
+    }
+
+    function handleExportAttendanceCsv() {
+        if (!processedLogs.length) {
+            notify?.(tUI('No attendance records to export.'));
+            return;
+        }
+        const csv = buildAttendanceCsv(processedLogs);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `attendance-${shopSlug || 'shop'}-${fromDate || today}.csv`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notify?.(tUI('Attendance CSV exported.'));
+    }
+
     if (!hasAccessFlag || forbidden) {
         return (
             <section className="saas-upgrade-gate finance-gate-card">
@@ -302,13 +425,54 @@ export default function StaffManagementPage({ app }) {
                     <p>{tUI('Manage staff shifts, personal QR cards, and live check-in/out records.')}</p>
                 </div>
                 <div className="staff-head-actions">
-                    <button type="button" className="button button-outline" onClick={() => { loadMembers(); if (tab === 'logs') loadAttendance(); }}>
+                    <button
+                        type="button"
+                        className="button button-outline"
+                        onClick={handleExportAttendanceCsv}
+                        disabled={tab !== 'logs' && !logs.length}
+                        title={tUI('Export Attendance CSV')}
+                    >
+                        <Download size={16} strokeWidth={1.9} />
+                        <span>{tUI('Export')}</span>
+                    </button>
+                    {kioskUrl && (
+                        <button
+                            type="button"
+                            className="button button-outline"
+                            onClick={() => setKioskQrOpen(true)}
+                            title={tUI('Public Attendance Scan Page (No Login)')}
+                        >
+                            <QrCode size={16} strokeWidth={1.9} />
+                            <span>{tUI('Kiosk QR')}</span>
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        className={`button ${tab === 'location' ? 'button-primary' : 'button-outline'} staff-head-location-btn`}
+                        onClick={() => setTab(prev => (prev === 'location' ? 'logs' : 'location'))}
+                        title={tUI('Location Settings')}
+                    >
+                        <MapPin size={16} strokeWidth={1.9} />
+                        <span>{tUI('Settings')}</span>
+                        {locationSettings?.required && (
+                            <span
+                                className={`staff-gps-dot ${locationSettings.configured ? 'is-ok' : 'is-warn'}`}
+                                aria-label={tUI(locationSettings.configured ? 'GPS Required' : 'GPS Not Set')}
+                            />
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        className="button button-outline"
+                        onClick={() => { loadMembers(); if (tab === 'logs') loadAttendance(); }}
+                        aria-label={tUI('Refresh')}
+                        title={tUI('Refresh')}
+                    >
                         <RefreshCw size={16} strokeWidth={1.9} />
-                        {tUI('Refresh')}
                     </button>
                     <button type="button" className="button button-primary" onClick={() => { setEditingMember(null); setModalOpen(true); }}>
                         <Plus size={17} strokeWidth={2.1} />
-                        {tUI('Add Staff')}
+                        <span>{tUI('Add Staff')}</span>
                     </button>
                 </div>
             </div>
@@ -336,70 +500,37 @@ export default function StaffManagementPage({ app }) {
                 </article>
             </div>
 
-            {kioskUrl && (
-                <article className="staff-kiosk-banner">
-                    <div className="staff-kiosk-banner-copy">
-                        <span className="staff-kiosk-icon" aria-hidden="true"><QrCode size={22} strokeWidth={1.9} /></span>
-                        <div>
-                            <div className="staff-kiosk-banner-title-row">
-                                <strong>{tUI('Public Attendance Scan Page (No Login)')}</strong>
-                                {locationSettings?.required && (
-                                    <span className={`staff-status-badge ${locationSettings.configured ? 'is-success' : 'is-warning'}`}>
-                                        <MapPin size={12} strokeWidth={2.2} aria-hidden="true" />
-                                        {locationSettings.configured
-                                            ? `${tUI('GPS Required')} · ${formatDistanceMeters(locationSettings.radiusMeters)}`
-                                            : tUI('GPS Not Set')}
-                                    </span>
-                                )}
-                            </div>
-                            <small>{kioskUrl}</small>
-                        </div>
-                    </div>
-                    <div className="staff-kiosk-banner-actions">
-                        <button type="button" className="button button-outline button-small" onClick={copyKioskUrl}>
-                            {copied ? <Check size={15} strokeWidth={2} /> : <Copy size={15} strokeWidth={1.9} />}
-                            {tUI(copied ? 'Copied' : 'Copy Link')}
-                        </button>
-                        <button type="button" className="button button-outline button-small" onClick={() => setKioskQrOpen(true)}>
-                            <QrCode size={15} strokeWidth={1.9} />
-                            {tUI('Kiosk QR')}
-                        </button>
-                        <a className="button button-primary button-small" href={kioskUrl} target="_blank" rel="noreferrer">
-                            <ExternalLink size={15} strokeWidth={1.9} />
-                            {tUI('Open Scan Page')}
-                        </a>
-                    </div>
-                </article>
-            )}
-
-            <div className="saas-tabs staff-tabs" role="tablist" aria-label={tUI('Staff views')}>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'directory'}
-                    className={`saas-tab${tab === 'directory' ? ' active' : ''}`}
-                    onClick={() => setTab('directory')}
-                >
-                    <Users size={15} /> {tUI('Staff Directory')} ({members.length})
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'logs'}
-                    className={`saas-tab${tab === 'logs' ? ' active' : ''}`}
-                    onClick={() => setTab('logs')}
-                >
-                    <Clock size={15} /> {tUI('Attendance Logs')}
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'location'}
-                    className={`saas-tab${tab === 'location' ? ' active' : ''}`}
-                    onClick={() => setTab('location')}
-                >
-                    <MapPin size={15} /> {tUI('Location Settings')}
-                </button>
+            <div className="staff-tabs-row">
+                <div className="saas-tabs staff-tabs" role="tablist" aria-label={tUI('Staff views')}>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'directory'}
+                        className={`saas-tab${tab === 'directory' ? ' active' : ''}`}
+                        onClick={() => setTab('directory')}
+                    >
+                        <Users size={15} /> {tUI('Staff Directory')} ({members.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'logs'}
+                        className={`saas-tab${tab === 'logs' ? ' active' : ''}`}
+                        onClick={() => setTab('logs')}
+                    >
+                        <Clock size={15} /> {tUI('Attendance Logs')}
+                    </button>
+                </div>
+                {tab === 'location' && (
+                    <button
+                        type="button"
+                        className="button button-outline button-small"
+                        onClick={() => setTab('logs')}
+                    >
+                        <ArrowLeft size={14} strokeWidth={2} />
+                        {tUI('Back to Attendance')}
+                    </button>
+                )}
             </div>
 
             {tab === 'directory' && (
@@ -542,80 +673,207 @@ export default function StaffManagementPage({ app }) {
 
             {tab === 'logs' && (
                 <>
-                    <div className="finance-filter-card staff-filter-card">
-                        <DateRangeFilter
-                            fromDate={fromDate}
-                            toDate={toDate}
-                            onFromChange={val => { setFromDate(val); setPage(1); }}
-                            onToChange={val => { setToDate(val); setPage(1); }}
-                            onClear={() => { setFromDate(''); setToDate(''); setPage(1); }}
-                            tUI={tUI}
-                        />
-                        <div className="staff-filter-row">
-                            <div className="search-wrap admin-search">
-                                <Search className="search-icon" size={17} strokeWidth={1.9} />
+                    <div className="att-filter-bar">
+                        <div className="att-filter-primary">
+                            <div className="search-wrap att-filter-search">
+                                <Search className="search-icon" size={16} strokeWidth={1.9} />
                                 <input
                                     type="search"
                                     value={logSearch}
                                     onChange={e => { setLogSearch(e.target.value); setPage(1); }}
-                                    placeholder={tUI('Search staff name or code...')}
+                                    placeholder={tUI('Search staff name or ID...')}
+                                    aria-label={tUI('Search staff name or ID...')}
                                 />
                             </div>
-                            <select className="text-field saas-filter-select" value={logStaffId} onChange={e => { setLogStaffId(e.target.value); setPage(1); }}>
-                                <option value="">{tUI('All Staff')}</option>
-                                {members.map(m => (
-                                    <option key={m.id} value={m.id}>{m.fullName} ({m.employeeCode})</option>
+
+                            <div className="att-date-presets" role="group" aria-label={tUI('Date range presets')}>
+                                {[
+                                    { key: 'today', label: 'Today' },
+                                    { key: 'week', label: 'This Week' },
+                                    { key: 'month', label: 'This Month' },
+                                    { key: 'custom', label: 'Custom' }
+                                ].map(item => (
+                                    <button
+                                        key={item.key}
+                                        type="button"
+                                        className={`att-preset-btn${activeDatePreset === item.key ? ' is-active' : ''}`}
+                                        onClick={() => applyDatePreset(item.key)}
+                                    >
+                                        {tUI(item.label)}
+                                    </button>
                                 ))}
-                            </select>
-                            <select className="text-field saas-filter-select" value={logAction} onChange={e => { setLogAction(e.target.value); setPage(1); }}>
-                                <option value="">{tUI('All Actions')}</option>
-                                <option value="check_in">{tUI('Check In')}</option>
-                                <option value="check_out">{tUI('Check Out')}</option>
-                            </select>
-                            <select className="text-field saas-filter-select" value={logStatus} onChange={e => { setLogStatus(e.target.value); setPage(1); }}>
-                                <option value="">{tUI('All Status')}</option>
-                                <option value="on_time">{tUI('On Time')}</option>
-                                <option value="late">{tUI('Late')}</option>
-                                <option value="early_leave">{tUI('Early Leave')}</option>
-                                <option value="completed">{tUI('Completed')}</option>
-                            </select>
-                            <select className="text-field saas-filter-select" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}>
-                                {STAFF_PAGE_SIZES.map(size => (
-                                    <option key={size} value={size}>{size} / {tUI('page')}</option>
-                                ))}
-                            </select>
+                            </div>
+
+                            <button
+                                type="button"
+                                className={`button button-outline att-filter-toggle${filtersExpanded || secondaryFilterCount > 0 ? ' is-active' : ''}`}
+                                onClick={() => setFiltersExpanded(prev => !prev)}
+                                aria-expanded={filtersExpanded}
+                                aria-controls="attendance-secondary-filters"
+                            >
+                                <SlidersHorizontal size={15} strokeWidth={1.9} />
+                                <span>
+                                    {tUI('Filters')}
+                                    {secondaryFilterCount > 0 ? ` (${secondaryFilterCount})` : ''}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="button button-outline att-reset-btn"
+                                onClick={resetAllAttendanceFilters}
+                                disabled={!hasAnyAttendanceFilter}
+                            >
+                                <RotateCcw size={14} strokeWidth={1.9} />
+                                <span>{tUI('Reset')}</span>
+                            </button>
                         </div>
+
+                        {activeDatePreset === 'custom' && (
+                            <div className="att-custom-dates">
+                                <label className="att-inline-field">
+                                    <span>{tUI('From')}</span>
+                                    <input
+                                        type="date"
+                                        className="text-field"
+                                        value={fromDate}
+                                        max={toDate || undefined}
+                                        onChange={e => { setFromDate(e.target.value); setPage(1); }}
+                                    />
+                                </label>
+                                <label className="att-inline-field">
+                                    <span>{tUI('To')}</span>
+                                    <input
+                                        type="date"
+                                        className="text-field"
+                                        value={toDate}
+                                        min={fromDate || undefined}
+                                        onChange={e => { setToDate(e.target.value); setPage(1); }}
+                                    />
+                                </label>
+                            </div>
+                        )}
+
+                        {filtersExpanded && (
+                            <div id="attendance-secondary-filters" className="att-filter-secondary">
+                                <label className="att-inline-field">
+                                    <span>{tUI('Staff')}</span>
+                                    <select className="text-field" value={logStaffId} onChange={e => { setLogStaffId(e.target.value); setPage(1); }}>
+                                        <option value="">{tUI('All Staff')}</option>
+                                        {members.map(m => (
+                                            <option key={m.id} value={m.id}>{m.fullName} ({m.employeeCode})</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="att-inline-field">
+                                    <span>{tUI('Action')}</span>
+                                    <select className="text-field" value={logAction} onChange={e => { setLogAction(e.target.value); setPage(1); }}>
+                                        <option value="">{tUI('All')}</option>
+                                        <option value="check_in">{tUI('Check In')}</option>
+                                        <option value="check_out">{tUI('Check Out')}</option>
+                                    </select>
+                                </label>
+                                <label className="att-inline-field">
+                                    <span>{tUI('Status')}</span>
+                                    <select className="text-field" value={logStatus} onChange={e => { setLogStatus(e.target.value); setPage(1); }}>
+                                        <option value="">{tUI('All')}</option>
+                                        <option value="on_time">{tUI('On Time')}</option>
+                                        <option value="late">{tUI('Late')}</option>
+                                        <option value="early_leave">{tUI('Early Leave')}</option>
+                                        <option value="completed">{tUI('Completed')}</option>
+                                    </select>
+                                </label>
+                                <label className="att-inline-field">
+                                    <span>{tUI('Method')}</span>
+                                    <select className="text-field" value={logMethod} onChange={e => { setLogMethod(e.target.value); setPage(1); }}>
+                                        <option value="">{tUI('All')}</option>
+                                        <option value="camera">{tUI('Camera Scan')}</option>
+                                        <option value="upload">{tUI('QR Upload')}</option>
+                                        <option value="manual">{tUI('Manual')}</option>
+                                    </select>
+                                </label>
+                                <label className="att-inline-field att-inline-rows">
+                                    <span>{tUI('Rows')}</span>
+                                    <select className="text-field" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}>
+                                        {STAFF_PAGE_SIZES.map(size => (
+                                            <option key={size} value={size}>{size}</option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                        )}
+
+                        {activeFilterChips.length > 0 && (
+                            <div className="att-active-chips" aria-label={tUI('Active filters')}>
+                                {activeFilterChips.map(chip => (
+                                    <span key={chip.key} className="att-chip">
+                                        <span>
+                                            <strong>{tUI(chip.label)}:</strong>{' '}
+                                            {chip.translateValue ? tUI(chip.value) : chip.value}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="att-chip-remove"
+                                            onClick={() => removeFilterChip(chip.key)}
+                                            aria-label={`${tUI('Remove')} ${tUI(chip.label)}`}
+                                        >
+                                            <X size={12} strokeWidth={2.4} />
+                                        </button>
+                                    </span>
+                                ))}
+                                <button
+                                    type="button"
+                                    className="att-clear-all-link"
+                                    onClick={resetAllAttendanceFilters}
+                                >
+                                    {tUI('Clear all')}
+                                </button>
+                            </div>
+                        )}
                     </div>
 
-                    <div className="table-card">
+                    <div className="table-card att-table-card">
                         <div className="table-scroll">
-                            <table className="data-table">
+                            <table className="data-table att-data-table">
                                 <thead>
                                     <tr>
                                         <th>{tUI('DATE')}</th>
-                                        <th>{tUI('TIME')}</th>
+                                        <th className="att-col-num">{tUI('TIME')}</th>
                                         <th>{tUI('STAFF')}</th>
                                         <th>{tUI('ACTION')}</th>
                                         <th>{tUI('STATUS')}</th>
-                                        <th>{tUI('DISTANCE')}</th>
+                                        <th className="att-col-num">{tUI('DISTANCE')}</th>
                                         <th>{tUI('METHOD')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {logs.map(log => {
+                                    {processedLogs.map(log => {
                                         const meta = attendanceStatusMeta(log.status);
                                         return (
-                                            <tr key={log.id}>
-                                                <td>{log.attendanceDate}</td>
-                                                <td><strong>{log.scannedAtLocal || '—'}</strong></td>
+                                            <tr key={log.id} className={log.isDuplicate ? 'is-duplicate-scan' : undefined}>
+                                                <td className="att-cell-date">{log.attendanceDate}</td>
+                                                <td className="att-col-num att-cell-time">
+                                                    <strong>{log.scannedAtLocal || '—'}</strong>
+                                                </td>
                                                 <td>
-                                                    <div className="saas-shop-cell">
+                                                    <div className={`saas-shop-cell${log.isDuplicate ? ' att-dup-staff' : ''}`}>
                                                         <strong>{log.staffName || '—'}</strong>
-                                                        <small>{log.employeeCode}{log.roleTitle ? ` · ${log.roleTitle}` : ''}</small>
+                                                        <small>
+                                                            {log.employeeCode}{log.roleTitle ? ` · ${log.roleTitle}` : ''}
+                                                            {log.isDuplicate && (
+                                                                <span className="att-dup-note">
+                                                                    {' · '}{tUI('Repeat scan')}
+                                                                    {log.duplicateGapSeconds !== null ? ` (${log.duplicateGapSeconds}s)` : ''}
+                                                                </span>
+                                                            )}
+                                                        </small>
                                                     </div>
                                                 </td>
                                                 <td>
-                                                    <span className={`staff-action-badge ${log.action === 'check_in' ? 'is-in' : 'is-out'}`}>
+                                                    <span className={`att-action-text ${log.action === 'check_in' ? 'is-in' : 'is-out'}`}>
+                                                        {log.action === 'check_in'
+                                                            ? <LogIn size={14} strokeWidth={2} aria-hidden="true" />
+                                                            : <LogOut size={14} strokeWidth={2} aria-hidden="true" />}
                                                         {tUI(log.action === 'check_in' ? 'Check In' : 'Check Out')}
                                                     </span>
                                                 </td>
@@ -625,9 +883,9 @@ export default function StaffManagementPage({ app }) {
                                                         {log.lateMinutes > 0 ? ` (+${log.lateMinutes}m)` : ''}
                                                     </span>
                                                 </td>
-                                                <td>
+                                                <td className="att-col-num">
                                                     {log.distanceMeters !== null && log.distanceMeters !== undefined ? (
-                                                        <div className="saas-shop-cell">
+                                                        <div className="att-dist-cell">
                                                             <strong>{formatDistanceMeters(log.distanceMeters)}</strong>
                                                             {log.accuracyMeters > 0 && <small>±{Math.round(log.accuracyMeters)} m</small>}
                                                         </div>
@@ -635,7 +893,9 @@ export default function StaffManagementPage({ app }) {
                                                         <span className="muted-copy">—</span>
                                                     )}
                                                 </td>
-                                                <td>{tUI(log.method === 'upload' ? 'QR Upload' : log.method === 'manual' ? 'Manual' : 'Camera Scan')}</td>
+                                                <td className="att-cell-method">
+                                                    {tUI(log.method === 'upload' ? 'QR Upload' : log.method === 'manual' ? 'Manual' : 'Camera Scan')}
+                                                </td>
                                             </tr>
                                         );
                                     })}
@@ -645,7 +905,7 @@ export default function StaffManagementPage({ app }) {
                                 </tbody>
                             </table>
                         </div>
-                        {!logsLoading && !logs.length && (
+                        {!logsLoading && !processedLogs.length && (
                             <div className="empty-table">{tUI('No attendance records found for the selected filters.')}</div>
                         )}
                     </div>
@@ -705,14 +965,32 @@ export default function StaffManagementPage({ app }) {
                         </div>
                         <div className="staff-qr-badge-card">
                             <p className="staff-qr-shop">{tUI('Scan to open staff attendance page')}</p>
+                            {locationSettings?.required && (
+                                <span className={`staff-status-badge ${locationSettings.configured ? 'is-success' : 'is-warning'}`}>
+                                    <MapPin size={12} strokeWidth={2.2} aria-hidden="true" />
+                                    {locationSettings.configured
+                                        ? `${tUI('GPS Required')} · ${formatDistanceMeters(locationSettings.radiusMeters)}`
+                                        : tUI('GPS Not Set')}
+                                </span>
+                            )}
                             <div className="product-qr-image staff-qr-canvas-wrap">
                                 <QRCodeCanvas ref={kioskCanvasRef} value={kioskUrl} size={240} level="M" marginSize={4} title="Shop attendance kiosk QR" />
                             </div>
                             <small className="staff-qr-tip">{kioskUrl}</small>
                         </div>
                         <div className="modal-actions staff-qr-actions no-print">
-                            <button type="button" className="button button-outline" onClick={() => setKioskQrOpen(false)}>{tUI('Close')}</button>
-                            <button type="button" className="button button-primary" onClick={downloadKioskQr}>{tUI('Download PNG')}</button>
+                            <button type="button" className="button button-outline" onClick={copyKioskUrl}>
+                                {copied ? <Check size={15} strokeWidth={2} /> : <Copy size={15} strokeWidth={1.9} />}
+                                {tUI(copied ? 'Copied' : 'Copy Link')}
+                            </button>
+                            <a className="button button-outline" href={kioskUrl} target="_blank" rel="noreferrer">
+                                <ExternalLink size={15} strokeWidth={1.9} />
+                                {tUI('Open Scan Page')}
+                            </a>
+                            <button type="button" className="button button-primary" onClick={downloadKioskQr}>
+                                <Download size={15} strokeWidth={1.9} />
+                                {tUI('Download PNG')}
+                            </button>
                         </div>
                     </section>
                 </div>
