@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\ErrorMonitorService;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -38,10 +39,22 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             $request = request();
+            $monitorRecorded = false;
+            if (config('services.error_monitor.enabled')) {
+                try {
+                    app(ErrorMonitorService::class)->captureThrowable($e, $request);
+                    $monitorRecorded = true;
+                } catch (Throwable $monitorFailure) {
+                    Log::warning('Error monitor failed while handling an application exception.', [
+                        'exception' => $monitorFailure::class,
+                    ]);
+                }
+            }
+
             Log::error('Unhandled application exception', [
                 'exception' => $e::class,
-                'message' => $e->getMessage(),
-                'url' => $request?->fullUrl(),
+                'message' => ErrorMonitorService::redact($e->getMessage()),
+                'url' => ErrorMonitorService::redact($request?->path() ?? ''),
                 'method' => $request?->method(),
                 'user_id' => $request?->user()?->id,
                 'ip' => $request?->ip(),
@@ -49,12 +62,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $token = config('services.telegram.error_alert_bot_token');
             $chatId = config('services.telegram.error_alert_chat_id');
-            if ($token && $chatId && app()->environment('production')) {
+            if (! $monitorRecorded && $token && $chatId && app()->environment('production')) {
                 try {
                     Http::timeout(3)->post("https://api.telegram.org/bot{$token}/sendMessage", [
                         'chat_id' => $chatId,
                         'text' => mb_substr(
-                            "POS API 500 Error\n{$request?->method()} {$request?->path()}\n" . $e::class . ": {$e->getMessage()}",
+                            "POS API 500 Error\n{$request?->method()} {$request?->path()}\n" . $e::class . ': ' . ErrorMonitorService::redact($e->getMessage()),
                             0,
                             900
                         ),

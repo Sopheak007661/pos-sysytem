@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CafeOrder;
+use App\Services\ErrorMonitorService;
 use App\Models\Shop;
 use App\Services\TelegramMessenger;
 use Illuminate\Http\Client\ConnectionException;
@@ -13,6 +14,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class SystemHealthController extends Controller
 {
@@ -43,6 +46,13 @@ class SystemHealthController extends Controller
                     'occurred_at' => $checkedAt,
                 ]);
             }
+        }
+        try {
+            app(ErrorMonitorService::class)->recordHealthChecks($data['services']);
+        } catch (Throwable $exception) {
+            Log::warning('Error monitor could not record system health samples.', [
+                'exception' => $exception::class,
+            ]);
         }
 
         return response()->json(['recorded' => true]);

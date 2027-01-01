@@ -28,6 +28,8 @@ import { cafeDate } from './utils/cafeDate';
 import PWAInstallButton from './components/PWAInstallButton';
 import { applyAppBrandingToDocument, fetchAppBranding, normalizeAppBranding, readCachedAppBranding, writeCachedAppBranding } from './utils/appBranding';
 import { isLateOnlineOrder } from './utils/onlineOrderStatus';
+import { installErrorMonitor } from './utils/errorMonitor';
+import ErrorMonitorBoundary from './components/ErrorMonitorBoundary';
 
 const CategoriesPage = lazy(() => import('./components/CategoriesPage'));
 const DashboardPage = lazy(() => import('./components/DashboardPage'));
@@ -53,11 +55,23 @@ const SavePointsPage = lazy(() => import('./components/SavePointsPage'));
 const TaxPage = lazy(() => import('./components/TaxPage'));
 const UsersPage = lazy(() => import('./components/UsersPage'));
 const ShiftHistoryPage = lazy(() => import('./components/ShiftHistoryPage'));
+const ErrorMonitorPage = lazy(() => import('./components/ErrorMonitorPage'));
 
 if (typeof document !== 'undefined') {
     document.querySelectorAll('link[data-async-font="true"]').forEach((link) => {
         link.rel = 'stylesheet';
     });
+}
+if (typeof window !== 'undefined' && !window.__gooddayErrorMonitorState) {
+    const state = { enabled: false, stop: null };
+    state.stop = installErrorMonitor({
+        isEnabled: () => state.enabled,
+        send: payload => api.post('/error-monitor/browser', payload)
+    });
+    window.__gooddayErrorMonitorState = state;
+    api.get('/error-monitor/config')
+        .then(config => { state.enabled = Boolean(config?.enabled); })
+        .catch(error => console.warn('Error monitor configuration is unavailable.', error));
 }
 
 function parseMenuHubRoute() {
@@ -102,6 +116,7 @@ function parseAttendanceKioskRoute() {
 function viewFromPathname(pathname) {
     const path = String(pathname || '/').replace(/\/+$/, '') || '/';
     if (path === '/super-admin') return 'super-admin';
+    if (path === '/super-admin/error-monitor') return 'error-monitor';
     if (path === '/super-admin/profile') return 'super-admin-profile';
     if (path === '/admin/profile') return 'admin-profile';
     if (path === '/admin/users') return 'users';
@@ -113,6 +128,7 @@ function viewFromPathname(pathname) {
 
 function pathnameForView(view) {
     if (view === 'super-admin') return '/super-admin';
+    if (view === 'error-monitor') return '/super-admin/error-monitor';
     if (view === 'super-admin-profile') return '/super-admin/profile';
     if (view === 'admin-profile') return '/admin/profile';
     if (view === 'users') return '/admin/users';
@@ -848,6 +864,51 @@ Object.assign(km, {
     'Test message sent to Telegram.': 'បានផ្ញើសារសាកល្បងទៅ Telegram។',
     'Run simulated alert': 'ដំណើរការការជូនដំណឹងសាកល្បង',
     'Simulated outage and recovery sent to Telegram and added to the report. Real services were not changed.': 'បានផ្ញើការជូនដំណឹងដាច់សេវា និងស្ដារឡើងវិញសាកល្បងទៅ Telegram និងកត់ត្រាក្នុងរបាយការណ៍។ សេវាកម្មពិតមិនត្រូវបានផ្លាស់ប្តូរទេ។',
+});
+
+Object.assign(km, {
+    'Error Monitor': 'តាមដានកំហុស',
+    Backend: 'ផ្នែកម៉ាស៊ីនមេ',
+    Frontend: 'ផ្នែកអ្នកប្រើ',
+    Count: 'ចំនួន',
+    Page: 'ទំព័រ',
+    Showing: 'បង្ហាញ',
+    of: 'ក្នុងចំណោម',
+    Source: 'ប្រភព',
+    Type: 'ប្រភេទ',
+    Error: 'កំហុស',
+    Action: 'សកម្មភាព',
+    Search: 'ស្វែងរក',
+    Date: 'កាលបរិច្ឆេទ',
+    'Grouped application errors, health trends, and operational status.': 'កំហុសកម្មវិធីដែលបានដាក់ជាក្រុម និន្នាការសុខភាព និងស្ថានភាពប្រតិបត្តិការ។',
+    'Open errors': 'កំហុសមិនទាន់ដោះស្រាយ',
+    'Errors per day': 'កំហុសក្នុងមួយថ្ងៃ',
+    'Affected shops': 'ហាងដែលរងផលប៉ះពាល់',
+    'Fixed errors': 'កំហុសដែលបានដោះស្រាយ',
+    'Backend vs frontend': 'Backend ធៀបនឹង Frontend',
+    'API health': 'សុខភាព API',
+    'Error groups': 'ក្រុមកំហុស',
+    'Test backend error': 'សាកល្បងកំហុស Backend',
+    'Test frontend error': 'សាកល្បងកំហុស Frontend',
+    'No data': 'មិនមានទិន្នន័យ',
+    'Daily trend': 'និន្នាការប្រចាំថ្ងៃ',
+    'All status': 'គ្រប់ស្ថានភាព',
+    'All sources': 'គ្រប់ប្រភព',
+    'All shops': 'គ្រប់ហាង',
+    'Search errors...': 'ស្វែងរកកំហុស...',
+    'No errors match these filters.': 'មិនមានកំហុសដែលត្រូវនឹងតម្រងទាំងនេះទេ។',
+    'Newest activity first. Refresh keeps the selected filters and open details.': 'សកម្មភាពថ្មីបំផុតមុនគេ។ ការធ្វើបច្ចុប្បន្នភាពរក្សាតម្រង និងព័ត៌មានលម្អិតដែលកំពុងបើក។',
+    'Unable to load error monitor.': 'មិនអាចផ្ទុកការតាមដានកំហុសបានទេ។',
+    'Unable to update error status.': 'មិនអាចធ្វើបច្ចុប្បន្នភាពស្ថានភាពកំហុសបានទេ។',
+    'Unknown location': 'មិនស្គាល់ទីតាំង',
+    'No stack trace available.': 'មិនមានព័ត៌មាន stack trace ទេ។',
+    'Mark fixed': 'សម្គាល់ថាបានដោះស្រាយ',
+    'First seen': 'បានឃើញដំបូង',
+    'Last seen': 'បានឃើញចុងក្រោយ',
+    'Shop ID': 'លេខសម្គាល់ហាង',
+    'User ID': 'លេខសម្គាល់អ្នកប្រើ',
+    '7 days': '៧ ថ្ងៃ',
+    '30 days': '៣០ ថ្ងៃ'
 });
 
 Object.assign(km, {
@@ -3263,6 +3324,7 @@ function App() {
     const navItems = [
         ['super-admin', 'Platform Console', Building2, 'super'],
         ['super-admin-profile', 'Owner Profile', ShieldCheck, 'super'],
+        ['error-monitor', 'Error Monitor', AlertTriangle, 'super'],
         ['dashboard', 'Dashboard', LayoutDashboard, true],
         ['pos', 'Point of sale', Store, false],
         ['shift', shiftIsOpen ? 'Close shift' : 'Open shift', shiftIsOpen ? Lock : Unlock, false],
@@ -3291,6 +3353,7 @@ function App() {
     const titles = {
         'super-admin': 'Super Admin Console',
         'super-admin-profile': 'Super Admin Profile',
+        'error-monitor': 'Error Monitor',
         'admin-profile': 'Profile & Shop Settings',
         'cashier-profile': 'My Profile',
         dashboard: 'Dashboard',
@@ -3313,6 +3376,7 @@ function App() {
     const pages = {
         'super-admin': () => <SuperAdminConsole app={componentApp} />,
         'super-admin-profile': () => <SuperAdminProfilePage app={componentApp} />,
+        'error-monitor': () => isSuperAdmin ? <ErrorMonitorPage app={componentApp} /> : null,
         'admin-profile': () => <AdminProfilePage app={componentApp} />,
         'cashier-profile': () => <CashierProfilePage app={componentApp} />,
         dashboard: () => <DashboardPage app={componentApp} />,
@@ -3465,6 +3529,7 @@ function App() {
                     navItems.filter(([, , , scope]) => scope === 'super').map(renderNavItem)
                 ) : isAdmin ? <>
                     {isSuperAdmin && renderNavItem(navItems.find(([key]) => key === 'super-admin'))}
+                    {isSuperAdmin && renderNavItem(navItems.find(([key]) => key === 'error-monitor'))}
                     {renderNavItem(navItems.find(([key]) => key === 'pos'))}
                     {renderNavItem(navItems.find(([key]) => key === 'shift'))}
                     {adminNavGroups.map(group => {
@@ -3532,9 +3597,11 @@ if (!window.__gooddayRootState || window.__gooddayRootState.createRoot !== creat
         container: rootElement
     };
 }
-window.__gooddayRootState.root.render(<App />);
+window.__gooddayRootState.root.render(<ErrorMonitorBoundary><App /></ErrorMonitorBoundary>);
 if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+        window.__gooddayErrorMonitorState?.stop?.();
+        delete window.__gooddayErrorMonitorState;
         if (window.__gooddayRootState?.root) {
             try { window.__gooddayRootState.root.unmount(); } catch {}
             window.__gooddayRootState = null;

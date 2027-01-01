@@ -2,6 +2,11 @@
 
 return [
     'monitor' => ['ingest_token' => env('MONITOR_INGEST_TOKEN')],
+    'error_monitor' => [
+        'enabled' => filter_var(env('ERROR_MONITOR_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'timezone' => env('ERROR_MONITOR_TIMEZONE', 'Asia/Phnom_Penh'),
+        'alert_cooldown_minutes' => 60,
+    ],
 
     'khqr' => [
         'webhook_secret' => env('KHQR_WEBHOOK_SECRET', ''),

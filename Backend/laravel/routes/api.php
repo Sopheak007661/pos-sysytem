@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CustomerMenuBotController;
+use App\Http\Controllers\Api\ErrorMonitorController;
 use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\KhqrWebhookController;
 use App\Http\Controllers\Api\LoyaltyCampaignController;
@@ -27,6 +28,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::get('/error-monitor/config', [ErrorMonitorController::class, 'clientConfig'])->middleware('throttle:60,1');
+Route::post('/error-monitor/browser', [ErrorMonitorController::class, 'browserError'])->middleware('throttle:10,1');
 Route::post('/monitor/health', [SystemHealthController::class, 'ingest'])->middleware('throttle:120,1');
 Route::get('/monitor/config', [SystemHealthController::class, 'monitorConfig'])->middleware('throttle:30,1');
 Route::get('/monitor/orders/{invoice}', [SystemHealthController::class, 'orderByInvoice'])->middleware('throttle:60,1');
@@ -89,6 +92,12 @@ Route::middleware(['auth:sanctum', EnsureAccountIsActive::class, 'shop.active'])
 
     // Super Admin Platform Routes
     Route::prefix('super-admin')->middleware('role:super_admin')->group(function () {
+        Route::prefix('error-monitor')->group(function () {
+            Route::get('/dashboard', [ErrorMonitorController::class, 'dashboard']);
+            Route::get('/errors', [ErrorMonitorController::class, 'errors']);
+            Route::patch('/errors/{errorId}/fixed', [ErrorMonitorController::class, 'markFixed'])->whereNumber('errorId');
+            Route::post('/test/backend', [ErrorMonitorController::class, 'testBackend'])->middleware('throttle:2,1');
+        });
         Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
         Route::get('/shops', [SuperAdminController::class, 'indexShops']);
         Route::post('/shops', [SuperAdminController::class, 'storeShop']);
