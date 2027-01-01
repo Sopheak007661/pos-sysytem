@@ -890,6 +890,7 @@ Object.assign(km, {
     'Error groups': 'ក្រុមកំហុស',
     'Test backend error': 'សាកល្បងកំហុស Backend',
     'Test frontend error': 'សាកល្បងកំហុស Frontend',
+    'Monitor API returned 404. Deploy its backend routes, run the monitor migration, and set ERROR_MONITOR_ENABLED=true.': 'API តាមដានកំហុសត្រឡប់ 404។ សូមដាក់ពង្រាយ Backend, ដំណើរការ Migration និងកំណត់ ERROR_MONITOR_ENABLED=true។',
     'No data': 'មិនមានទិន្នន័យ',
     'Daily trend': 'និន្នាការប្រចាំថ្ងៃ',
     'All status': 'គ្រប់ស្ថានភាព',

@@ -6,6 +6,13 @@ import { makeTestErrorCode } from '../utils/errorMonitor';
 const emptyPage = { data: [], current_page: 1, last_page: 1, per_page: 20, total: 0, from: null, to: null };
 const sourceLabels = { backend: 'Backend', frontend: 'Frontend' };
 
+function getRequestErrorMessage(error, tUI, fallback) {
+    if (error?.status === 404) {
+        return tUI('Monitor API returned 404. Deploy its backend routes, run the monitor migration, and set ERROR_MONITOR_ENABLED=true.');
+    }
+    return error?.message || tUI(fallback);
+}
+
 function MetricChart({ rows, field, color, tUI, percent = false, secondaryField }) {
     const points = rows.map((row, index) => ({ index, date: row.date, value: row[field], secondaryValue: secondaryField ? row[secondaryField] : null }))
         .filter(point => Number.isFinite(point.value) || Number.isFinite(point.secondaryValue));
@@ -76,7 +83,7 @@ function PageNumbers({ page, lastPage, onChange, tUI }) {
 }
 
 export default function ErrorMonitorPage({ app }) {
-    const { tUI, notify, language } = app;
+    const { tUI, language } = app;
     const [period, setPeriod] = useState(7);
     const [dashboard, setDashboard] = useState(null);
     const [errors, setErrors] = useState(emptyPage);
@@ -93,17 +100,15 @@ export default function ErrorMonitorPage({ app }) {
     }, [filters, page]);
 
     const refresh = useCallback(async () => {
-        try {
-            const [summary, list] = await Promise.all([
-                api.get(`/super-admin/error-monitor/dashboard?period=${period}`),
-                api.get(`/super-admin/error-monitor/errors?${queryString}`)
-            ]);
-            setDashboard(summary);
-            setErrors(list);
-            setErrorMessage('');
-        } catch (error) {
-            setErrorMessage(error.message || tUI('Unable to load error monitor.'));
-        }
+        const [summary, list] = await Promise.allSettled([
+            api.get(`/super-admin/error-monitor/dashboard?period=${period}`),
+            api.get(`/super-admin/error-monitor/errors?${queryString}`)
+        ]);
+        setDashboard(summary.status === 'fulfilled' ? summary.value : null);
+        if (list.status === 'fulfilled') setErrors(list.value);
+
+        const failure = summary.status === 'rejected' ? summary.reason : list.status === 'rejected' ? list.reason : null;
+        setErrorMessage(failure ? getRequestErrorMessage(failure, tUI, 'Unable to load error monitor.') : '');
     }, [period, queryString, tUI]);
 
     useEffect(() => {
@@ -121,8 +126,11 @@ export default function ErrorMonitorPage({ app }) {
         setBusy(true);
         try {
             await api.post('/super-admin/error-monitor/test/backend', {});
-        } catch {
+        } catch (error) {
             await refresh();
+            if (error.status !== 500) {
+                setErrorMessage(getRequestErrorMessage(error, tUI, 'Unable to record a test error.'));
+            }
         } finally {
             setBusy(false);
         }
@@ -145,7 +153,7 @@ export default function ErrorMonitorPage({ app }) {
             if (!result?.recorded) setErrorMessage(tUI('Error monitor temporarily unavailable.'));
             await refresh();
         } catch (error) {
-            setErrorMessage(error.message || tUI('Unable to record a test error.'));
+            setErrorMessage(getRequestErrorMessage(error, tUI, 'Unable to record a test error.'));
         } finally {
             setBusy(false);
         }
@@ -175,7 +183,7 @@ export default function ErrorMonitorPage({ app }) {
         { title: 'Errors per day', explanation: 'Recorded backend and frontend occurrences in this period.', value: metrics.errors_per_day, field: 'total', color: '#f59e0b' },
         { title: 'Affected shops', explanation: 'Distinct shops with errors in this period.', value: metrics.affected_shops, field: 'shops', color: '#8b5cf6' },
         { title: 'Fixed errors', explanation: 'Groups marked fixed during this period.', value: metrics.fixed_errors, field: 'fixed', color: '#22c55e' },
-        { title: 'Backend vs frontend', explanation: 'Recorded occurrences by application layer.', value: metrics.backend_errors === null || metrics.frontend_errors === null ? null : numberFormat.format(metrics.backend_errors + metrics.frontend_errors), field: 'backend', color: '#3b82f6', secondaryField: 'frontend' },
+        { title: 'Backend vs frontend', explanation: 'Recorded occurrences by application layer.', value: Number.isFinite(metrics.backend_errors) && Number.isFinite(metrics.frontend_errors) ? numberFormat.format(metrics.backend_errors + metrics.frontend_errors) : null, field: 'backend', color: '#3b82f6', secondaryField: 'frontend' },
         { title: 'System health', explanation: 'Healthy system checks divided by recorded checks.', value: metrics.system_health, field: 'system_health', color: '#14b8a6', percent: true },
         { title: 'API health', explanation: 'Healthy API checks divided by recorded API checks.', value: metrics.api_health, field: 'api_health', color: '#06b6d4', percent: true }
     ];
