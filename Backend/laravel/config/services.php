@@ -3,6 +3,26 @@
 return [
     'monitor' => ['ingest_token' => env('MONITOR_INGEST_TOKEN')],
 
+    'khqr' => [
+        'webhook_secret' => env('KHQR_WEBHOOK_SECRET', ''),
+    ],
+
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET', ''),
+        'error_alert_bot_token' => env('ERROR_ALERT_TELEGRAM_BOT_TOKEN', ''),
+        'error_alert_chat_id' => env('ERROR_ALERT_TELEGRAM_CHAT_ID', ''),
+    ],
+
+    'sms' => [
+        'webhook_url' => env('SMS_WEBHOOK_URL', ''),
+        'webhook_token' => env('SMS_WEBHOOK_TOKEN', ''),
+    ],
+
+    'frontend' => [
+        'url' => env('FRONTEND_URL', ''),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

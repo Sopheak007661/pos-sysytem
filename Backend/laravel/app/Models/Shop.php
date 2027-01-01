@@ -164,7 +164,7 @@ class Shop extends Model
 
         $platformToken = \Illuminate\Support\Facades\DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value');
 
-        return filled($platformToken) || filled(env('TELEGRAM_BOT_TOKEN'));
+        return filled($platformToken) || filled(config('services.telegram.bot_token'));
     }
 
     public function isExpired(): bool

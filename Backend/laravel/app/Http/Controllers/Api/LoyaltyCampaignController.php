@@ -20,7 +20,7 @@ class LoyaltyCampaignController extends Controller
 
     public function send(Request $request, LoyaltyService $loyalty): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can send special offers.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can send special offers.');
         $shopId = $this->resolveLoyaltyShopId($request);
 
         $data = $request->validate([

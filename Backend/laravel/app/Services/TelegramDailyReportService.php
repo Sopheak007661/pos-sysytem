@@ -647,7 +647,7 @@ class TelegramDailyReportService
             }
         }
         if ($botToken === '') {
-            $botToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+            $botToken = trim((string) config('services.telegram.bot_token', ''));
         }
 
         return $botToken;

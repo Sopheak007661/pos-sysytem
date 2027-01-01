@@ -126,7 +126,7 @@ class LoyaltyTelegramController extends Controller
             return response()->json(['message' => 'Shop not found.'], 404);
         }
 
-        $expectedSecret = trim((string) ($shop->decryptedCustomerBotWebhookSecret() ?? env('TELEGRAM_WEBHOOK_SECRET', '')));
+        $expectedSecret = trim((string) ($shop->decryptedCustomerBotWebhookSecret() ?? config('services.telegram.webhook_secret', '')));
         if ($expectedSecret !== '') {
             $providedSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
             if (! hash_equals($expectedSecret, $providedSecret)) {

@@ -54,6 +54,6 @@ class LoyaltyRewardController extends Controller
 
     private function managerOnly(Request $request): void
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can manage save points rewards.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can manage save points rewards.');
     }
 }

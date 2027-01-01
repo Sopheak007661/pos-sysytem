@@ -53,7 +53,7 @@ class TelegramMessenger
             }
         }
 
-        $envToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+        $envToken = trim((string) config('services.telegram.bot_token', ''));
 
         return $envToken !== '' ? $envToken : null;
     }

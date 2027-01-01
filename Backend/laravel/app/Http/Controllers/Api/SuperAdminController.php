@@ -800,7 +800,7 @@ class SuperAdminController extends Controller
     {
         $shops = Shop::query()->orderByDesc('id')->get();
         $platformConfigured = filled(DB::table('settings')->where('key', 'platform_telegram_bot_token')->value('value'))
-            || filled(env('TELEGRAM_BOT_TOKEN'));
+            || filled(config('services.telegram.bot_token'));
         $subscriberCounts = CustomerBotSubscriber::withoutShopScope()
             ->select('shop_id', DB::raw('COUNT(*) as total'))
             ->groupBy('shop_id')
@@ -935,7 +935,7 @@ class SuperAdminController extends Controller
             }
         }
         if (! $token) {
-            $envToken = trim((string) env('TELEGRAM_BOT_TOKEN', ''));
+            $envToken = trim((string) config('services.telegram.bot_token', ''));
             $token = $envToken !== '' ? $envToken : null;
         }
         if (! $token) {
@@ -1013,7 +1013,7 @@ class SuperAdminController extends Controller
         if (filled($request->input('customerBotMenuBaseUrl'))) {
             $this->saveShopCustomerMenuBaseUrl($shop, (string) $request->input('customerBotMenuBaseUrl'));
         }
-        $baseUrl = trim((string) ($request->input('baseUrl') ?: env('APP_URL') ?: $request->getSchemeAndHttpHost()));
+        $baseUrl = trim((string) ($request->input('baseUrl') ?: config('app.url') ?: $request->getSchemeAndHttpHost()));
         $result = $botService->registerWebhook($shop, $baseUrl);
         if (! $result['ok']) {
             return response()->json(['message' => $result['error'] ?? 'Could not register webhook.'], 422);
@@ -1091,7 +1091,7 @@ class SuperAdminController extends Controller
         if ($normalizedStored !== '') {
             return $normalizedStored;
         }
-        $envOrigin = $this->normalizeCustomerPublicOrigin((string) env('FRONTEND_URL', ''));
+        $envOrigin = $this->normalizeCustomerPublicOrigin((string) config('services.frontend.url', ''));
         if ($envOrigin !== '') {
             return $envOrigin;
         }
@@ -1113,7 +1113,7 @@ class SuperAdminController extends Controller
             'appLogoUpdatedAt' => $branding['updatedAt'],
             'supportContact' => DB::table('settings')->where('key', 'supportContact')->value('value') ?? '',
             'defaultTrialDays' => (int) (DB::table('settings')->where('key', 'defaultTrialDays')->value('value') ?? 30),
-            'telegramConfigured' => $hasDbToken || filled(env('TELEGRAM_BOT_TOKEN')),
+            'telegramConfigured' => $hasDbToken || filled(config('services.telegram.bot_token')),
             'hasCustomTelegramToken' => $hasDbToken,
             'telegramBotUsername' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_username')->value('value') ?? ''),
             'telegramBotId' => (string) (DB::table('settings')->where('key', 'platform_telegram_bot_id')->value('value') ?? ''),

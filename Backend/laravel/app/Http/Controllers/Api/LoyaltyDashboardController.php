@@ -20,7 +20,7 @@ class LoyaltyDashboardController extends Controller
 
     public function summary(Request $request, TelegramMessenger $telegram): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can view save points analytics.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can view save points analytics.');
         $shop = $this->resolveLoyaltyShop($request);
         $shopId = (int) $shop->id;
 

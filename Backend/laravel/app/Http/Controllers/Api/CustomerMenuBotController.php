@@ -182,7 +182,7 @@ class CustomerMenuBotController extends Controller
         if (filled($request->input('menuBaseUrl'))) {
             $this->saveShopMenuBaseUrl($shop, (string) $request->input('menuBaseUrl'));
         }
-        $baseUrl = trim((string) ($request->input('baseUrl') ?: env('APP_URL') ?: $request->getSchemeAndHttpHost()));
+        $baseUrl = trim((string) ($request->input('baseUrl') ?: config('app.url') ?: $request->getSchemeAndHttpHost()));
         $result = $botService->registerWebhook($shop, $baseUrl);
 
         if (! $result['ok']) {
@@ -374,7 +374,7 @@ class CustomerMenuBotController extends Controller
             return $normalizedStored;
         }
 
-        $envOrigin = $this->normalizePublicOrigin((string) env('FRONTEND_URL', ''));
+        $envOrigin = $this->normalizePublicOrigin((string) config('services.frontend.url', ''));
         if ($envOrigin !== '') {
             return $envOrigin;
         }

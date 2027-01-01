@@ -383,6 +383,6 @@ class LoyaltyCardController extends Controller
 
     private function managerOnly(Request $request): void
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can change or remove a save points card.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can change or remove a save points card.');
     }
 }

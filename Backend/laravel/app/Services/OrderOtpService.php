@@ -57,8 +57,8 @@ class OrderOtpService
         }
 
         if ($channel === Shop::OTP_SMS) {
-            $webhookUrl = trim((string) env('SMS_WEBHOOK_URL', ''));
-            $webhookToken = trim((string) env('SMS_WEBHOOK_TOKEN', ''));
+            $webhookUrl = trim((string) config('services.sms.webhook_url', ''));
+            $webhookToken = trim((string) config('services.sms.webhook_token', ''));
             if ($webhookUrl === '') {
                 throw new RuntimeException('SMS OTP provider is not configured on the server.');
             }

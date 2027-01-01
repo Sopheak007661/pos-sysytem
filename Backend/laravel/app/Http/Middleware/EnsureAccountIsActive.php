@@ -11,7 +11,7 @@ class EnsureAccountIsActive
     public function handle(Request $request, Closure $next): Response
     {
         if (! $request->user()?->active) {
-            $request->user()?->currentAccessToken()?->delete();
+            $request->user()?->tokens()->delete();
 
             return response()->json(['message' => 'This account has been disabled. Please contact your cafe manager.'], 403);
         }

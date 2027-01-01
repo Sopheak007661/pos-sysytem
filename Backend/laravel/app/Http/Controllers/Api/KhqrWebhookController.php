@@ -36,13 +36,18 @@ class KhqrWebhookController extends Controller
             ], 403);
         }
 
-        $secret = (string) env('KHQR_WEBHOOK_SECRET', '');
-        if ($secret !== '') {
-            $provided = (string) ($request->header('X-KHQR-Signature') ?: $request->header('X-Webhook-Secret', ''));
-            $computed = hash_hmac('sha256', $request->getContent(), $secret);
-            if (! hash_equals($secret, $provided) && ! hash_equals($computed, $provided)) {
-                return response()->json(['message' => 'Invalid webhook signature.'], 401);
-            }
+        $secret = trim((string) config('services.khqr.webhook_secret', ''));
+        if ($secret === '') {
+            return response()->json([
+                'message' => 'KHQR webhook verification is not configured on this server.',
+                'code' => 'KHQR_WEBHOOK_NOT_CONFIGURED',
+            ], 503);
+        }
+
+        $provided = (string) ($request->header('X-KHQR-Signature') ?: $request->header('X-Webhook-Secret', ''));
+        $computed = hash_hmac('sha256', $request->getContent(), $secret);
+        if ($provided === '' || (! hash_equals($secret, $provided) && ! hash_equals($computed, $provided))) {
+            return response()->json(['message' => 'Invalid webhook signature.'], 401);
         }
 
         $data = $request->validate([

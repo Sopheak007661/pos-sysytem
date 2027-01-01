@@ -749,7 +749,7 @@ class CustomerMenuBotService
         foreach (explode(',', $menuBaseUrl) as $part) {
             $candidates[] = trim($part);
         }
-        $fallback = (string) config('app.frontend_url', env('FRONTEND_URL', config('app.url', '')));
+        $fallback = (string) (config('app.frontend_url') ?: config('services.frontend.url') ?: config('app.url', ''));
         foreach (explode(',', $fallback) as $part) {
             $candidates[] = trim($part);
         }

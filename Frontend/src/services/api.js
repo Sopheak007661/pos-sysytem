@@ -162,6 +162,10 @@ export async function downloadApiFile(path, fallbackFilename) {
     const headers = { Accept: 'text/csv', 'X-App-Language': getAppLanguage() };
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
+    const activeShopId = getActiveShopId();
+    if (activeShopId && !path.startsWith('/m/') && !path.startsWith('/menu-hub/')) {
+        headers['X-Shop-Id'] = activeShopId;
+    }
 
     const response = await fetchApiResponse(`${API_BASE_URL}${path}`, { headers });
     if (!response.ok) {

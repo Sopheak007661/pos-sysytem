@@ -47,8 +47,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 'ip' => $request?->ip(),
             ]);
 
-            $token = env('ERROR_ALERT_TELEGRAM_BOT_TOKEN');
-            $chatId = env('ERROR_ALERT_TELEGRAM_CHAT_ID');
+            $token = config('services.telegram.error_alert_bot_token');
+            $chatId = config('services.telegram.error_alert_chat_id');
             if ($token && $chatId && app()->environment('production')) {
                 try {
                     Http::timeout(3)->post("https://api.telegram.org/bot{$token}/sendMessage", [

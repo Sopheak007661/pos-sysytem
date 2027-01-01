@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\User;
 use App\Support\CafeTime;
+use App\Support\ShopContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -46,7 +47,13 @@ class RecordExportController extends Controller
     public function cashiers(Request $request): StreamedResponse
     {
         $this->managerOnly($request);
-        $rows = User::query()->where('role', 'cashier')->lazyById(500)->map(static fn (User $cashier): array => [
+        $shopId = app(ShopContext::class)->resolveEffectiveShopId();
+        abort_unless($shopId !== null || $request->user()?->role === 'super_admin', 403, 'Active shop not found.');
+        $rows = User::query()
+            ->where('role', 'cashier')
+            ->when($shopId !== null, fn ($query) => $query->where('shop_id', $shopId))
+            ->lazyById(500)
+            ->map(static fn (User $cashier): array => [
             $cashier->id,
             $cashier->name,
             $cashier->email,
@@ -88,7 +95,7 @@ class RecordExportController extends Controller
     public function orders(Request $request): StreamedResponse
     {
         $query = CafeOrder::query();
-        if ($request->user()?->role !== 'admin') {
+        if (! in_array($request->user()?->role, ['admin', 'super_admin'], true)) {
             [$todayStart, $tomorrowStart] = app(CafeTime::class)->utcBoundsForDate();
             $query->where('created_at', '>=', $todayStart)
                 ->where('created_at', '<', $tomorrowStart);
@@ -250,7 +257,7 @@ class RecordExportController extends Controller
 
     private function safeCsvCell(mixed $value): mixed
     {
-        if (is_string($value) && preg_match('/^[\t\r ]*[=+\-@]/', $value) === 1) {
+        if (is_string($value) && preg_match('/^[\t\r\n ]*[=+\-@]/', $value) === 1) {
             return "'{$value}";
         }
 
@@ -259,6 +266,6 @@ class RecordExportController extends Controller
 
     private function managerOnly(Request $request): void
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can access that page.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can access that page.');
     }
 }

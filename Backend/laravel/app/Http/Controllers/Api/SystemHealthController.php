@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CafeOrder;
+use App\Models\Shop;
 use App\Services\TelegramMessenger;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,7 @@ class SystemHealthController extends Controller
 {
     private function admin(Request $request): void
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only an admin can access system monitoring.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only an admin can access system monitoring.');
     }
 
     public function ingest(Request $request): JsonResponse
@@ -67,11 +68,30 @@ class SystemHealthController extends Controller
         abort_if($clean === '', 404, 'Order not found.');
 
         $normalized = strtoupper(str_replace('-', '', $clean));
-        $order = CafeOrder::query()
+        $shopSlug = trim((string) $request->query('shop', ''));
+        $shopIdHeader = trim((string) $request->header('X-Shop-Id', ''));
+        $scopedShopId = null;
+
+        if ($shopSlug !== '') {
+            $scopedShopId = Shop::query()->where('slug', $shopSlug)->value('id');
+            abort_if(! $scopedShopId, 404, 'Order not found.');
+        } elseif ($shopIdHeader !== '' && ctype_digit($shopIdHeader)) {
+            $scopedShopId = (int) $shopIdHeader;
+        }
+
+        $matches = CafeOrder::withoutShopScope()
             ->with('items')
-            ->whereRaw('UPPER(invoice) = ?', [strtoupper($clean)])
-            ->orWhereRaw("REPLACE(UPPER(invoice), '-', '') = ?", [$normalized])
-            ->first();
+            ->when($scopedShopId !== null, fn ($query) => $query->where('shop_id', $scopedShopId))
+            ->where(function ($query) use ($clean, $normalized): void {
+                $query->whereRaw('UPPER(invoice) = ?', [strtoupper($clean)])
+                    ->orWhereRaw("REPLACE(UPPER(invoice), '-', '') = ?", [$normalized]);
+            })
+            ->limit(2)
+            ->get();
+
+        // Prevent cross-shop PII leakage if an unscoped invoice lookup is ambiguous.
+        abort_if($matches->count() > 1, 409, 'Multiple orders matched this invoice. Specify a shop slug.');
+        $order = $matches->first();
 
         abort_unless($order, 404, 'Order not found.');
 

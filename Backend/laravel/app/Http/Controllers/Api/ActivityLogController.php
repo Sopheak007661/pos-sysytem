@@ -11,7 +11,7 @@ class ActivityLogController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403, 'Only a manager can view activity logs.');
+        abort_unless(in_array($request->user()?->role, ['admin', 'super_admin'], true), 403, 'Only a manager can view activity logs.');
 
         $filters = $request->validate([
             'action' => ['nullable', 'string', 'max:64'],
