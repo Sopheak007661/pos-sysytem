@@ -315,7 +315,7 @@ export default function FinancePage({ app }) {
                     <div className="dashboard-actions finance-head-actions">
                         <button
                             type="button"
-                            className="button button-outline"
+                            className="button button-outline finance-btn-csv"
                             onClick={handleExportCsv}
                             disabled={transactions.length === 0}
                             title={tUI('Export current page to CSV')}
@@ -325,7 +325,7 @@ export default function FinancePage({ app }) {
                         </button>
                         <button
                             type="button"
-                            className="button button-outline"
+                            className="button button-outline finance-btn-share"
                             onClick={handleShareReport}
                         >
                             {copied ? <Check size={15} strokeWidth={2.2} aria-hidden="true" /> : <Share2 size={15} strokeWidth={2} aria-hidden="true" />}
@@ -333,7 +333,7 @@ export default function FinancePage({ app }) {
                         </button>
                         <button
                             type="button"
-                            className="button button-outline"
+                            className="button button-outline finance-btn-print"
                             onClick={handlePrint}
                         >
                             <Printer size={15} strokeWidth={2} aria-hidden="true" />
@@ -341,7 +341,7 @@ export default function FinancePage({ app }) {
                         </button>
                         <button
                             type="button"
-                            className="button button-outline"
+                            className="button button-outline finance-btn-refresh"
                             onClick={loadTransactions}
                             disabled={loading}
                             aria-label={tUI('Refresh')}
@@ -351,7 +351,7 @@ export default function FinancePage({ app }) {
                         </button>
                         <button
                             type="button"
-                            className="button button-primary"
+                            className="button button-primary finance-btn-primary"
                             onClick={() => setModalState({ open: true, transaction: null })}
                         >
                             <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
